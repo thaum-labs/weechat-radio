@@ -333,6 +333,7 @@ class LiveRadio(
         val convs = j.optJSONArray("convs").objects()
         chats = convs.associate { c -> c.optString("id") to c.optJSONArray("lines").objects().map(::line) }
         val names = (listOf("#bulletin") + convs.map { it.optString("id") }).distinct()
+        val unread = names.associateWith { noteUnread(it, chats[it].orEmpty()) }
         channels = names.map { n ->
             val last = chats[n]?.lastOrNull()
             Channel(
@@ -340,8 +341,79 @@ class LiveRadio(
                 if (n.startsWith("#")) ChannelKind.Room else ChannelKind.Direct,
                 last?.let { if (it.mine) "You: ${it.text}" else if (n.startsWith("#")) "${it.from}: ${it.text}" else it.text }.orEmpty(),
                 last?.time.orEmpty(),
+                unread[n] ?: 0,
             )
         }
+    }
+
+    // ---- Unread lines and notifications ----
+
+    /** The chat open on screen now, or null (set by the chat screen). */
+    var viewing: String? = null
+    /** Per chat: the stamp of the newest line read, and of the newest line notified. Kept across restarts. */
+    private val seen = context.getSharedPreferences("chat_seen", Context.MODE_PRIVATE)
+    /** Notifications showing now, so reading one clears it (and nothing else is cleared). */
+    private val chatShown = mutableSetOf<String>()
+    private val mailShown = mutableSetOf<String>()
+    /** A chat seen for the first time counts lines from before this start as read. */
+    private val startStamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.UK).format(java.util.Date())
+
+    /**
+     * How many of [lines] in chat [name] are not read yet. A new one notifies,
+     * as the desktop does: every direct message, and a room line that names
+     * us or starts with "!". Nothing notifies for the chat open on screen.
+     */
+    private fun noteUnread(name: String, lines: List<Line>): Int {
+        val theirs = lines.filter { !it.mine && it.kind == LineKind.Message && it.stamp.isNotEmpty() }
+        val newest = theirs.maxOfOrNull { it.stamp } ?: return 0
+        val readKey = "read:$name"
+        if (!seen.contains(readKey)) seen.edit().putString(readKey, startStamp).apply()
+        if (Station.visible && viewing == name) {
+            if (seen.getString(readKey, "")!! < newest) seen.edit().putString(readKey, newest).apply()
+            if (chatShown.remove(name)) Alerts.clearChat(context, name)
+            return 0
+        }
+        val read = seen.getString(readKey, "")!!
+        val fresh = theirs.filter { it.stamp > read }
+        if (fresh.isEmpty()) {
+            if (chatShown.remove(name)) Alerts.clearChat(context, name)
+            return 0
+        }
+        val told = seen.getString("told:$name", "")!!
+        val me = status.call.uppercase()
+        val direct = !name.startsWith("#") && !name.startsWith("&")
+        val ping = fresh.filter { it.stamp > told && (direct || it.text.startsWith("!") || me in it.text.uppercase()) }
+        if (ping.isNotEmpty()) {
+            val last = ping.last()
+            Alerts.chat(context, name, fresh.size, last.from.ifEmpty { name }, last.text)
+            chatShown += name
+            seen.edit().putString("told:$name", newest).apply()
+        }
+        return fresh.size
+    }
+
+    /** New mail in the inbox notifies once; opening it clears that. */
+    private fun noteMail(rows: List<LiveMail>) {
+        val told = seen.getStringSet(MAIL_TOLD, null)
+        if (told == null) {
+            // First start with mail notifications: what is there already is not news.
+            seen.edit().putStringSet(MAIL_TOLD, rows.map { it.id }.toSet()).apply()
+            return
+        }
+        val now = told.toMutableSet()
+        for (m in rows) {
+            if (!m.unread) {
+                if (mailShown.remove(m.id)) Alerts.clearMail(context, m.id)
+                continue
+            }
+            if (m.id in now) continue
+            Alerts.mail(context, m.id, m.from, m.subject)
+            mailShown += m.id
+            now += m.id
+        }
+        // Only ids still in the inbox are kept, so the set stays small.
+        val keep = rows.map { it.id }.toSet()
+        seen.edit().putStringSet(MAIL_TOLD, now.filter { it in keep }.toSet()).apply()
     }
 
     private fun line(l: JSONObject): Line {
@@ -373,6 +445,7 @@ class LiveRadio(
             partsLateFooter = l.optString("parts_late_footer").trim(),
             partBlocks = if (l.optBoolean("mine")) l.optString("parts_blocks") else "",
             pending = l.optBoolean("pending"),
+            stamp = l.optString("when"),
             mark = when {
                 "[all]" in ticks -> Mark.AllMembers
                 "[ok]" in ticks -> Mark.Delivered
@@ -422,6 +495,7 @@ class LiveRadio(
             sentMail = s
             waitingMail = w
             if (t != null) mailTab = t
+            noteMail(i)
         }
     }
 
@@ -611,6 +685,7 @@ class LiveRadio(
     companion object {
         private const val TAG = "LiveRadio"
         private const val POLL_MS = 500L
+        private const val MAIL_TOLD = "mail_told"
         /** The network map is read once a minute (every 120 polls). */
         private const val NET_EVERY = 120
         /** As the website's map: stations seen in the last 48 hours. */

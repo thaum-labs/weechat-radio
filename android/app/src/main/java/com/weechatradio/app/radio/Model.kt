@@ -73,6 +73,8 @@ data class Line(
     val partBlocks: String = "",
     /** Our own line still waiting for its receipt (#403). */
     val pending: Boolean = false,
+    /** When it was sent or heard, "2026-11-28 17:24:46" (the station's clock), for unread counts. */
+    val stamp: String = "",
 )
 
 enum class ChannelKind { Room, Closed, Direct }

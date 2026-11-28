@@ -60,6 +60,12 @@ object Station {
     var radio: Radio by mutableStateOf<Radio>(simulated)
         private set
 
+    /** True while the app is on screen (MainActivity started); new lines then do not notify. */
+    @Volatile var visible = false
+
+    /** What a tapped notification asks to open ("chat:<name>" or "mail:<id>"); the app clears it. */
+    var openRequest by mutableStateOf<String?>(null)
+
     fun useReal(context: Context, on: Boolean) {
         radio = if (on) live ?: LiveRadio(context.applicationContext, withIdentity(context, simulated.status)).also { live = it } else simulated
     }

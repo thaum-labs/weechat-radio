@@ -127,6 +127,11 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
     val room = name.startsWith("#")
     // Files go in a direct chat on the real radio: a picture is made small enough for the air first.
     val live = radio as? LiveRadio
+    // While this chat is on screen its new lines count as read and do not notify.
+    DisposableEffect(name) {
+        live?.viewing = name
+        onDispose { if (live != null && live.viewing == name) live.viewing = null }
+    }
     val attacher = rememberAttach { f -> if (live != null) sendChatFile(live, name, f) }
     val attach: (() -> Unit)? = if (live != null && !room && !name.startsWith("&")) ({ attacher.open = true }) else null
     val save = rememberFileSaver()

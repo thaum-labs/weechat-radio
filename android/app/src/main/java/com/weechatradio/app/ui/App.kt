@@ -28,6 +28,7 @@ import com.weechatradio.app.radio.Folder
 import com.weechatradio.app.radio.Link
 import com.weechatradio.app.radio.LiveRadio
 import com.weechatradio.app.radio.Radio
+import com.weechatradio.app.radio.Station
 import com.weechatradio.app.ui.theme.Look
 
 /** The four tabs of the bottom bar; [console] is the modem73 console's word for it. */
@@ -97,6 +98,22 @@ fun App(radio: Radio, start: Start = Start(), look: Look = Look.Material, onLook
     }
 
     val openChat = { name: String -> radio.openChannel(name); tab = HomeTab.Chat; page = Page.Conversation(name) }
+    // A tapped notification: that chat, or that mail.
+    val asked = Station.openRequest
+    LaunchedEffect(asked) {
+        val a = asked ?: return@LaunchedEffect
+        if (a.startsWith("chat:")) {
+            full = null
+            sheet = null
+            openChat(a.removePrefix("chat:"))
+        } else if (a.startsWith("mail:") && radio is LiveRadio) {
+            full = null
+            sheet = null
+            tab = HomeTab.Mail
+            page = Page.LiveMailOpen(a.removePrefix("mail:"))
+        }
+        Station.openRequest = null
+    }
     // Surface sets the text colour (onSurface) for everything inside.
     Surface(Modifier.fillMaxSize(), color = colors().surface) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
