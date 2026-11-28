@@ -241,6 +241,11 @@ private fun StepYou(radio: Radio) {
     val s = radio.status
     var call by rememberSaveable { mutableStateOf(s.call) }
     var grid by rememberSaveable { mutableStateOf(s.grid) }
+    var gpsWords by rememberSaveable { mutableStateOf("") }
+    val useGps = rememberGpsGrid { g, words ->
+        gpsWords = words
+        if (g != null) { grid = g; radio.update { it.copy(grid = g) } }
+    }
     Heading("Who is on the air?")
     OutlinedTextField(
         call, { call = it.uppercase(); radio.update { st -> st.copy(call = call.trim()) } }, Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -253,23 +258,21 @@ private fun StepYou(radio: Radio) {
             grid, { grid = it.uppercase(); radio.update { st -> st.copy(grid = grid.trim()) } }, Modifier.weight(1f),
             label = { Text("Locator (grid)") }, singleLine = true, textStyle = TextStyle(fontFamily = Mono, fontSize = 15.sp),
         )
-        FilledTonalButton({
-            val g = Core.gridFromLocation(51.2308, -2.3207) ?: "IO81UF"
-            grid = g; radio.update { it.copy(grid = g) }
-        }, contentPadding = PaddingValues(start = 12.dp, end = 18.dp)) {
+        FilledTonalButton(useGps, contentPadding = PaddingValues(start = 12.dp, end = 18.dp)) {
             Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Use GPS")
         }
     }
-    Small("GPS fix 51.2308, −2.3207 matches ${s.grid}. Used for the map; never message text.", Modifier.padding(start = 16.dp), lineHeight = 16.sp)
+    Small(gpsWords.ifEmpty { "Use GPS fills it from the phone's location. Used for the map; never in message text." }, Modifier.padding(start = 16.dp), lineHeight = 16.sp)
+    val here = com.weechatradio.app.radio.gridToLatLon(s.grid)?.let { LatLon(it.first, it.second) } ?: LatLon(51.2308, -2.3207)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors().surfaceContainer), verticalAlignment = Alignment.CenterVertically) {
-        TileMap(LatLon(51.2308, -2.3207), 9, {}, Modifier.size(120.dp, 72.dp), tiles = LocalTilesOn.current) { project ->
-            val p = project(LatLon(51.2308, -2.3207))
+        TileMap(here, 9, {}, Modifier.size(120.dp, 72.dp), tiles = LocalTilesOn.current) { project ->
+            val p = project(here)
             drawCircle(Color(0x4DFF8A50), 14.dp.toPx(), p)
             drawCircle(Color(0xFFFF8A50), 10.dp.toPx(), p)
         }
         Column(Modifier.padding(horizontal = 14.dp)) {
             MonoText(s.grid, size = 14.sp)
-            Text("Frome · grid square preview", fontSize = 12.5.sp, color = colors().onSurfaceVariant)
+            Text("grid square preview", fontSize = 12.5.sp, color = colors().onSurfaceVariant)
         }
     }
     Label("MODE", Modifier.padding(top = 2.dp))

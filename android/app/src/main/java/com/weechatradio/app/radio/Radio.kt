@@ -50,9 +50,8 @@ interface Radio {
 
 /**
  * One station for the app's whole life, shared by the screens and the
- * listening service. It starts on the simulated radio; Settings → Radio →
- * "Use the real radio" switches to [LiveRadio] (Phase 0). The real station
- * starts once per app run, so switching back only hides it.
+ * listening service. The app switches it to the real station ([LiveRadio])
+ * as it opens; the simulated radio is only for the screenshot tests.
  */
 object Station {
     private val simulated by lazy { SimulatedRadio() }
@@ -82,6 +81,7 @@ object Station {
     const val GRID = "grid"
     const val FREQ = "freq"
     const val PRESET = "preset"
+    const val BT_FAST = "bt_vhf_fast"
 
     /**
      * Start the app again from scratch. The station reads its callsign once at

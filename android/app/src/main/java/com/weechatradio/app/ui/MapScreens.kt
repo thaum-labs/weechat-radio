@@ -7,7 +7,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +66,9 @@ data class LatLon(val lat: Double, val lon: Double)
 
 
 private const val TILE = 256f
+/** The map's zoom range (tile levels): a country to a few streets. */
+const val MIN_ZOOM = 4
+const val MAX_ZOOM = 16
 
 private fun worldX(lon: Double, z: Int) = (lon + 180.0) / 360.0 * 2.0.pow(z) * TILE
 private fun worldY(lat: Double, z: Int): Double {
@@ -95,14 +103,18 @@ fun TileMap(
     onCenter: (LatLon) -> Unit,
     modifier: Modifier = Modifier,
     tiles: Boolean = true,
+    onZoom: (Int) -> Unit = {},
     overlay: androidx.compose.ui.graphics.drawscope.DrawScope.(project: (LatLon) -> Offset) -> Unit = {},
 ) {
     val dark = colors().surface.red < 0.5f
     val density = LocalDensity.current.density
+    // Pinch zoom between tile levels: tiles drawn 0.75x to 1.5x; past that the next level loads.
+    var pinch by remember { mutableFloatStateOf(1f) }
+    val now by rememberUpdatedState(Triple(center, zoom, pinch))
     BoxWithConstraints(modifier.clip(RoundedCornerShape(0.dp)).background(if (dark) Color(0xFF131B27) else Color(0xFFE9E7E2))) {
         val wPx = constraints.maxWidth.toDouble()
         val hPx = constraints.maxHeight.toDouble()
-        val scale = density.toDouble() // one tile = 256 dp
+        val scale = density.toDouble() * pinch // one tile = 256 dp at pinch 1
         val cx = worldX(center.lon, zoom)
         val cy = worldY(center.lat, zoom)
         val left = cx - wPx / 2 / scale
@@ -135,11 +147,40 @@ fun TileMap(
             }
         }
         Canvas(
-            Modifier.fillMaxSize().pointerInput(zoom) {
-                var at = Offset(cx.toFloat(), cy.toFloat())
-                detectDragGestures(onDragStart = { at = Offset(worldX(center.lon, zoom).toFloat(), worldY(center.lat, zoom).toFloat()) }) { _, d ->
-                    at -= d / scale.toFloat()
-                    onCenter(LatLon(latOf(at.y.toDouble(), zoom), lonOf(at.x.toDouble(), zoom)))
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                // One finger drags; two fingers pinch, zooming about the point between them.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val (c0, z0, p0) = now
+                    var z = z0
+                    var p = p0
+                    var x = worldX(c0.lon, z)
+                    var y = worldY(c0.lat, z)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pan = event.calculatePan()
+                        val change = event.calculateZoom()
+                        val at = event.calculateCentroid(useCurrent = false)
+                        var s = density.toDouble() * p
+                        if (change != 1f && at != Offset.Unspecified) {
+                            // Keep the place under the fingers where it is.
+                            val ux = x + (at.x - size.width / 2.0) / s
+                            val uy = y + (at.y - size.height / 2.0) / s
+                            p = (p * change).coerceIn(if (z <= MIN_ZOOM) 0.75f else 0.1f, if (z >= MAX_ZOOM) 1.5f else 10f)
+                            s = density.toDouble() * p
+                            x = ux - (at.x - size.width / 2.0) / s
+                            y = uy - (at.y - size.height / 2.0) / s
+                            while (p >= 1.5f && z < MAX_ZOOM) { z++; p /= 2; x *= 2; y *= 2 }
+                            while (p < 0.75f && z > MIN_ZOOM) { z--; p *= 2; x /= 2; y /= 2 }
+                            s = density.toDouble() * p
+                        }
+                        x -= pan.x / s
+                        y -= pan.y / s
+                        pinch = p
+                        if (z != now.second) onZoom(z)
+                        onCenter(LatLon(latOf(y, z), lonOf(x, z)))
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    } while (event.changes.any { it.pressed })
                 }
             },
         ) {
@@ -185,7 +226,7 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
     val tx = radioColors().tx
     val ring = colors().surface
     Box(Modifier.fillMaxSize()) {
-        TileMap(center, zoom, { center = it }, Modifier.fillMaxWidth().fillMaxHeight(0.62f), tiles) { project ->
+        TileMap(center, zoom, { center = it }, Modifier.fillMaxWidth().fillMaxHeight(0.62f), tiles, onZoom = { zoom = it }) { project ->
             val home = project(LatLon(me.lat, me.lon))
             others.filter { it.live }.forEach { st ->
                 val p = project(LatLon(st.lat, st.lon))
@@ -222,8 +263,8 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
             }
         }
         Column(Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 108.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallFloatingActionButton({ zoom = (zoom + 1).coerceAtMost(16) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Add, "Zoom in") }
-            SmallFloatingActionButton({ zoom = (zoom - 1).coerceAtLeast(5) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Remove, "Zoom out") }
+            SmallFloatingActionButton({ zoom = (zoom + 1).coerceAtMost(MAX_ZOOM) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Add, "Zoom in") }
+            SmallFloatingActionButton({ zoom = (zoom - 1).coerceAtLeast(MIN_ZOOM) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Remove, "Zoom out") }
             SmallFloatingActionButton({ center = LatLon(me.lat, me.lon) }, Modifier.padding(top = 6.dp)) { Icon(Icons.Filled.MyLocation, "My location") }
         }
         // Stations panel

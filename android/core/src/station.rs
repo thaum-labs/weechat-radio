@@ -49,6 +49,9 @@ pub struct StationSetup {
     pub radio_port: u16,
     /// The radio's name, shown on the RADIO row, e.g. "VR-N76".
     pub radio_name: String,
+    /// Experimental vhf-fast over Bluetooth audio, as the desktop's
+    /// `[modem] experimental_bt_vhf_fast` (QA #392).
+    pub bt_vhf_fast: bool,
 }
 
 struct Running {
@@ -163,6 +166,7 @@ fn apply(cfg: &mut Config, s: &StationSetup) -> Result<(), String> {
     cfg.modem.binary = s.modem73.clone();
     cfg.modem.ptt = "bluetooth".into();
     cfg.modem.preset = s.preset.clone();
+    cfg.modem.experimental_bt_vhf_fast = s.bt_vhf_fast;
     cfg.tnc.bt_name = s.radio_name.clone();
     // A phone station has no desktop window or terminal to show.
     cfg.ui.activity_panel = false;
@@ -406,6 +410,7 @@ mod tests {
             modem73: modem73.to_string_lossy().into(),
             radio_port: port,
             radio_name: "VR-N76".into(),
+            bt_vhf_fast: false,
         });
         assert_eq!(err, None);
         let up = wait(Duration::from_secs(60), || {

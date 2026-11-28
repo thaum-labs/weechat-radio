@@ -45,6 +45,28 @@ class LiveRadio(
         private set
     override var tick by mutableIntStateOf(0)
         private set
+    /** Experimental vhf-fast over Bluetooth (the desktop's BT FAST, QA #392). Saved for the next start. */
+    var btFast by mutableStateOf(context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).getBoolean(Station.BT_FAST, false))
+        private set
+
+    /** The presets this Bluetooth link can run now. */
+    val presetsAllowed: Set<String> get() = if (btFast) BT_PRESETS + "vhf-fast" else BT_PRESETS
+
+    fun setBtFast(on: Boolean) {
+        btFast = on
+        val prefs = context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).edit().putBoolean(Station.BT_FAST, on)
+        // Off again: the station moves a radio on vhf-fast back to vhf-fm, as the desktop does.
+        if (!on && status.preset == "vhf-fast") {
+            status = status.copy(preset = "vhf-fm")
+            prefs.putString(Station.PRESET, "vhf-fm")
+        }
+        prefs.apply()
+        thread(isDaemon = true) {
+            val err = runCatching { radioSetting("bt_vhf_fast", if (on) "on" else "off") }.getOrElse { it.message ?: "$it" }
+            main.post { show(err?.let { "Saved for the next start. The station said: $it" } ?: if (on) "vhf-fast can now be picked under Preset" else "vhf-fast over Bluetooth is off") }
+        }
+    }
+
     override val mails: List<Mail> = emptyList()
     override val frames: List<Frame> = emptyList()
     /** Us first, then every station heard that sent its grid. */
@@ -133,10 +155,11 @@ class LiveRadio(
             mode = start.mode.id,
             frequencyKhz = khz(start.freq).toUInt(),
             // Only Bluetooth-safe presets run over the radio's audio channel.
-            preset = if (start.preset in BT_PRESETS) start.preset else "vhf-fm",
+            preset = if (start.preset in presetsAllowed) start.preset else "vhf-fm",
             modem73 = context.applicationInfo.nativeLibraryDir + "/libmodem73.so",
             radioPort = link.port.toUShort(),
             radioName = radioName,
+            btVhfFast = btFast,
         )
         thread(name = "station", isDaemon = true) {
             val err = runCatching { startStation(setup) }.getOrElse { it.message ?: "$it" }
@@ -438,7 +461,7 @@ class LiveRadio(
      * frequency is dialled on the radio by hand.
      */
     override fun tune(freq: String, emission: String, preset: String) {
-        val p = if (preset in BT_PRESETS) preset else status.preset
+        val p = if (preset in presetsAllowed) preset else status.preset
         context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).edit()
             .putString(Station.FREQ, freq).putString(Station.PRESET, p).apply()
         val freqChanged = freq != status.freq

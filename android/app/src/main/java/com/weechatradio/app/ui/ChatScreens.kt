@@ -135,7 +135,7 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(name, sub, lead = { BackLead(onBack) })
-            if (m73) Box(Modifier.fillMaxWidth().underline(colors().outline))
+            if (m73) ActivityStrip(radio)
             val lines = radio.lines
             // The newest line is at the bottom: follow it when a line comes in or changes.
             LaunchedEffect(lines.size, lines.lastOrNull()?.id) { if (lines.isNotEmpty()) list.animateScrollToItem(0) }

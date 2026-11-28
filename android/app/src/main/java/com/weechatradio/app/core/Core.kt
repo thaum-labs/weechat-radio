@@ -29,6 +29,13 @@ object Core {
     fun airtimeSeconds(preset: String, bytes: Int): Double? =
         if (loaded) uniffi.wcr_mobile.airtimeSeconds(preset, bytes.toUInt()) else null
 
+    /** The desktop's suggested calling frequencies (`wcr help calling`), in its picker's groups. */
+    fun callingFreqs(): List<uniffi.wcr_mobile.CallingFreqInfo> =
+        if (loaded) uniffi.wcr_mobile.callingFreqs() else emptyList()
+
+    fun btVhfFastWarning(): String =
+        if (loaded) uniffi.wcr_mobile.btVhfFastWarning() else "Experimental, untested over Bluetooth."
+
     fun gridFromLocation(lat: Double, lon: Double): String? =
         if (loaded) uniffi.wcr_mobile.gridFromLocation(lat, lon) else null
 }

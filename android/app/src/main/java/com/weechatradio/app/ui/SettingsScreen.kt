@@ -1,9 +1,5 @@
 package com.weechatradio.app.ui
 
-import android.Manifest
-import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -35,11 +30,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.weechatradio.app.BuildConfig
-import com.weechatradio.app.REAL_RADIO
-import com.weechatradio.app.hasBluetooth
+import com.weechatradio.app.core.Core
 import com.weechatradio.app.radio.LiveRadio
 import com.weechatradio.app.radio.Radio
-import com.weechatradio.app.radio.Station
 import com.weechatradio.app.ui.theme.Console
 import com.weechatradio.app.ui.theme.Look
 import com.weechatradio.app.ui.theme.Mono
@@ -64,7 +57,8 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
     val m73 = console()
     var presetOpen by rememberSaveable { mutableStateOf(false) }
     // Only presets this link can carry: on the real radio, the Bluetooth-safe ones.
-    val presets = if (radio is LiveRadio) PresetWhat.keys.filter { it in LiveRadio.BT_PRESETS } else presetsFor(s)
+    val presets = if (radio is LiveRadio) PresetWhat.keys.filter { it in radio.presetsAllowed } else presetsFor(s)
+    var freqOpen by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(if (m73) "SETUP" else "Settings", lead = { BackLead(onBack) })
@@ -75,8 +69,19 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
                 RestartForCallsign(radio, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 
                 Head("Radio")
-                RealRadio(s.real, s.rig)
-                Frequency(s.freq) { radio.tune(it, s.emission, s.preset) }
+                // Picking a frequency only moves the dial, as on the desktop (/qsy); the preset stays.
+                Setting(if (m73) "FREQ" else "Frequency", { freqOpen = !freqOpen }) {
+                    if (m73) {
+                        Box(Modifier.height(36.dp).border(1.dp, colors().outline).background(colors().surfaceContainer).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                            Text("${s.freq} MHz  v", fontSize = 14.sp, color = Console.lilac)
+                        }
+                    } else {
+                        MonoText("${s.freq} MHz", color = colors().primary, size = 15.sp)
+                        Icon(if (freqOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors().primary)
+                    }
+                }
+                if (freqOpen) FrequencyList(s.freq) { freqOpen = false; radio.tune(it, s.emission, s.preset) }
+                Core.frequencyWarning(s.freq)?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = radioColors().warn) }
                 Setting(if (m73) "PRESET" else "Preset", { presetOpen = !presetOpen }) {
                     if (m73) {
                         Box(Modifier.height(36.dp).border(1.dp, colors().outline).background(colors().surfaceContainer).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
@@ -88,6 +93,9 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
                     }
                 }
                 if (presetOpen) Presets(presets, s.preset) { presetOpen = false; radio.tune(s.freq, s.emission, it) }
+                if (radio is LiveRadio) {
+                    OnOff(if (m73) "BT FAST" else "vhf-fast over Bluetooth", "Experimental. " + Core.btVhfFastWarning().removePrefix("Experimental, "), radio.btFast, onText = "experimental") { radio.setBtFast(it) }
+                }
 
                 Head("Phone")
                 Setting(if (m73) "THEME" else "Theme") {
@@ -167,40 +175,71 @@ private fun OnOff(title: String, sub: String, on: Boolean, onText: String = "on"
     }
 }
 
-/** Frequency in MHz, typed in and set with Set. */
+/**
+ * Under Frequency: the desktop's suggested calling frequencies (`wcr help
+ * calling`) in its picker's groups, then any other frequency typed in MHz.
+ */
 @Composable
-private fun Frequency(freq: String, onSet: (String) -> Unit) {
+private fun FrequencyList(current: String, onPick: (String) -> Unit) {
     val m73 = console()
     val focus = LocalFocusManager.current
-    var draft by remember(freq) { mutableStateOf(freq) }
+    val all = remember { Core.callingFreqs() }
+    // A Bluetooth handheld lives on VHF/UHF, so that group comes first and open.
+    val groups = listOf("VHF / UHF", "Licence-free", "HF", "CB").filter { g -> all.any { it.group == g } }
+    var open by rememberSaveable { mutableStateOf("VHF / UHF") }
+    var draft by remember(current) { mutableStateOf(current) }
     var bad by remember { mutableStateOf(false) }
     val set = {
         val f = draft.trim().replace(',', '.').toDoubleOrNull()
         bad = f == null || f < 1 || f > 1300
-        if (!bad) { onSet("%.3f".format(java.util.Locale.ROOT, f)); focus.clearFocus() }
+        if (!bad) { onPick("%.3f".format(java.util.Locale.ROOT, f)); focus.clearFocus() }
     }
-    Setting(if (m73) "FREQ" else "Frequency", sub = if (bad) "Enter MHz, like 433.625" else null) {
-        val shape = if (m73) RoundedCornerShape(0.dp) else RoundedCornerShape(8.dp)
-        androidx.compose.foundation.layout.Row(
-            Modifier.height(if (m73) 36.dp else 44.dp).clip(shape).border(1.dp, if (bad) colors().error else colors().outline, shape)
-                .then(if (m73) Modifier.background(colors().surfaceContainer) else Modifier).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            BasicTextField(
-                draft, { draft = it; bad = false }, Modifier.width(76.dp), singleLine = true,
-                textStyle = TextStyle(fontFamily = Mono, fontSize = 15.sp, color = colors().onSurface),
-                cursorBrush = SolidColor(colors().primary),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { set() }),
-            )
-            Text("MHz", fontSize = if (m73) 12.sp else 14.sp, color = colors().onSurfaceVariant)
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth()
+            .then(if (m73) Modifier.border(1.dp, colors().outline).background(colors().surfaceContainer) else Modifier.clip(RoundedCornerShape(16.dp)).background(colors().surfaceContainer)),
+    ) {
+        groups.forEach { g ->
+            val isOpen = g == open
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().clickable { open = if (isOpen) "" else g }.heightIn(min = 44.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (m73) g.uppercase() else g, Modifier.weight(1f), fontSize = if (m73) 12.sp else 14.sp, fontWeight = FontWeight.Medium, letterSpacing = if (m73) 1.sp else 0.sp, color = colors().onSurfaceVariant)
+                Text(if (isOpen) "-" else "+", fontSize = 14.sp, color = colors().onSurfaceVariant)
+            }
+            if (isOpen) all.filter { it.group == g }.forEach { f ->
+                val on = f.mhz == current
+                Column(Modifier.fillMaxWidth().clickable { onPick(f.mhz) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(
+                        (if (m73) (if (on) "(*) " else "( ) ") else "") + f.label, fontFamily = Mono, fontSize = if (m73) 13.sp else 14.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) (if (m73) radioColors().ok else colors().primary) else Color.Unspecified,
+                    )
+                    Text(f.detail, fontSize = if (m73) 11.sp else 12.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant)
+                }
+            }
         }
-        if (m73) {
-            Spacer(Modifier.weight(1f))
-            Text("[SET]", Modifier.clickable(onClick = set).padding(start = 8.dp, top = 12.dp, bottom = 12.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = radioColors().ok)
-        } else {
-            FilledTonalButton(set, Modifier.height(40.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Set") }
+        // Anything else: type it.
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(if (bad) "MHz, like 433.625" else "Other", Modifier.weight(1f), fontSize = 13.sp, color = if (bad) colors().error else colors().onSurfaceVariant)
+            val shape = if (m73) RoundedCornerShape(0.dp) else RoundedCornerShape(8.dp)
+            Box(
+                Modifier.height(40.dp).width(96.dp).clip(shape).border(1.dp, if (bad) colors().error else colors().outline, shape).padding(horizontal = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    draft, { draft = it; bad = false }, Modifier.fillMaxWidth(), singleLine = true,
+                    textStyle = TextStyle(fontFamily = Mono, fontSize = 15.sp, color = colors().onSurface),
+                    cursorBrush = SolidColor(colors().primary),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { set() }),
+                )
+            }
+            if (m73) Text("[SET]", Modifier.clickable(onClick = set).padding(8.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = radioColors().ok)
+            else FilledTonalButton(set, Modifier.height(40.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Set") }
         }
     }
 }
@@ -236,25 +275,3 @@ private fun Presets(ids: List<String>, current: String, onPick: (String) -> Unit
     }
 }
 
-/**
- * Run the real station with the radio paired to this phone instead of the
- * sample data. Asks for Bluetooth first. Remembered across restarts.
- */
-@Composable
-private fun RealRadio(on: Boolean, rig: String) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    fun set(value: Boolean) {
-        prefs.edit().putBoolean(REAL_RADIO, value).apply()
-        Station.useReal(context, value)
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) set(true) }
-    val name = if (on) rig else "VR-N76"
-    OnOff(if (console()) "REAL RADIO" else "Use the real radio", "$name over Bluetooth", on, onText = "$name · bluetooth") { want ->
-        when {
-            !want -> set(false)
-            hasBluetooth(context) -> set(true)
-            else -> ask.launch(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-    }
-}

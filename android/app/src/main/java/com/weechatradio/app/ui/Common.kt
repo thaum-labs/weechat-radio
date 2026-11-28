@@ -605,8 +605,7 @@ fun NotOnRealRadio(title: String, what: String) {
     Column(Modifier.fillMaxSize()) {
         TopBar(title, "real radio test")
         Text(
-            "$what is not on the real radio yet. This test covers the radio link and chat; " +
-                "turn off Settings → Use the real radio to see the sample screens.",
+            "$what is not on the real radio yet.",
             Modifier.padding(16.dp), fontSize = 15.sp, lineHeight = 22.sp, color = colors().onSurfaceVariant,
         )
     }
