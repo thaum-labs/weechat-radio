@@ -94,7 +94,7 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
                 }
                 if (presetOpen) Presets(presets, s.preset) { presetOpen = false; radio.tune(s.freq, s.emission, it) }
                 if (radio is LiveRadio) {
-                    OnOff(if (m73) "BT FAST" else "vhf-fast over Bluetooth", "Experimental. " + Core.btVhfFastWarning().removePrefix("Experimental, "), radio.btFast, onText = "experimental") { radio.setBtFast(it) }
+                    OnOff(if (m73) "BT FAST" else "vhf-fast over Bluetooth", "Experimental. " + Core.btVhfFastWarning().removePrefix("Experimental, "), radio.btFast, onText = "experimental") { radio.switchBtFast(it) }
                 }
 
                 Head("Phone")

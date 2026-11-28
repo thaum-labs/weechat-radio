@@ -52,7 +52,7 @@ class LiveRadio(
     /** The presets this Bluetooth link can run now. */
     val presetsAllowed: Set<String> get() = if (btFast) BT_PRESETS + "vhf-fast" else BT_PRESETS
 
-    fun setBtFast(on: Boolean) {
+    fun switchBtFast(on: Boolean) {
         btFast = on
         val prefs = context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).edit().putBoolean(Station.BT_FAST, on)
         // Off again: the station moves a radio on vhf-fast back to vhf-fm, as the desktop does.
