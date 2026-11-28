@@ -234,14 +234,15 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
                 drawLine(modeColor(st.mode).copy(alpha = 0.25f), home, p, strokeWidth = 7.dp.toPx())
                 drawLine(modeColor(st.mode).copy(alpha = 0.9f), home, p, strokeWidth = 2.dp.toPx())
             }
+            // Us first, so a station at the same locator (a gateway at home) shows on top of us.
+            drawCircle(tx.copy(alpha = 0.3f), 13.dp.toPx(), home)
+            drawCircle(tx, 8.dp.toPx(), home)
             others.forEach { st ->
                 val p = project(LatLon(st.lat, st.lon))
                 val r = if (st.call == picked) 9.dp.toPx() else 6.dp.toPx()
                 drawCircle(ring, r + 2.dp.toPx(), p)
                 drawCircle(modeColor(st.mode).copy(alpha = if (st.live || st.mode == com.weechatradio.app.radio.Mode.Internet) 1f else 0.55f), r, p)
             }
-            drawCircle(tx.copy(alpha = 0.3f), 13.dp.toPx(), home)
-            drawCircle(tx, 8.dp.toPx(), home)
         }
         Row(
             Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth().height(56.dp).shadow(4.dp, RoundedCornerShape(28.dp))

@@ -257,6 +257,20 @@ impl Chat {
         Ok(())
     }
 
+    /// Ask one station how well it hears us (`/report CALL`). Its answer, the
+    /// SNR it heard, comes back as a private line in that chat.
+    pub fn ask_report(&self, to: &str) -> Result<(), String> {
+        let to = conv_id(to);
+        if to.starts_with(['#', '&']) || crate::proto::Callsign::parse(&to).is_err() {
+            return Err("a signal report is asked of one station, in a direct chat".into());
+        }
+        if !self.state.lock().up {
+            return Err("the station is not running".into());
+        }
+        let _ = self.out.send(format!("RADIO report {to}"));
+        Ok(())
+    }
+
     /// Stop sending the file whose line is `msgid` (`/radio filecancel`).
     pub fn cancel_file(&self, msgid: &str) -> Result<(), String> {
         let id = msgid.trim();
@@ -930,6 +944,32 @@ mod tests {
         assert!(c.send("#bulletin", "/part").is_err());
         c.state.lock().up = false;
         assert!(c.send("#bulletin", "hi").is_err());
+    }
+
+    /// The phone's Signal report button: the same request as `/report CALL`.
+    #[test]
+    fn a_signal_report_is_asked_of_one_station() {
+        let (out, mut rx) = mpsc::unbounded_channel();
+        let (events, _) = broadcast::channel(16);
+        let c = Chat {
+            state: Mutex::new(State {
+                me: "M7TJF/M".into(),
+                up: true,
+                next_seq: 1,
+                convs: Vec::new(),
+                joined: vec![BULLETIN.into()],
+            }),
+            events,
+            out,
+            joined_path: std::env::temp_dir().join("wcr-web-report-unused.json"),
+        };
+        c.ask_report("g4abc").unwrap();
+        assert_eq!(rx.try_recv().unwrap(), "RADIO report G4ABC");
+        assert!(c.ask_report("#bulletin").is_err());
+        assert!(c.ask_report("").is_err());
+        assert!(rx.try_recv().is_err(), "nothing else was sent");
+        c.state.lock().up = false;
+        assert!(c.ask_report("G4ABC").is_err());
     }
 
     #[test]

@@ -222,6 +222,17 @@ pub fn chat_send(to: String, text: String) -> Option<String> {
     }
 }
 
+/// Ask one station for a signal report, as the desktop app's `/report CALL`.
+/// Its answer comes back as a private line in that chat. Returns an error
+/// text, or None.
+#[uniffi::export]
+pub fn chat_report(to: String) -> Option<String> {
+    match RUNNING.get() {
+        Some(r) => r.chat.ask_report(&to).err(),
+        None => Some("the station is not running".into()),
+    }
+}
+
 /// Change "preset", "freq" (MHz), "mode" or a level the way the desktop app
 /// does. Returns an error text, or None.
 #[uniffi::export]

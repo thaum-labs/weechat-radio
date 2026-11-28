@@ -14,6 +14,7 @@ import uniffi.wcr_mobile.StationSetup
 import uniffi.wcr_mobile.chatSendFile
 import uniffi.wcr_mobile.stationCall
 import uniffi.wcr_mobile.chatSend
+import uniffi.wcr_mobile.chatReport
 import uniffi.wcr_mobile.chatSnapshot
 import uniffi.wcr_mobile.radioSetting
 import uniffi.wcr_mobile.startStation
@@ -102,8 +103,10 @@ class LiveRadio(
 
     /** Locators heard over the air, by callsign: the station only lists the last ten minutes. */
     private var airGrids by mutableStateOf(emptyMap<String, HeardRow>())
-    /** Stations on the network map (the hub's list, as on weechatradio.com), refreshed each minute. */
+    /** Stations on the network map (the hub's list, as on weechatradio.com), refreshed every two minutes. */
     private var netStations by mutableStateOf(emptyList<MapStation>())
+    /** How the last network map read went, for the debug log. */
+    private var netNote = "not read yet"
 
     /** Mail in the station's store, newest first. */
     var inbox by mutableStateOf(emptyList<LiveMail>())
@@ -296,6 +299,8 @@ class LiveRadio(
             "Last decode SNR" to if (j.optLong("snr_ts", 0) > 0) "%.1f dB".format(j.optDouble("snr", 0.0)) else "nothing decoded yet",
             "Waiting to send" to "${j.optInt("queue_out", 0)}",
             "Your lines / lines heard" to "$mine / $theirs",
+            "Heard on air with a locator" to airGrids.values.joinToString(" ") { it.call }.ifEmpty { "none yet" },
+            "Network map" to netNote,
         )
         lastStatusJson = j.toString(1)
         val heardRows = j.optJSONArray("heard").objects()
@@ -428,13 +433,15 @@ class LiveRadio(
      */
     private fun fetchNetwork() {
         val since = System.currentTimeMillis() / 1000 - NET_HOLD_S
-        val text = runCatching {
+        val at = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date())
+        val got = runCatching {
             val c = java.net.URL("$HUB_API/api/v1/nodes?heard_since=$since").openConnection() as java.net.HttpURLConnection
             c.connectTimeout = 8000
             c.readTimeout = 8000
-            try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else null } finally { c.disconnect() }
-        }.getOrNull() ?: return
-        val nodes = runCatching { JSONObject(text).optJSONArray("nodes").objects() }.getOrNull() ?: return
+            try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else error("hub answered ${c.responseCode}") } finally { c.disconnect() }
+        }
+        val text = got.getOrElse { e -> main.post { netNote = "not read at $at: ${e.message ?: e}" }; return }
+        val nodes = runCatching { JSONObject(text).optJSONArray("nodes").objects() }.getOrElse { main.post { netNote = "unreadable answer at $at" }; return }
         val list = nodes.mapNotNull { n ->
             val call = n.optString("callsign").ifEmpty { return@mapNotNull null }
             val grid = n.optString("grid").takeUnless { n.isNull("grid") }.orEmpty()
@@ -446,7 +453,10 @@ class LiveRadio(
                 whenText(n.optLong("last_seen")), null, live = false,
             )
         }
-        main.post { netStations = list }
+        main.post {
+            netStations = list
+            netNote = "${list.size} with a locator at $at" + if (list.isNotEmpty()) ": " + list.take(8).joinToString(" ") { it.call } else ""
+        }
     }
 
     private fun fetchTraffic() {
@@ -501,6 +511,17 @@ class LiveRadio(
 
     fun cancelMail(id: String) = ask("POST", "/mail/cancel", JSONObject().put("id", id).toString()) { code, text ->
         show(if (code == 200) "Stopped" else why(code, text))
+    }
+
+    /**
+     * Ask [to] how well it hears us, as the desktop's /report. Its answer, the
+     * SNR it heard, comes back as a line in that chat.
+     */
+    fun askReport(to: String) {
+        thread(isDaemon = true) {
+            val err = runCatching { chatReport(to) }.getOrElse { it.message ?: "$it" }
+            main.post { show(err ?: "Asked $to for a signal report. The answer comes back in this chat.") }
+        }
     }
 
     /** Send a small file in a direct chat. */

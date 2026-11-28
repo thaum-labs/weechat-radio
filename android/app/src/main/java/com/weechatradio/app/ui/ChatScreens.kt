@@ -135,7 +135,9 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
     val sub = if (m73) (if (room) "everyone · $how" else "direct · $how") else if (room) "Everyone can read · $how" else "Direct chat · $how"
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(name, sub, lead = { BackLead(onBack) })
+            // A direct chat asks that station for a signal report (the desktop's /report).
+            val report: (() -> Unit)? = if (live != null && !room && !name.startsWith("&")) ({ live.askReport(name) }) else null
+            TopBar(name, sub, lead = { BackLead(onBack) }, actions = { report?.let { ReportButton(m73, it) } })
             if (m73) ActivityStrip(radio)
             val lines = radio.lines
             // The newest line is at the bottom: follow it when a line comes in or changes.
@@ -165,6 +167,18 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)) }
         AttachSheet(attacher, "Up to 8 KB; bigger files go by mail")
+    }
+}
+
+/** Signal report: the station is asked how well it hears us; its answer lands in this chat. */
+@Composable
+private fun ReportButton(m73: Boolean, onClick: () -> Unit) {
+    if (m73) {
+        TextButton(onClick, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text("[SIGNAL REPORT]", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Console.gold)
+        }
+    } else {
+        TextButton(onClick) { Text("Signal report") }
     }
 }
 
