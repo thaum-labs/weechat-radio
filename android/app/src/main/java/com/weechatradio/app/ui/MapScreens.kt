@@ -70,11 +70,17 @@ private fun worldY(lat: Double, z: Int): Double {
 private fun lonOf(x: Double, z: Int) = x / (2.0.pow(z) * TILE) * 360.0 - 180.0
 private fun latOf(y: Double, z: Int) = atan(sinh(PI * (1.0 - 2.0 * y / (2.0.pow(z) * TILE)))) * 180.0 / PI
 
+/**
+ * The CARTO basemaps key, the same one the website's map uses (CARTO_KEY in
+ * web/app.js). Without it CARTO refuses the tiles. Change both together.
+ */
+private const val CARTO_KEY = "cb1_3nxz_1_dba340f0a1c8450af09da179"
+
 /** Map tiles kept for the app's life (CARTO basemaps, OpenStreetMap data). */
 private object Tiles {
     val cache = mutableStateMapOf<String, ImageBitmap>()
     fun url(dark: Boolean, z: Int, x: Int, y: Int) =
-        "https://basemaps.cartocdn.com/${if (dark) "dark_all" else "light_all"}/$z/$x/$y@2x.png"
+        "https://basemaps.cartocdn.com/${if (dark) "dark_all" else "light_all"}/$z/$x/$y@2x.png?key=$CARTO_KEY"
 }
 
 /**
@@ -114,6 +120,8 @@ fun TileMap(
                         runCatching {
                             val conn = URL(url).openConnection() as HttpURLConnection
                             conn.setRequestProperty("User-Agent", "weechat-radio-android")
+                            // The key belongs to the website: ask as the website's map does.
+                            conn.setRequestProperty("Referer", "https://weechatradio.com/")
                             conn.connectTimeout = 8_000
                             conn.readTimeout = 8_000
                             conn.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
