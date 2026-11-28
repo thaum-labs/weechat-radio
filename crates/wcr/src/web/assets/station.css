@@ -266,6 +266,7 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .compose button { min-height: 44px; padding: 8px 16px; }
 .compose #attach { display: inline-flex; align-items: center; gap: 6px; }
 .compose #attach .clip { width: 18px; height: 18px; flex: none; }
+.compose #send .arrow { display: none; }
 .mail-bar select { min-height: 40px; }
 .mail-list { margin-top: 8px; }
 .mail-list li { cursor: pointer; }
@@ -319,11 +320,14 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   /* The station light shrinks to its dot (the words stay in its tooltip
      and for screen readers), so the four tabs and the light fit one row. */
   .tabs .light { font-size: 0; gap: 0; padding: 0 7px; min-height: 22px; }
-  /* Chat box: File is just its paperclip, so the message box keeps the width. */
-  .compose { gap: 6px; }
-  .compose #attach { width: 44px; padding: 0; justify-content: center; }
-  .compose #attach .label { display: none; }
-  .compose #send { padding: 8px 14px; }
+  /* Chat box: File is a bare paperclip and Send a round arrow, so the
+     message box gets nearly the whole row. */
+  .compose { gap: 4px; }
+  .compose button { min-height: 40px; width: 40px; padding: 0; margin-bottom: 2px; justify-content: center; }
+  .compose #attach { border: 0; color: var(--dim); }
+  .compose #send { display: inline-flex; align-items: center; border-radius: 50%; }
+  .compose #send .arrow { display: block; width: 20px; height: 20px; }
+  .compose .label { display: none; }
   /* Five filters fit one row at 390 px. */
   .filters { gap: 4px; }
   .filters button { padding: 2px 10px; font-size: 12.5px; }
