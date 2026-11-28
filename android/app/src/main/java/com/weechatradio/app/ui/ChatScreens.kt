@@ -166,7 +166,7 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
             if (m73) ConsoleComposer("message $name", attach, radio::send) else Composer("Message $name", attach, radio::send)
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)) }
-        AttachSheet(attacher, "Up to 8 KB; bigger files go by mail")
+        AttachSheet(attacher, "Up to 4 KB; bigger files go by mail", "Made small enough for the air; needs vhf-fast")
     }
 }
 
@@ -341,14 +341,21 @@ private fun ConsoleComposer(hint: String, onAttach: (() -> Unit)?, onSend: (Stri
     }
 }
 
-/** The biggest file a chat carries (the station's own limit). */
-private const val CHAT_FILE_MAX = 8192
+/** The biggest file and picture a chat carries (the station's FILE_MAX_BYTES and PICTURE_MAX_BYTES). */
+private const val CHAT_FILE_MAX = 4096
+private const val CHAT_PICTURE_MAX = 8192
 
-/** Send a picked file in a direct chat; a picture is shrunk to fit first. */
+/**
+ * Send a picked file in a direct chat; a picture is shrunk to fit first. The
+ * station checks the rest (pictures on vhf-fast only) and says why in the chat.
+ */
 private fun sendChatFile(radio: LiveRadio, to: String, f: Picked) {
-    if (f.data.size <= CHAT_FILE_MAX) return radio.sendFile(to, f.name, f.data)
-    if (!isPicture(f.name)) return radio.say("${f.name} is ${com.weechatradio.app.radio.sizeText(f.data.size)}. A chat carries files up to 8 KB: send it by mail instead.")
-    val small = shrinkPicture(f.data, CHAT_FILE_MAX) ?: return radio.say("Could not make ${f.name} small enough for the air.")
+    if (!isPicture(f.name)) {
+        if (f.data.size <= CHAT_FILE_MAX) return radio.sendFile(to, f.name, f.data)
+        return radio.say("${f.name} is ${com.weechatradio.app.radio.sizeText(f.data.size)}. A chat carries files up to 4 KB: send it by mail instead.")
+    }
+    if (f.data.size <= CHAT_PICTURE_MAX) return radio.sendFile(to, f.name, f.data)
+    val small = shrinkPicture(f.data, CHAT_PICTURE_MAX) ?: return radio.say("Could not make ${f.name} small enough for the air.")
     radio.sendFile(to, f.name.substringBeforeLast('.') + ".jpg", small)
 }
 

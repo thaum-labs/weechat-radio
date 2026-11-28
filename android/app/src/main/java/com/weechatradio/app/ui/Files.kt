@@ -91,13 +91,13 @@ fun rememberAttach(onPicked: (Picked) -> Unit): Attach {
 
 /** The sheet [Attach.open] shows: Photo, File, Cancel. Back or a tap outside closes it. */
 @Composable
-fun AttachSheet(a: Attach, fileNote: String) {
+fun AttachSheet(a: Attach, fileNote: String, photoNote: String = "Made small enough for the air") {
     if (!a.open) return
     val close = { a.open = false }
     BackHandler(onBack = close)
     Sheet(close) {
         Text("Attach", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
-        AttachRow(Icons.Filled.Image, "Photo", "Made small enough for the air") { close(); a.photo() }
+        AttachRow(Icons.Filled.Image, "Photo", photoNote) { close(); a.photo() }
         AttachRow(Icons.Filled.AttachFile, "File", fileNote) { close(); a.file() }
         TextButton(close, Modifier.align(Alignment.End).padding(end = 16.dp, top = 4.dp)) { Text("Cancel", fontSize = 15.sp) }
     }
