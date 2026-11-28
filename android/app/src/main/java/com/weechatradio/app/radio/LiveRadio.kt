@@ -52,18 +52,26 @@ class LiveRadio(
     /** The presets this Bluetooth link can run now. */
     val presetsAllowed: Set<String> get() = if (btFast) BT_PRESETS + "vhf-fast" else BT_PRESETS
 
+    /**
+     * The switch alone moves the radio: on runs vhf-fast now, off goes back to
+     * the preset it ran before (vhf-fm if that is not known).
+     */
     fun switchBtFast(on: Boolean) {
-        btFast = on
-        val prefs = context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).edit().putBoolean(Station.BT_FAST, on)
-        // Off again: the station moves a radio on vhf-fast back to vhf-fm, as the desktop does.
-        if (!on && status.preset == "vhf-fast") {
-            status = status.copy(preset = "vhf-fm")
-            prefs.putString(Station.PRESET, "vhf-fm")
+        val prefs = context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE)
+        val next = if (on) {
+            if (status.preset != "vhf-fast") prefs.edit().putString(BT_FAST_BEFORE, status.preset).apply()
+            "vhf-fast"
+        } else {
+            prefs.getString(BT_FAST_BEFORE, null)?.takeIf { it in BT_PRESETS } ?: "vhf-fm"
         }
-        prefs.apply()
+        btFast = on
+        status = status.copy(preset = next)
+        prefs.edit().putBoolean(Station.BT_FAST, on).putString(Station.PRESET, next).apply()
         thread(isDaemon = true) {
-            val err = runCatching { radioSetting("bt_vhf_fast", if (on) "on" else "off") }.getOrElse { it.message ?: "$it" }
-            main.post { show(err?.let { "Saved for the next start. The station said: $it" } ?: if (on) "vhf-fast can now be picked under Preset" else "vhf-fast over Bluetooth is off") }
+            // The same two commands the desktop sends: /btfast, then /preset.
+            val err = runCatching { radioSetting("bt_vhf_fast", if (on) "on" else "off") ?: radioSetting("preset", next) }
+                .getOrElse { it.message ?: "$it" }
+            main.post { show(err?.let { "Saved for the next start. The station said: $it" } ?: if (on) "Now running vhf-fast (experimental)" else "Back to $next") }
         }
     }
 
@@ -500,6 +508,8 @@ class LiveRadio(
         private const val POLL_MS = 500L
         private val NOTE = Any()
         private const val NO_MAIL = "Mail is not on the real radio yet"
+        /** The preset in use before vhf-fast was switched on, to go back to. */
+        private const val BT_FAST_BEFORE = "bt_vhf_fast_before"
         /** Presets that survive the radio's Bluetooth audio (wcr btaudio::preset_allowed). */
         val BT_PRESETS = setOf("vhf-fm", "hf-poor", "hf-weak", "hf-deep")
 
