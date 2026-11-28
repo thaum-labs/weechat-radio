@@ -142,12 +142,14 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             // A direct chat asks that station for a signal report (the desktop's /report).
             val report: (() -> Unit)? = if (live != null && !room && !name.startsWith("&")) ({ live.askReport(name) }) else null
-            TopBar(name, sub, lead = { BackLead(onBack) }, actions = { report?.let { ReportButton(m73, it) } })
+            // True from the tap until the answer lands (or the station says it will not come).
+            val waiting = live != null && name in live.reportWaiting
+            TopBar(name, sub, lead = { BackLead(onBack) }, actions = { report?.let { ReportButton(m73, waiting, it) } })
             if (m73) ActivityStrip(radio)
             val lines = radio.lines
             // The newest line is at the bottom: follow it when a line comes in or changes.
-            LaunchedEffect(lines.size, lines.lastOrNull()?.id) { if (lines.isNotEmpty()) list.animateScrollToItem(0) }
-            if (lines.isEmpty()) {
+            LaunchedEffect(lines.size, lines.lastOrNull()?.id, waiting) { if (lines.isNotEmpty() || waiting) list.animateScrollToItem(0) }
+            if (lines.isEmpty() && !waiting) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = if (m73) Alignment.CenterStart else Alignment.Center) {
                     Text(
                         if (room) "Nothing in $name yet. What you send here goes out to everyone listening." else "No messages with $name yet.",
@@ -160,6 +162,8 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
                     contentPadding = PaddingValues(start = if (m73) 16.dp else 12.dp, end = if (m73) 16.dp else 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(if (m73) 14.dp else 10.dp),
                 ) {
+                    // The list runs bottom up, so this sits under the newest line, where the answer will appear.
+                    if (waiting) item(key = "report-waiting") { ReportWaiting(m73, name) }
                     items(lines.asReversed(), key = { it.id }) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (m73) ConsoleLine(it, s.call) else LineRow(it)
@@ -175,15 +179,59 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
     }
 }
 
-/** Signal report: the station is asked how well it hears us; its answer lands in this chat. */
+/** Signal report: the station is asked how well it hears us; its answer lands in this chat. Off while one is on its way. */
 @Composable
-private fun ReportButton(m73: Boolean, onClick: () -> Unit) {
+private fun ReportButton(m73: Boolean, waiting: Boolean, onClick: () -> Unit) {
     if (m73) {
-        TextButton(onClick, contentPadding = PaddingValues(horizontal = 6.dp)) {
-            Text("[SIGNAL REPORT]", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Console.gold)
-        }
+        ConsoleButton(
+            "SIGNAL REPORT", Modifier.padding(start = 4.dp),
+            color = if (waiting) Console.pending else Console.gold, border = if (waiting) Console.pending else Console.gold,
+            onClick = { if (!waiting) onClick() },
+        )
     } else {
-        TextButton(onClick) { Text("Signal report") }
+        FilledTonalButton(onClick, Modifier.padding(end = 8.dp).height(36.dp), enabled = !waiting, contentPadding = PaddingValues(horizontal = 14.dp)) {
+            Icon(Icons.Filled.SignalCellularAlt, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Signal report", fontSize = 14.sp)
+        }
+    }
+}
+
+/**
+ * Where the signal report will land, while the request is out: dots that
+ * step . .. ... .... (Tobias asked for them). They show only while the
+ * station is waiting for that answer, and go when it comes.
+ */
+@Composable
+private fun ReportWaiting(m73: Boolean, from: String) {
+    var n by remember { mutableIntStateOf(1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(400)
+            n = n % 4 + 1
+        }
+    }
+    val dots = ".".repeat(n)
+    if (m73) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("[$from]", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Console.peer, maxLines = 1)
+                Text("[..] signal report", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Console.pending, maxLines = 1)
+            }
+            Text(dots, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Console.pending)
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.clip(RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)).background(colors().surfaceContainerHigh)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            MonoText(from, color = radioColors().otherCall, size = 12.sp, weight = FontWeight.Medium)
+            Text(dots, Modifier.width(40.dp), fontSize = 20.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+            Text("waiting for the signal report", fontSize = 11.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant)
+        }
     }
 }
 

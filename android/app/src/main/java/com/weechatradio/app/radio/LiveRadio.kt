@@ -344,6 +344,7 @@ class LiveRadio(
                 unread[n] ?: 0,
             )
         }
+        watchReports()
     }
 
     // ---- Unread lines and notifications ----
@@ -592,9 +593,55 @@ class LiveRadio(
      * SNR it heard, comes back as a line in that chat.
      */
     fun askReport(to: String) {
+        if (to in reportWaiting) return
+        // Lines after this one are what the station did with the request.
+        reportAsks[to] = ReportAsk(chats[to].orEmpty().maxOfOrNull { it.id } ?: 0L, android.os.SystemClock.elapsedRealtime())
+        reportWaiting = reportAsks.keys.toSet()
         thread(isDaemon = true) {
             val err = runCatching { chatReport(to) }.getOrElse { it.message ?: "$it" }
-            main.post { show(err ?: "Asked $to for a signal report. The answer comes back in this chat.") }
+            main.post {
+                if (err != null) endReport(to, err)
+                else show("Asked $to for a signal report. The answer comes back in this chat.")
+            }
+        }
+    }
+
+    /** A signal report asked of a station: the newest line in its chat then, and when (elapsed ms). */
+    private class ReportAsk(val after: Long, val at: Long, var deliveredAt: Long = 0)
+
+    private val reportAsks = mutableMapOf<String, ReportAsk>()
+
+    /** Direct chats waiting for a signal report: the chat shows waiting dots where the answer will land. */
+    var reportWaiting by mutableStateOf(emptySet<String>())
+        private set
+
+    private fun endReport(to: String, why: String = "") {
+        reportAsks.remove(to)
+        reportWaiting = reportAsks.keys.toSet()
+        if (why.isNotEmpty()) show(why)
+    }
+
+    /**
+     * Ends a wait only on what the station shows: the answer line from that
+     * station, the station's refusal, or our request failing. With none of
+     * these after a while it stops and says so (the far station answers once
+     * every 5 minutes, and only with its automatic reports on).
+     */
+    private fun watchReports() {
+        if (reportAsks.isEmpty()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        for ((to, ask) in reportAsks.toList()) {
+            val after = chats[to].orEmpty().filter { it.id > ask.after }
+            val request = after.lastOrNull { it.mine && it.text.startsWith("SNR?") }
+            if (request?.mark == Mark.Delivered && ask.deliveredAt == 0L) ask.deliveredAt = now
+            when {
+                after.any { !it.mine && it.kind == LineKind.Message && it.text.startsWith("SNR") && !it.text.startsWith("SNR?") } -> endReport(to)
+                after.any { it.kind == LineKind.Note && ("report request failed" in it.text || it.text.startsWith("usage: /report")) } -> endReport(to)
+                request?.mark == Mark.Refused -> endReport(to)
+                ask.deliveredAt > 0 && now - ask.deliveredAt > REPORT_AFTER_RECEIPT_MS ->
+                    endReport(to, "$to got the request but sent no report. It answers once every 5 minutes, and only with automatic reports on.")
+                now - ask.at > REPORT_WAIT_MS -> endReport(to, "No signal report from $to. If one comes later, it lands in this chat.")
+            }
         }
     }
 
@@ -686,6 +733,9 @@ class LiveRadio(
         private const val TAG = "LiveRadio"
         private const val POLL_MS = 500L
         private const val MAIL_TOLD = "mail_told"
+        /** How long to wait for a signal report at most, and after the request's receipt came back. */
+        private const val REPORT_WAIT_MS = 5 * 60_000L
+        private const val REPORT_AFTER_RECEIPT_MS = 2 * 60_000L
         /** The network map is read once a minute (every 120 polls). */
         private const val NET_EVERY = 120
         /** As the website's map: stations seen in the last 48 hours. */
