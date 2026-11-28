@@ -443,7 +443,11 @@ async function sendNow() {
   if (!text) return;
   $("send").disabled = true;
   try {
+    const sentAt = Date.now();
     await post("/api/chat/send", { to: chat.active, text });
+    // The station echoes our line at once; nothing within 3 s means the
+    // live stream is gone, so start it again (checkStream).
+    setTimeout(() => { if (heardAt < sentAt) connect(); }, 3000);
     $("text").value = "";
     growText();
     $("chat-note").textContent = "";
@@ -580,10 +584,14 @@ $("text").addEventListener("keydown", (e) => {
 });
 
 let stream = null;
+let heardAt = 0; // when the stream last said anything (a line or the 15 s ping)
 function connect() {
   if (stream) stream.close();
+  heardAt = Date.now();
   stream = new EventSource("/api/events");
+  stream.onopen = () => { heardAt = Date.now(); };
   stream.onmessage = (m) => {
+    heardAt = Date.now();
     try { onEvent(JSON.parse(m.data)); } catch (_) { /* ignore a bad event */ }
   };
   stream.onerror = async () => {
@@ -593,6 +601,18 @@ function connect() {
     if (r && r.status === 401) location.href = "/login";
   };
 }
+
+// A phone can drop the live stream without telling the page: the screen
+// locks while a file comes in, or opening a received photo leaves Safari.
+// Then new lines (our own reply too) only showed after a refresh. The
+// station pings every 15 s, so a stream that is closed or silent for 40 s
+// is started again; its first event redraws the whole chat.
+function checkStream() {
+  if (!stream || stream.readyState === EventSource.CLOSED || Date.now() - heardAt > 40000) connect();
+}
+setInterval(checkStream, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkStream(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) connect(); });
 
 // ---------- mail ----------
 let mailMode = "";

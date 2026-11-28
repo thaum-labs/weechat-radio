@@ -844,7 +844,9 @@ async fn events(State(web): State<Web>, headers: HeaderMap) -> Response {
                     Event::default().data(web.chat.snapshot().to_string())
                 }
                 Ok(Err(_)) => return None,
-                Err(_) => Event::default().comment("still here"),
+                // A data event, not a comment, so the page can tell a
+                // live stream from one a phone dropped silently.
+                Err(_) => Event::default().data(r#"{"type":"ping"}"#),
             };
             Some((Ok(ev), (rx, None, web, token)))
         },
