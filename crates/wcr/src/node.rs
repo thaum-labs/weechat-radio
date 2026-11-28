@@ -69,6 +69,8 @@ struct Runtime {
     irc: IrcServer,
     txp: Arc<Mutex<Transports>>,
     io_swap: Arc<Mutex<IoSwap>>,
+    /// Wakes the main loop to pick up a change in `io_swap`; see [`Runtime::swap_io`].
+    io_wake: Arc<tokio::sync::Notify>,
     hub_in_tx: mpsc::Sender<Envelope>,
     hub_flag: ArcFlag,
     pending_inet: Arc<Mutex<Vec<Envelope>>>,
@@ -179,6 +181,15 @@ struct RelayCopies {
 impl Runtime {
     fn hub(&self) -> Option<HubClient> {
         self.txp.lock().hub.clone()
+    }
+    /// Hand the main loop a new or dropped radio or peer link, and wake it.
+    /// The loop may be parked on a link that is gone and would otherwise
+    /// only pick up the new one when some other event arrived. Android,
+    /// 2026-11-28: after the vhf-fast restart the phone heard nothing until a
+    /// LAN frame woke it, so its mail gateway's replies were never seen.
+    fn swap_io(&self, change: impl FnOnce(&mut IoSwap)) {
+        change(&mut self.io_swap.lock());
+        self.io_wake.notify_one();
     }
     /// A mail-only internet-radio gateway keys no chat for other stations:
     /// no relays, no receipts, no hub chat onto RF (#272). Its own lines,
@@ -533,6 +544,7 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
         irc: irc.clone(),
         txp,
         io_swap,
+        io_wake: Arc::new(tokio::sync::Notify::new()),
         hub_in_tx: hub_in_tx.clone(),
         hub_flag: hub_flag.clone(),
         pending_inet: Arc::new(Mutex::new(Vec::new())),
@@ -1382,6 +1394,8 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
                     tracing::warn!("irc event: {e}");
                 }
             }
+            // A new or dropped radio or peer link: picked up below.
+            _ = rt.io_wake.notified() => {}
             frame = recv_opt(&mut kiss_rx) => {
                 if let Some(payload) = frame {
                     // A frame off KISS decoded here, mail included. The beacon's
@@ -5507,9 +5521,10 @@ async fn start_radio_locked(rt: &Runtime) -> Result<()> {
         s.modem_down.clear();
         s.radio_starts = s.radio_starts.wrapping_add(1);
     }
-    let mut swap = rt.io_swap.lock();
-    swap.kiss_rx = kiss_rx;
-    swap.drop_kiss = false;
+    rt.swap_io(|swap| {
+        swap.kiss_rx = kiss_rx;
+        swap.drop_kiss = false;
+    });
     Ok(())
 }
 
@@ -5524,7 +5539,7 @@ fn stop_radio(rt: &Runtime) {
     txp.sense = None;
     drop(txp.modem.take());
     txp.modem_key = None;
-    rt.io_swap.lock().drop_kiss = true;
+    rt.swap_io(|swap| swap.drop_kiss = true);
     let mut s = rt.snap.lock();
     s.preset_running.clear();
     s.tnc.clear();
@@ -5590,9 +5605,10 @@ async fn start_peers(rt: &Runtime) -> Result<()> {
                 txp.peers = Some(tx);
                 txp._peers_mesh = Some(mesh);
             }
-            let mut swap = rt.io_swap.lock();
-            swap.peer_in = Some(rx);
-            swap.drop_peer = false;
+            rt.swap_io(|swap| {
+                swap.peer_in = Some(rx);
+                swap.drop_peer = false;
+            });
             Ok(())
         }
         Err(e) => Err(e),
@@ -5603,7 +5619,7 @@ fn stop_peers(rt: &Runtime) {
     let mut txp = rt.txp.lock();
     txp.peers = None;
     txp._peers_mesh = None;
-    rt.io_swap.lock().drop_peer = true;
+    rt.swap_io(|swap| swap.drop_peer = true);
 }
 
 fn set_manual_freq(rt: &Runtime, khz: u32) -> String {
