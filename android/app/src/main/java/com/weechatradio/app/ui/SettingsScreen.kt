@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
@@ -56,22 +55,29 @@ private val PresetWhat = mapOf(
 fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () -> Unit, onSetup: (SetupStep) -> Unit) {
     val s = radio.status
     val m73 = console()
+    val live = radio as? LiveRadio
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(if (m73) "SETUP" else "Settings", lead = { BackLead(onBack) })
+            // On the real radio every setting is on this one page and saves as it changes (Tobias 2026-11-28).
+            TopBar(if (m73) "SETUP" else "Settings", if (live != null) "Changes save as you go" else null, lead = { BackLead(onBack) })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Head("Station")
-                // Setup is always here, and the station opens it on the very first start.
-                Setting(if (m73) "SETUP" else "Run setup again", { onSetup(SetupStep.Radio) }, sub = if (m73) null else "Permissions, radio, callsign, frequency. Changes save as you go.") {
-                    if (m73) Text("[RUN]", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = radioColors().ok)
-                    else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors().onSurfaceVariant)
+                if (live != null) {
+                    CallSettings(live)
+                } else {
+                    Setting(if (m73) "CALL" else "Callsign", { onSetup(SetupStep.You) }) { Value(s.call, bold = m73) }
+                    Setting(if (m73) "GRID" else "Locator", { onSetup(SetupStep.You) }) { Value(s.grid) }
                 }
-                Setting(if (m73) "CALL" else "Callsign", { onSetup(SetupStep.You) }) { Value(s.call, bold = m73) }
-                Setting(if (m73) "GRID" else "Locator", { onSetup(SetupStep.You) }) { Value(s.grid) }
-                RestartForCallsign(radio, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 
                 Head("Radio")
+                if (live != null) RadioLinkSettings(live)
                 RadioSettings(radio)
+
+                if (live != null) {
+                    Head("Permissions")
+                    // The very first start asks for all of them at once.
+                    PermissionSettings(live, askNow = !s.setUp)
+                }
 
                 Head("Phone")
                 Setting(if (m73) "THEME" else "Theme") {
@@ -99,9 +105,8 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
 }
 
 /**
- * Frequency, preset and (on the real radio) vhf-fast over Bluetooth: in
- * Settings and on setup's last page. Each pick is saved and sent to the
- * station at once.
+ * Frequency, preset and (on the real radio) vhf-fast over Bluetooth. Each
+ * pick is saved and sent to the station at once.
  */
 @Composable
 internal fun RadioSettings(radio: Radio) {

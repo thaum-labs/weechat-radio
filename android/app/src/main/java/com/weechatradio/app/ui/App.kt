@@ -75,14 +75,22 @@ fun App(radio: Radio, start: Start = Start(), look: Look = Look.Material, onLook
     var tab by remember { mutableStateOf(start.tab) }
     var page by remember { mutableStateOf(start.page) }
     var sheet by remember { mutableStateOf(start.sheet) }
-    var full by remember { mutableStateOf(start.full ?: if (!radio.status.setUp) FullScreen.Setup(SetupStep.Radio) else null) }
+    // First start: the real radio opens its one Settings page; the sample radio its setup pages.
+    var full by remember {
+        mutableStateOf(start.full ?: if (radio.status.setUp) null else if (radio is LiveRadio) FullScreen.Settings else FullScreen.Setup(SetupStep.Radio))
+    }
+    // Leaving Settings on the real radio ends the first start: it is never a trap.
+    val closeFull = {
+        if (radio is LiveRadio && !radio.status.setUp) radio.update { it.copy(setUp = true, listening = true) }
+        full = null
+    }
     var folder by remember { mutableStateOf(start.folder) }
     val tiles = LocalTilesOn.current
 
     BackHandler(enabled = sheet != null || page != null || full != null) {
         when {
             sheet != null -> sheet = null
-            full != null -> if (radio.status.setUp) full = null
+            full != null -> if (radio.status.setUp || radio is LiveRadio) closeFull()
             page == Page.PlanHf -> page = Page.PlanVhf
             else -> page = null
         }
@@ -95,12 +103,9 @@ fun App(radio: Radio, start: Start = Start(), look: Look = Look.Material, onLook
             if (look == Look.Modem73) ConsoleHeader(radio)
             Box(Modifier.weight(1f)) {
                 when (val f = full) {
-                    FullScreen.Settings -> SettingsScreen(radio, look, onLook, { full = null }) { full = FullScreen.Setup(it) }
-                    is FullScreen.Setup -> if (radio is LiveRadio) RealSetupScreen(
-                        radio, if (f.step == SetupStep.You) RealStep.You else RealStep.Permissions,
-                        onClose = { full = null; radio.update { it.copy(setUp = true) } },
-                        onDone = { radio.update { it.copy(setUp = true, listening = true) }; full = null; tab = HomeTab.Chat },
-                    ) else SetupScreen(
+                    FullScreen.Settings -> SettingsScreen(radio, look, onLook, closeFull) { full = FullScreen.Setup(it) }
+                    // The real radio has no separate setup: everything is on Settings.
+                    is FullScreen.Setup -> if (radio is LiveRadio) SettingsScreen(radio, look, onLook, closeFull) {} else SetupScreen(
                         radio, f.step,
                         onStep = { full = FullScreen.Setup(it) },
                         onClose = { full = if (radio.status.setUp) null else f },

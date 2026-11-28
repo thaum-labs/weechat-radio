@@ -34,11 +34,10 @@ import androidx.core.content.ContextCompat
 import com.weechatradio.app.radio.LiveRadio
 import com.weechatradio.app.ui.theme.Mono
 
-// Setup on the real radio (Tobias 2026-11-28): found from Settings > Run setup
-// again (and on the very first start), every change is saved the moment it is
-// made, and the phone's permissions are asked on the first page, not the last.
-
-enum class RealStep(val title: String) { Permissions("Permissions"), Radio("Your radio"), You("Callsign and locator"), Channel("Frequency and preset") }
+// The real radio's settings, all on the one Settings page (Tobias 2026-11-28:
+// "all the settings on one page"). Every change is saved the moment it is
+// made; on the very first start the page opens by itself and the phone's
+// permissions are asked at once.
 
 /** One permission the app asks for, and what it is used for. */
 private class Need(val name: String, val why: String, val perms: List<String>)
@@ -51,50 +50,9 @@ private fun needs(): List<Need> = buildList {
 
 private fun granted(context: Context, n: Need) = n.perms.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
+/** What the app may use, and an Allow for each; [askNow] asks for all missing at once (first start). */
 @Composable
-fun RealSetupScreen(radio: LiveRadio, start: RealStep, onClose: () -> Unit, onDone: () -> Unit) {
-    var step by rememberSaveable { mutableStateOf(start) }
-    val steps = RealStep.entries
-    val last = step == steps.last()
-    val m73 = console()
-    Column(Modifier.fillMaxSize()) {
-        TopBar(
-            "Set up", "Step ${step.ordinal + 1} of ${steps.size} · changes save as you go", titleSize = 20.sp,
-            lead = { IconBtn(Icons.Filled.Close, "Close", onClick = onClose) },
-        )
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            steps.forEach { s ->
-                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(if (m73) 0.dp else 2.dp)).background(if (s.ordinal <= step.ordinal) colors().primary else colors().secondaryContainer))
-            }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(step.title, Modifier.padding(horizontal = 16.dp), fontSize = if (m73) 16.sp else 26.sp, fontWeight = if (m73) FontWeight.Bold else null)
-            when (step) {
-                RealStep.Permissions -> StepAsk(radio)
-                RealStep.Radio -> StepRealRadio(radio)
-                RealStep.You -> StepCall(radio)
-                RealStep.Channel -> RadioSettings(radio)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().background(colors().surfaceContainer).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (step.ordinal > 0) TextButton({ step = steps[step.ordinal - 1] }, Modifier.weight(1f)) { Text("Back", fontSize = 15.sp) }
-            Button({ if (last) onDone() else { step = steps[step.ordinal + 1] } }, Modifier.weight(2f)) {
-                Text(if (last) "Done" else "Next: " + steps[step.ordinal + 1].title.lowercase(), fontSize = 15.sp)
-            }
-        }
-        radio.note?.let { Note(it, Modifier.padding(8.dp)) }
-    }
-}
-
-/** Page 1: ask for every permission at once, then show which ones the phone gave. */
-@Composable
-private fun StepAsk(radio: LiveRadio) {
+internal fun PermissionSettings(radio: LiveRadio, askNow: Boolean) {
     val context = LocalContext.current
     val all = remember { needs() }
     // Re-read twice a second, so a permission given in the phone's settings shows at once.
@@ -103,15 +61,11 @@ private fun StepAsk(radio: LiveRadio) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true }
     LaunchedEffect(Unit) {
         val missing = all.filterNot { granted(context, it) }.flatMap { it.perms }
-        if (!asked && missing.isNotEmpty()) { ask.launch(missing.toTypedArray()) } else { asked = true }
+        if (askNow && !asked && missing.isNotEmpty()) { ask.launch(missing.toTypedArray()) }
     }
-    Text(
-        "The phone asks for these now. Each is used only for what it says.",
-        Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, lineHeight = 20.sp, color = colors().onSurfaceVariant,
-    )
     all.forEach { n ->
         val ok = have[n.name] == true
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (ok) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = radioColors().ok)
             else Text("!", Modifier.width(20.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = radioColors().warn)
             Column(Modifier.weight(1f)) {
@@ -125,38 +79,36 @@ private fun StepAsk(radio: LiveRadio) {
             }
         }
     }
-    OnOffRow(
-        "Listen in background", "Keeps listening with the screen off. Saved at once.",
-        radio.status.listenInBackground,
-    ) { on -> radio.update { it.copy(listenInBackground = on, listening = true) } }
 }
 
-/** Page 2: the paired radio, its live state, and the one-time settings on the radio itself. */
+/** The paired radio, its live state, and the one-time settings on the radio itself. */
 @Composable
-private fun StepRealRadio(radio: LiveRadio) {
+internal fun RadioLinkSettings(radio: LiveRadio) {
     val context = LocalContext.current
     val state = radioState(radio)
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusCard(state, radio.headline.first, radio.headline.second)
-        Text("Radio: ${radio.status.rig}", fontSize = 15.sp, fontFamily = Mono)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "${radio.status.rig}: ${radio.headline.first.lowercase()}",
+            fontSize = 15.sp, fontFamily = Mono, color = state.color(),
+        )
         Text(
             "Pair the radio in the phone's Bluetooth settings first (one time). The app uses the first paired VR-N76 or UV-PRO family radio and reconnects by itself.",
             fontSize = 14.sp, lineHeight = 20.sp, color = colors().onSurfaceVariant,
         )
         OutlinedButton({ runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }) { Text("Open Bluetooth settings") }
-        Text("On the radio, once", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text("On the radio, once", fontSize = 14.sp, fontWeight = FontWeight.Medium)
         listOf(
             "Squelch 0, so short data bursts are not cut off",
             "Menu > General Settings > KISS TNC off",
             "Menu > General Settings > Digital Mode off",
             "Close the HT phone app: the radio takes one Bluetooth client at a time",
-        ).forEach { Text("•  $it", fontSize = 14.sp, lineHeight = 20.sp) }
+        ).forEach { Text("•  $it", fontSize = 13.sp, lineHeight = 18.sp, color = colors().onSurfaceVariant) }
     }
 }
 
-/** Page 3: callsign and locator, each saved as it is typed. */
+/** Callsign and locator, each saved as it is typed. */
 @Composable
-private fun StepCall(radio: LiveRadio) {
+internal fun CallSettings(radio: LiveRadio) {
     val s = radio.status
     var call by rememberSaveable { mutableStateOf(s.call) }
     var grid by rememberSaveable { mutableStateOf(s.grid) }
@@ -165,7 +117,7 @@ private fun StepCall(radio: LiveRadio) {
         gpsWords = words
         if (g != null) { grid = g; radio.update { it.copy(grid = g) } }
     }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             call, { call = it.uppercase(); radio.update { st -> st.copy(call = call.trim()) } }, Modifier.fillMaxWidth(),
             label = { Text("Callsign") }, singleLine = true, textStyle = TextStyle(fontFamily = Mono, fontSize = 15.sp),
@@ -182,24 +134,6 @@ private fun StepCall(radio: LiveRadio) {
         }
         Small(gpsWords.ifEmpty { "Use GPS fills it from the phone's location. Used for the map." })
         RestartForCallsign(radio)
-    }
-}
-
-/** A switch row for setup: the console writes it as "[x] on". */
-@Composable
-private fun OnOffRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = colors().onSurfaceVariant)
-        }
-        if (console()) {
-            Text(
-                if (on) "[x] on" else "[ ] off",
-                Modifier.clickable { onChange(!on) }.padding(8.dp),
-                fontSize = 13.sp, color = if (on) radioColors().ok else colors().onSurfaceVariant,
-            )
-        } else Switch(on, onChange)
     }
 }
 
