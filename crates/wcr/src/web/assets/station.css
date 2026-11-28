@@ -320,11 +320,12 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   /* The station light shrinks to its dot (the words stay in its tooltip
      and for screen readers), so the four tabs and the light fit one row. */
   .tabs .light { font-size: 0; gap: 0; padding: 0 7px; min-height: 22px; }
-  /* Chat box: File is a bare paperclip and Send a round arrow, so the
-     message box gets nearly the whole row. */
-  .compose { gap: 4px; }
+  /* Chat box: the paperclip sits inside the message box (bottom right) and
+     Send is a round arrow, so the box gets nearly the whole row. */
+  .compose { gap: 4px; position: relative; }
   .compose button { min-height: 40px; width: 40px; padding: 0; margin-bottom: 2px; justify-content: center; }
-  .compose #attach { border: 0; color: var(--dim); }
+  .compose #attach { position: absolute; right: 46px; bottom: 0; border: 0; color: var(--dim); background: transparent; }
+  .compose:has(#attach:not([hidden])) textarea { padding-right: 42px; }
   .compose #send { display: inline-flex; align-items: center; border-radius: 50%; }
   .compose #send .arrow { display: block; width: 20px; height: 20px; }
   .compose .label { display: none; }
