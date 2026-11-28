@@ -73,6 +73,9 @@ object Station {
             grid = saved(GRID, s.grid),
             freq = saved(FREQ, s.freq),
             preset = saved(PRESET, s.preset),
+            // A phone that already has a callsign saved finished setup before this was kept.
+            setUp = prefs.getBoolean(SETUP_DONE, prefs.contains(CALL)),
+            listenInBackground = prefs.getBoolean(LISTEN_BG, s.listenInBackground),
         )
     }
 
@@ -82,6 +85,20 @@ object Station {
     const val FREQ = "freq"
     const val PRESET = "preset"
     const val BT_FAST = "bt_vhf_fast"
+    const val SETUP_DONE = "setup_done"
+    const val LISTEN_BG = "listen_in_background"
+    /** False after Stop station on the Radio page, until Start station. */
+    const val STATION_ON = "station_on"
+
+    /**
+     * Start or stop the station from the Radio page. The station lives as
+     * long as the app, so the app starts again at once with it on or off.
+     */
+    fun switchStation(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(STATION_ON, on).commit()
+        ListeningService.stop(context)
+        restartApp(context)
+    }
 
     /**
      * Start the app again from scratch. The station reads its callsign once at

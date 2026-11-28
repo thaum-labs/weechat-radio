@@ -38,8 +38,32 @@ data class LiveMail(
     /** Failed: the station offers Retry. */
     val retry: Boolean,
     val files: List<MailFile>,
+    /** The row's own state (queued, tx, gateway, …), pieces ("chunks"), pieces the gateway receipted ("1,2,4"), pieces keyed so far, and detail. */
+    val state: String = "",
+    val chunks: Int = 0,
+    val got: String = "",
+    val keyed: Int = 0,
+    val detail: String = "",
 ) {
     val inbox: Boolean get() = folder == "inbox"
+
+    /**
+     * How far a radio mail on its way is, as the station's web page draws it
+     * (#365): the fraction done and its words, or null when it is not going
+     * out. A fraction of -1 means waiting with nothing counted yet.
+     */
+    val sending: Pair<Float, String>?
+        get() {
+            if (folder != "outbox") return null
+            if (state == "gateway") return 1f to "at the gateway"
+            if (state != "tx" && state != "queued") return null
+            if (chunks <= 0) return -1f to if (state == "tx") "on the air" else "waiting for a clear channel"
+            val have = got.split(',').count { it.trim().toIntOrNull() != null }
+            val sent = minOf(chunks, keyed)
+            Regex("^resting:(\\d+)").find(detail)?.let { return have.toFloat() / chunks to "resting the radio ${it.groupValues[1]} s, gateway has $have/$chunks" }
+            if (sent > have) return sent.toFloat() / chunks to "$sent/$chunks sent, gateway has $have"
+            return have.toFloat() / chunks to "${100 * have / chunks}% $have/$chunks"
+        }
     /** Who it is from (inbox) or to (sent). */
     val peer: String get() = if (inbox) from else to
 }
@@ -108,6 +132,11 @@ object LiveJson {
         reason = o.optJSONObject("status")?.optString("reason").orEmpty(),
         retry = o.optJSONObject("status")?.optBoolean("retry") ?: false,
         files = o.optJSONArray("files").objects().map { MailFile(it.optString("name"), it.optInt("size"), it.optString("path")) },
+        state = o.optString("state"),
+        chunks = o.optInt("chunks"),
+        got = o.optString("got"),
+        keyed = o.optInt("keyed"),
+        detail = o.optString("detail"),
     )
 
     fun waiting(o: JSONObject) = WaitingMail(o.optString("id"), o.optString("from_addr"), o.optString("subject"), o.optInt("bytes"))

@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
         // The app always runs the real station with the radio paired to this
         // phone (the sample radio is only for the screenshot tests).
         Station.useReal(this, true)
-        if (!hasBluetooth(this)) askBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        // On the very first start setup asks for every permission on its first page.
+        if (!hasBluetooth(this) && Station.radio.status.setUp) askBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
         setContent {
             val radio = Station.radio
             var look by remember { mutableStateOf(runCatching { Look.valueOf(prefs.getString("look", "")!!) }.getOrDefault(Look.Material)) }

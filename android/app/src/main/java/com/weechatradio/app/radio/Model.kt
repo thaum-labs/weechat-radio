@@ -59,6 +59,20 @@ data class Line(
     val filePath: String = "",
     /** A file on its way, as the station draws it: "[████░░░░] 3/15". */
     val progress: String = "",
+    /**
+     * A long message sent or received as pieces, as the station words it
+     * (#365): footer such as "1 of 3 parts confirmed" or "⋯ more coming ·
+     * 1/3 received", and its tone: "progress", "done" or "missing".
+     */
+    val partsFooter: String = "",
+    val partsTone: String = "",
+    /** While pieces are still coming: when (unix seconds) the line counts as incomplete, and the footer it then reads. */
+    val partsLateAt: Long = 0,
+    val partsLateFooter: String = "",
+    /** Our own long message (#403): one letter per piece. q not on the air yet, s on the air, a receipt back, f failed. */
+    val partBlocks: String = "",
+    /** Our own line still waiting for its receipt (#403). */
+    val pending: Boolean = false,
 )
 
 enum class ChannelKind { Room, Closed, Direct }

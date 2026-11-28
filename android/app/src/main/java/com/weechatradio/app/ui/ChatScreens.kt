@@ -127,7 +127,8 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
     val room = name.startsWith("#")
     // Files go in a direct chat on the real radio: a picture is made small enough for the air first.
     val live = radio as? LiveRadio
-    val attach = if (live != null && !room && !name.startsWith("&")) rememberFilePicker { f -> sendChatFile(live, name, f) } else null
+    val attacher = rememberAttach { f -> if (live != null) sendChatFile(live, name, f) }
+    val attach: (() -> Unit)? = if (live != null && !room && !name.startsWith("&")) ({ attacher.open = true }) else null
     val save = rememberFileSaver()
     val list = rememberLazyListState()
     val how = if (s.linked) "by radio" else "over the hub"
@@ -163,6 +164,7 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
             if (m73) ConsoleComposer("message $name", attach, radio::send) else Composer("Message $name", attach, radio::send)
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)) }
+        AttachSheet(attacher, "Up to 8 KB; bigger files go by mail")
     }
 }
 
@@ -205,6 +207,7 @@ private fun Bubble(l: Line) {
                     Icon(if (l.via == Via.Internet) Icons.Filled.Cloud else Icons.Filled.SettingsInputAntenna, null, Modifier.size(12.dp), tint = colors().onSurfaceVariant)
                     Text(listOfNotNull(l.time, l.snrDb?.let { "$it dB" }, if (l.pieces > 1) "${l.piecesHeard} of ${l.pieces} parts" else null).joinToString(" · "), fontSize = 11.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant)
                 }
+                PartsFooter(l)
             }
         }
         return
@@ -224,6 +227,7 @@ private fun Bubble(l: Line) {
                     }
                 }
             }
+            if (l.partBlocks.isNotEmpty()) Row(Modifier.align(Alignment.End).padding(top = 4.dp)) { PartsFooter(l) }
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(listOf(l.time, status).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = tone)
                 when (l.mark) {
@@ -266,7 +270,8 @@ private fun ConsoleLine(l: Line, me: String) {
             Text("[${if (l.mine) me else l.from}]", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (l.mine) Console.me else Console.peer, maxLines = 1)
             Text(tag, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tagColor, maxLines = 1)
         }
-        Text(l.text, fontSize = 14.sp, lineHeight = 20.sp, color = textColor)
+        Text(l.text, fontSize = 14.sp, lineHeight = 20.sp, color = if (l.mine && l.pending) Console.pending else textColor)
+        PartsFooter(l)
         if (l.mine && l.sendingPiece > 0 && l.pieces > 1) {
             val bar = (1..l.pieces).joinToString("|") { if (it < l.sendingPiece) "##" else if (it == l.sendingPiece) ">>" else ".." }
             Text("[$bar]", fontSize = 12.sp, letterSpacing = 1.sp, color = Console.orange)
@@ -378,3 +383,48 @@ fun NewChatSheet(radio: Radio, onClose: () -> Unit, onOpen: (String) -> Unit) {
 
 /** A 1 dp line under a row. */
 fun Modifier.underline(color: Color) = drawBehind { drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+
+/** Colour of one piece's block (#403): amber waiting or on the air, green receipt back, red failed. */
+@Composable
+private fun blockColor(c: Char): Color = when (c) {
+    'a' -> if (console()) Console.green else radioColors().ok
+    'f' -> if (console()) Console.red else colors().error
+    else -> PART_AMBER
+}
+
+private val PART_AMBER = Color(0xFFF0B429)
+
+/**
+ * A long message sent or received as pieces, as on the desktop and the web
+ * page (#365, #403): for our own line one block per piece (□ not on the air
+ * yet, ■ amber on the air, ■ green receipt back, ■ red failed) and "1 of 3
+ * parts confirmed"; for a line coming in, "⋯ more coming · 1/3 received".
+ */
+@Composable
+private fun PartsFooter(l: Line) {
+    if (l.partsFooter.isEmpty() && l.partBlocks.isEmpty()) return
+    // Pieces still coming turn into "incomplete" by themselves after a while.
+    val late = l.partsTone == "progress" && l.partsLateAt > 0 && System.currentTimeMillis() / 1000 >= l.partsLateAt
+    val tone = if (late) "missing" else l.partsTone
+    val footer = if (late) l.partsLateFooter else l.partsFooter
+    val amber = blockColor('s')
+    val green = blockColor('a')
+    val red = blockColor('f')
+    val toneColor = when (tone) {
+        "missing" -> if (console()) Console.red else colors().error
+        "done" -> if (console()) Console.green else radioColors().ok
+        else -> PART_AMBER
+    }
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            l.partBlocks.forEach { c ->
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = when (c) { 'a' -> green; 'f' -> red; else -> amber }))
+                append(if (c == 'q') "□" else "■")
+                pop()
+            }
+            if (l.partBlocks.isNotEmpty() && footer.isNotEmpty()) append(" ")
+            append(footer)
+        },
+        fontFamily = Mono, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.sp, color = toneColor,
+    )
+}

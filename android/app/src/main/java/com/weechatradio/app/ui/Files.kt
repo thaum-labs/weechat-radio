@@ -6,14 +6,33 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.concurrent.thread
@@ -42,16 +61,61 @@ private fun readPicked(context: Context, uri: Uri, done: (Picked?) -> Unit) {
     }
 }
 
-/** "Pick a file" for a screen: [onPicked] gets the file once it is read. */
+/**
+ * "Attach" for a screen: [open] shows the app's own small sheet first (Photo,
+ * File, Cancel), so leaving is always one tap or the back gesture. Photo opens
+ * the phone's photo picker, File its file browser; [onPicked] gets the file
+ * once it is read.
+ */
+class Attach internal constructor(internal val photo: () -> Unit, internal val file: () -> Unit) {
+    var open by mutableStateOf(false)
+}
+
 @Composable
-fun rememberFilePicker(onPicked: (Picked) -> Unit): () -> Unit {
+fun rememberAttach(onPicked: (Picked) -> Unit): Attach {
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val got = { uri: Uri? ->
         if (uri != null) readPicked(context, uri) { p ->
             if (p == null) Toast.makeText(context, "Could not read that file", Toast.LENGTH_SHORT).show() else onPicked(p)
         }
     }
-    return { launcher.launch("*/*") }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { got(it) }
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { got(it) }
+    return remember {
+        Attach(
+            photo = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            file = { file.launch(arrayOf("*/*")) },
+        )
+    }
+}
+
+/** The sheet [Attach.open] shows: Photo, File, Cancel. Back or a tap outside closes it. */
+@Composable
+fun AttachSheet(a: Attach, fileNote: String) {
+    if (!a.open) return
+    val close = { a.open = false }
+    BackHandler(onBack = close)
+    Sheet(close) {
+        Text("Attach", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        AttachRow(Icons.Filled.Image, "Photo", "Made small enough for the air") { close(); a.photo() }
+        AttachRow(Icons.Filled.AttachFile, "File", fileNote) { close(); a.file() }
+        TextButton(close, Modifier.align(Alignment.End).padding(end = 16.dp, top = 4.dp)) { Text("Cancel", fontSize = 15.sp) }
+    }
+}
+
+@Composable
+private fun AttachRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, null, tint = colors().primary)
+        Column {
+            Text(title, fontSize = 16.sp)
+            Text(sub, fontSize = 13.sp, color = colors().onSurfaceVariant)
+        }
+    }
 }
 
 /**

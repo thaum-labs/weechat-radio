@@ -96,7 +96,11 @@ fun App(radio: Radio, start: Start = Start(), look: Look = Look.Material, onLook
             Box(Modifier.weight(1f)) {
                 when (val f = full) {
                     FullScreen.Settings -> SettingsScreen(radio, look, onLook, { full = null }) { full = FullScreen.Setup(it) }
-                    is FullScreen.Setup -> SetupScreen(
+                    is FullScreen.Setup -> if (radio is LiveRadio) RealSetupScreen(
+                        radio, if (f.step == SetupStep.You) RealStep.You else RealStep.Permissions,
+                        onClose = { full = null; radio.update { it.copy(setUp = true) } },
+                        onDone = { radio.update { it.copy(setUp = true, listening = true) }; full = null; tab = HomeTab.Chat },
+                    ) else SetupScreen(
                         radio, f.step,
                         onStep = { full = FullScreen.Setup(it) },
                         onClose = { full = if (radio.status.setUp) null else f },

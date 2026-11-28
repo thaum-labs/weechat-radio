@@ -139,6 +139,8 @@ object Console {
     val me = Color(0xFF7D9BFF)
     val pending = Color(0xFFE3CF96)
     val lilac = Color(0xFFC4B5FD)
+    /** Magenta, the desktop modem73 M_PLUS: MAIL GW "asking". */
+    val plus = Color(0xFFFF4DFF)
 }
 
 private val Modem73 = darkColorScheme(

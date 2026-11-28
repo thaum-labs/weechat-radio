@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
@@ -55,47 +56,22 @@ private val PresetWhat = mapOf(
 fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () -> Unit, onSetup: (SetupStep) -> Unit) {
     val s = radio.status
     val m73 = console()
-    var presetOpen by rememberSaveable { mutableStateOf(false) }
-    // Only presets this link can carry: on the real radio, the Bluetooth-safe ones.
-    val presets = if (radio is LiveRadio) PresetWhat.keys.filter { it in radio.presetsAllowed } else presetsFor(s)
-    var freqOpen by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(if (m73) "SETUP" else "Settings", lead = { BackLead(onBack) })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Head("Station")
+                // Setup is always here, and the station opens it on the very first start.
+                Setting(if (m73) "SETUP" else "Run setup again", { onSetup(SetupStep.Radio) }, sub = if (m73) null else "Permissions, radio, callsign, frequency. Changes save as you go.") {
+                    if (m73) Text("[RUN]", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = radioColors().ok)
+                    else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors().onSurfaceVariant)
+                }
                 Setting(if (m73) "CALL" else "Callsign", { onSetup(SetupStep.You) }) { Value(s.call, bold = m73) }
                 Setting(if (m73) "GRID" else "Locator", { onSetup(SetupStep.You) }) { Value(s.grid) }
                 RestartForCallsign(radio, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 
                 Head("Radio")
-                // Picking a frequency only moves the dial, as on the desktop (/qsy); the preset stays.
-                Setting(if (m73) "FREQ" else "Frequency", { freqOpen = !freqOpen }) {
-                    if (m73) {
-                        Box(Modifier.height(36.dp).border(1.dp, colors().outline).background(colors().surfaceContainer).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                            Text("${s.freq} MHz  v", fontSize = 14.sp, color = Console.lilac)
-                        }
-                    } else {
-                        MonoText("${s.freq} MHz", color = colors().primary, size = 15.sp)
-                        Icon(if (freqOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors().primary)
-                    }
-                }
-                if (freqOpen) FrequencyList(s.freq) { freqOpen = false; radio.tune(it, s.emission, s.preset) }
-                Core.frequencyWarning(s.freq)?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = radioColors().warn) }
-                Setting(if (m73) "PRESET" else "Preset", { presetOpen = !presetOpen }) {
-                    if (m73) {
-                        Box(Modifier.height(36.dp).border(1.dp, colors().outline).background(colors().surfaceContainer).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                            Text("${s.preset}  v", fontSize = 14.sp, color = Console.lilac)
-                        }
-                    } else {
-                        MonoText(s.preset, color = colors().primary, size = 15.sp)
-                        Icon(if (presetOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors().primary)
-                    }
-                }
-                if (presetOpen) Presets(presets, s.preset) { presetOpen = false; radio.tune(s.freq, s.emission, it) }
-                if (radio is LiveRadio) {
-                    OnOff(if (m73) "BT FAST" else "vhf-fast over Bluetooth", "Experimental. " + Core.btVhfFastWarning().removePrefix("Experimental, "), radio.btFast, onText = "experimental") { radio.switchBtFast(it) }
-                }
+                RadioSettings(radio)
 
                 Head("Phone")
                 Setting(if (m73) "THEME" else "Theme") {
@@ -119,6 +95,50 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
             }
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) }
+    }
+}
+
+/**
+ * Frequency, preset and (on the real radio) vhf-fast over Bluetooth: in
+ * Settings and on setup's last page. Each pick is saved and sent to the
+ * station at once.
+ */
+@Composable
+internal fun RadioSettings(radio: Radio) {
+    val s = radio.status
+    val m73 = console()
+    var presetOpen by rememberSaveable { mutableStateOf(false) }
+    // Only presets this link can carry: on the real radio, the Bluetooth-safe ones.
+    val presets = if (radio is LiveRadio) PresetWhat.keys.filter { it in radio.presetsAllowed } else presetsFor(s)
+    var freqOpen by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        // Picking a frequency only moves the dial, as on the desktop (/qsy); the preset stays.
+        Setting(if (m73) "FREQ" else "Frequency", { freqOpen = !freqOpen }) {
+            if (m73) {
+                Box(Modifier.height(36.dp).border(1.dp, colors().outline).background(colors().surfaceContainer).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                    Text("${s.freq} MHz  v", fontSize = 14.sp, color = Console.lilac)
+                }
+            } else {
+                MonoText("${s.freq} MHz", color = colors().primary, size = 15.sp)
+                Icon(if (freqOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors().primary)
+            }
+        }
+        if (freqOpen) FrequencyList(s.freq) { freqOpen = false; radio.tune(it, s.emission, s.preset) }
+        Core.frequencyWarning(s.freq)?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = radioColors().warn) }
+        Setting(if (m73) "PRESET" else "Preset", { presetOpen = !presetOpen }) {
+            if (m73) {
+                Box(Modifier.height(36.dp).border(1.dp, colors().outline).background(colors().surfaceContainer).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                    Text("${s.preset}  v", fontSize = 14.sp, color = Console.lilac)
+                }
+            } else {
+                MonoText(s.preset, color = colors().primary, size = 15.sp)
+                Icon(if (presetOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors().primary)
+            }
+        }
+        if (presetOpen) Presets(presets, s.preset) { presetOpen = false; radio.tune(s.freq, s.emission, it) }
+        if (radio is LiveRadio) {
+            OnOff(if (m73) "BT FAST" else "vhf-fast over Bluetooth", "Experimental. " + Core.btVhfFastWarning().removePrefix("Experimental, "), radio.btFast, onText = "experimental") { radio.switchBtFast(it) }
+        }
     }
 }
 

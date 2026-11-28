@@ -216,7 +216,8 @@ private val PathBlocked = Color(0xFFFF3B6B)
  */
 @Composable
 fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String) -> Unit, onSettings: () -> Unit) {
-    // On the real radio: us from our locator, and every station heard that sent its locator. No search, no planner.
+    // On the real radio: us from our locator, the stations this radio heard with their locator,
+    // and the network map's stations as on the website. No search, no planner.
     val real = radio.status.real
     val me = radio.stations.first()
     val others = radio.stations.drop(1)
@@ -276,13 +277,16 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Stations", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    Small("${others.count { it.live }} heard by radio in the last 30 min · ${others.size} on the map")
+                    Small(
+                        if (real) "${others.count { it.snrDb != null }} heard by this radio · ${others.count { it.snrDb == null }} on the network map"
+                        else "${others.count { it.live }} heard by radio in the last 30 min · ${others.size} on the map",
+                    )
                 }
                 if (!real) TextButton(onPlan) { Icon(Icons.Filled.Directions, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan a path") }
             }
             if (real && others.isEmpty()) {
                 Text(
-                    "No stations on the map yet. A station shows here once it is heard with its locator (its beacon carries it).",
+                    "No stations on the map yet. A station shows here once this radio hears it with its locator (its beacon carries it), or once it is on the network map.",
                     Modifier.padding(16.dp), fontSize = 14.sp, lineHeight = 20.sp, color = colors().onSurfaceVariant,
                 )
             }

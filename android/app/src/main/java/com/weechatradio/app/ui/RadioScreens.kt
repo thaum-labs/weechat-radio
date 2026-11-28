@@ -134,6 +134,7 @@ private fun RealRadioScreen(radio: LiveRadio, onSettings: () -> Unit, onAir: () 
             ) {
                 RestartForCallsign(radio)
                 StatusCard(state, radio.headline.first, radio.headline.second)
+                StationOnOff(radio)
                 Column {
                     facts.forEach { f ->
                         Row(
@@ -185,8 +186,28 @@ private fun Modifier.drawBehindLine(color: Color) = this.then(
 )
 
 /** The one big status: LINKED, TRANSMITTING, NOT LINKED or what the station can prove in between. */
+/** Start station / Stop station, as on the desktop. Stopped, nothing is heard or sent. */
 @Composable
-private fun StatusCard(state: RadioState, word: String, why: String) {
+private fun StationOnOff(radio: LiveRadio) {
+    val context = LocalContext.current
+    val on = radio.stationOn
+    val flip = { com.weechatradio.app.radio.Station.switchStation(context, !on) }
+    if (console()) {
+        ConsoleButton(
+            if (on) "STOP STATION" else "START STATION", Modifier.fillMaxWidth().height(44.dp),
+            color = if (on) com.weechatradio.app.ui.theme.Console.red else com.weechatradio.app.ui.theme.Console.green,
+            border = if (on) com.weechatradio.app.ui.theme.Console.red else com.weechatradio.app.ui.theme.Console.green,
+            onClick = flip,
+        )
+    } else if (on) {
+        OutlinedButton(flip, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = colors().error)) { Text("Stop station") }
+    } else {
+        Button(flip, Modifier.fillMaxWidth()) { Text("Start station") }
+    }
+}
+
+@Composable
+internal fun StatusCard(state: RadioState, word: String, why: String) {
     val tone = state.color()
     if (console()) {
         val tint = when (state) {

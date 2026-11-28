@@ -77,21 +77,33 @@ class LiveRadio(
 
     override val mails: List<Mail> = emptyList()
     override val frames: List<Frame> = emptyList()
-    /** Us first, then every station heard that sent its grid. */
+    /**
+     * Us first, then every station this radio heard with its locator (kept
+     * after the station's own ten-minute heard list lets it go), then the
+     * stations on the network map, as the website's map shows them.
+     */
     override val stations: List<MapStation>
         get() {
             val me = gridToLatLon(status.grid) ?: (51.5 to -0.1)
             val now = System.currentTimeMillis() / 1000
-            return listOf(MapStation(status.call, me.first, me.second, status.mode, status.grid, "", null, false)) +
-                heardAll.mapNotNull { h ->
-                    val (lat, lon) = gridToLatLon(h.grid) ?: return@mapNotNull null
-                    MapStation(
-                        h.call, lat, lon, Mode.entries.firstOrNull { it.id == h.mode } ?: Mode.Radio, h.grid,
-                        whenText(h.lastHeard), h.snr?.toInt(),
-                        live = h.medium != "inet" && h.medium != "lan" && now - h.lastHeard < 1800,
-                    )
-                }
+            val mine = status.call.uppercase()
+            val air = airGrids.values.filter { it.call.uppercase() != mine }.mapNotNull { h ->
+                val (lat, lon) = gridToLatLon(h.grid) ?: return@mapNotNull null
+                MapStation(
+                    h.call, lat, lon, Mode.entries.firstOrNull { it.id == h.mode } ?: Mode.Radio, h.grid,
+                    whenText(h.lastHeard), h.snr?.toInt(),
+                    live = h.medium != "inet" && h.medium != "lan" && now - h.lastHeard < 1800,
+                )
+            }
+            val onAir = air.map { it.call.uppercase() }.toSet()
+            val net = netStations.filter { it.call.uppercase() != mine && it.call.uppercase() !in onAir }
+            return listOf(MapStation(status.call, me.first, me.second, status.mode, status.grid, "", null, false)) + air + net
         }
+
+    /** Locators heard over the air, by callsign: the station only lists the last ten minutes. */
+    private var airGrids by mutableStateOf(emptyMap<String, HeardRow>())
+    /** Stations on the network map (the hub's list, as on weechatradio.com), refreshed each minute. */
+    private var netStations by mutableStateOf(emptyList<MapStation>())
 
     /** Mail in the station's store, newest first. */
     var inbox by mutableStateOf(emptyList<LiveMail>())
@@ -152,10 +164,31 @@ class LiveRadio(
     private val main = Handler(Looper.getMainLooper())
     private val link = RadioLink(context)
 
+    /** Off when the user pressed Stop station on the Radio page; it stays off until Start station. */
+    val stationOn: Boolean = context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).getBoolean(Station.STATION_ON, true)
+
     init {
-        link.start()
         val radioName = link.pairedRadios().firstOrNull()?.name ?: "VR-N76"
         status = status.copy(rig = radioName, btAddress = link.pairedRadios().firstOrNull()?.address ?: "")
+        if (stationOn) runStation(start, radioName) else {
+            // Nothing is heard or sent: no radio link, no station, no background listening.
+            status = status.copy(listening = false, radioNote = "station stopped")
+            headline = "STATION STOPPED" to "nothing is heard or sent until you press Start station"
+            facts = listOf("Station" to "stopped by you on the Radio page")
+            thread(name = "stopped", isDaemon = true) {
+                var n = 0
+                while (true) {
+                    main.post { tick++ }
+                    if (n % NET_EVERY == 0) fetchNetwork()
+                    n++
+                    Thread.sleep(POLL_MS)
+                }
+            }
+        }
+    }
+
+    private fun runStation(start: Status, radioName: String) {
+        link.start()
         val setup = StationSetup(
             home = context.filesDir.resolve("wcr").path,
             callsign = start.call,
@@ -183,6 +216,7 @@ class LiveRadio(
                 main.post { apply(st, chat) }
                 if (n % 4 == 0) fetchTraffic()
                 if (n % 6 == 0) fetchMail()
+                if (n % NET_EVERY == 0) fetchNetwork()
                 n++
                 Thread.sleep(POLL_MS)
             }
@@ -266,6 +300,16 @@ class LiveRadio(
         lastStatusJson = j.toString(1)
         val heardRows = j.optJSONArray("heard").objects()
         heardAll = heardRows.map(LiveJson::heard).sortedByDescending { it.lastHeard }
+        // Keep each locator heard; a later frame without one only moves its time.
+        airGrids = heardAll.fold(airGrids) { known, h ->
+            val key = h.call.uppercase()
+            val was = known[key]
+            when {
+                h.grid.isNotEmpty() -> known + (key to h)
+                was != null -> known + (key to was.copy(lastHeard = h.lastHeard, snr = h.snr ?: was.snr, medium = h.medium))
+                else -> known
+            }
+        }
         heard = heardRows.mapNotNull { h ->
             h.optDouble("snr").takeIf { !it.isNaN() }?.let { Heard(h.optString("callsign"), it.toInt()) }
         }
@@ -318,6 +362,12 @@ class LiveRadio(
             keyed = l.optInt("tries", 0),
             filePath = saved,
             progress = l.optString("progress"),
+            partsFooter = l.optString("parts_footer").trim(),
+            partsTone = l.optString("parts_tone"),
+            partsLateAt = l.optLong("parts_late_at", 0),
+            partsLateFooter = l.optString("parts_late_footer").trim(),
+            partBlocks = if (l.optBoolean("mine")) l.optString("parts_blocks") else "",
+            pending = l.optBoolean("pending"),
             mark = when {
                 "[all]" in ticks -> Mark.AllMembers
                 "[ok]" in ticks -> Mark.Delivered
@@ -371,6 +421,33 @@ class LiveRadio(
     }
 
     private var trafficLast = 0L
+
+    /**
+     * The network map's stations from the hub, the same list the website's
+     * map draws (last 48 hours). Read only: nothing about this phone is sent.
+     */
+    private fun fetchNetwork() {
+        val since = System.currentTimeMillis() / 1000 - NET_HOLD_S
+        val text = runCatching {
+            val c = java.net.URL("$HUB_API/api/v1/nodes?heard_since=$since").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 8000
+            c.readTimeout = 8000
+            try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else null } finally { c.disconnect() }
+        }.getOrNull() ?: return
+        val nodes = runCatching { JSONObject(text).optJSONArray("nodes").objects() }.getOrNull() ?: return
+        val list = nodes.mapNotNull { n ->
+            val call = n.optString("callsign").ifEmpty { return@mapNotNull null }
+            val grid = n.optString("grid").takeUnless { n.isNull("grid") }.orEmpty()
+            val at = if (!n.isNull("lat") && !n.isNull("lon")) n.optDouble("lat") to n.optDouble("lon") else gridToLatLon(grid)
+            val (lat, lon) = at ?: return@mapNotNull null
+            if (lat.isNaN() || lon.isNaN()) return@mapNotNull null
+            MapStation(
+                call, lat, lon, Mode.entries.firstOrNull { it.id == n.optString("mode") } ?: Mode.Internet, grid,
+                whenText(n.optLong("last_seen")), null, live = false,
+            )
+        }
+        main.post { netStations = list }
+    }
 
     private fun fetchTraffic() {
         val (code, text) = call("GET", "/traffic?since=$trafficLast")
@@ -442,12 +519,14 @@ class LiveRadio(
     override fun update(change: (Status) -> Status) {
         val before = status
         status = change(status)
+        // Saved the moment it changes, so setup and Settings never need a Save button.
+        val prefs = context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).edit()
         if (status.call != before.call || status.grid != before.grid) {
-            context.getSharedPreferences(Station.PREFS, Context.MODE_PRIVATE).edit()
-                .putString(Station.CALL, status.call.trim().uppercase())
-                .putString(Station.GRID, status.grid.trim())
-                .apply()
+            prefs.putString(Station.CALL, status.call.trim().uppercase()).putString(Station.GRID, status.grid.trim())
         }
+        if (status.setUp != before.setUp) prefs.putBoolean(Station.SETUP_DONE, status.setUp)
+        if (status.listenInBackground != before.listenInBackground) prefs.putBoolean(Station.LISTEN_BG, status.listenInBackground)
+        prefs.apply()
     }
 
     override fun openChannel(name: String) {
@@ -506,6 +585,12 @@ class LiveRadio(
     companion object {
         private const val TAG = "LiveRadio"
         private const val POLL_MS = 500L
+        /** The network map is read once a minute (every 120 polls). */
+        private const val NET_EVERY = 120
+        /** As the website's map: stations seen in the last 48 hours. */
+        private const val NET_HOLD_S = 48 * 3600L
+        /** The public hub the website's map reads. */
+        private const val HUB_API = "https://hub.weechatradio.com"
         private val NOTE = Any()
         private const val NO_MAIL = "Mail is not on the real radio yet"
         /** The preset in use before vhf-fast was switched on, to go back to. */

@@ -90,19 +90,109 @@ fun LiveMailScreen(radio: LiveRadio, onOpen: (String) -> Unit, onCompose: () -> 
     }
 }
 
-/** One line on where mail stands: why it cannot go, a Get under way, or the gateway in use. */
+/** Where mail stands: the desktop's MAIL GW key, then why mail cannot go or a Get under way. */
 @Composable
 private fun MailState(radio: LiveRadio) {
     val t = radio.mailTab
+    if (t.gatewayLine.isNotEmpty()) MailGateway(t.gatewayLine)
     val (text, tone) = when {
-        t.block.isNotEmpty() -> t.block to radioColors().warn
+        // The no-gateway reason is already the key's own line.
+        t.block.isNotEmpty() && t.block != t.gatewayLine -> t.block to radioColors().warn
         t.getState == "asking" -> "Asking the gateway for your mail…" to radioColors().tx
         t.getState == "receiving" -> "Receiving mail: ${t.getGot} of ${t.getTotal} parts" to radioColors().tx
         t.getState == "failed" -> t.getDetail.ifEmpty { "Getting mail did not finish." } to colors().error
-        t.gatewayLine.isNotEmpty() -> "Mail gateway: ${t.gatewayLine}" to colors().onSurfaceVariant
         else -> return
     }
     Text(text, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 13.sp, lineHeight = 18.sp, color = tone)
+}
+
+/**
+ * The desktop's MAIL GW key (#362): how far the search for a mail gateway has
+ * got, as three dots in the same colours and with the same four states.
+ */
+internal enum class GwStage(val lit: Int, val title: String, val meaning: String) {
+    NotAsked(0, "Not asked yet", "Auto has not asked which gateways hear you"),
+    Asking(1, "Asking", "Auto is asking on air which gateways hear you"),
+    Ready(3, "Gateway ready", "a gateway is in use, mail will relay"),
+    NoGateway(3, "No gateway", "none heard, or none set"),
+}
+
+/** Read from the station's gateway line, as the desktop's mail_gw_stage does. */
+internal fun gwStage(line: String): GwStage = when {
+    line.startsWith("Auto: not asked") -> GwStage.NotAsked
+    line.startsWith("Auto: asking") -> GwStage.Asking
+    line.startsWith("No mail gateway heard") || line.startsWith("Radio+") -> GwStage.NoGateway
+    else -> GwStage.Ready
+}
+
+/** The desktop's colours: modem73 grey, magenta, green, gold; stock grey, purple, green, orange. */
+@Composable
+private fun gwColor(s: GwStage): Color = if (console()) when (s) {
+    GwStage.NotAsked -> Console.mute
+    GwStage.Asking -> Console.plus
+    GwStage.Ready -> Console.green
+    GwStage.NoGateway -> Console.gold
+} else when (s) {
+    GwStage.NotAsked -> colors().onSurfaceVariant
+    GwStage.Asking -> Color(0xFF9C6ADE)
+    GwStage.Ready -> radioColors().ok
+    GwStage.NoGateway -> Console.orange
+}
+
+/** "[● ● ●]": lit dots in the stage colour, the rest as faint dots. */
+@Composable
+private fun GwDots(s: GwStage) {
+    val c = gwColor(s)
+    val dim = colors().onSurfaceVariant
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append("[")
+            for (i in 0 until 3) {
+                if (i > 0) append(" ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = if (i < s.lit) c else dim))
+                append(if (i < s.lit) "●" else "·")
+                pop()
+            }
+            append("]")
+        },
+        fontFamily = Mono, fontSize = 13.sp, color = dim,
+    )
+}
+
+/** MAIL GW, its dots and state, the gateway in words; tap for the key. */
+@Composable
+private fun MailGateway(line: String) {
+    val stage = gwStage(line)
+    var key by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clickable { key = !key }.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("MAIL GW", fontSize = 12.sp, letterSpacing = 1.sp, color = colors().onSurfaceVariant)
+            GwDots(stage)
+            Text(stage.title, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = gwColor(stage))
+            Text(if (key) "Hide key" else "Key", fontSize = 12.sp, color = colors().primary)
+        }
+        // The station's own words, e.g. "Auto: G4ABC, link 12 dB".
+        if (line != stage.title) Text(line, fontSize = 12.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant)
+        if (key) {
+            Column(
+                Modifier.padding(top = 4.dp).fillMaxWidth().border(1.dp, colors().outlineVariant, RoundedCornerShape(if (console()) 0.dp else 8.dp)).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                GwStage.entries.forEach { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GwDots(s)
+                        Column(Modifier.weight(1f)) {
+                            Text(s.title, fontSize = 12.sp, fontWeight = if (s == stage) FontWeight.Bold else FontWeight.Normal, color = gwColor(s))
+                            Text(s.meaning, fontSize = 11.sp, lineHeight = 14.sp, color = colors().onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -182,7 +272,32 @@ private fun LiveMailRow(m: LiveMail, onClick: () -> Unit) {
                 }
                 if (!m.inbox && m.label.isNotEmpty()) Text(if (m73) m.mark.ifEmpty { m.label } else m.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = mailTone(m.key))
             }
+            SendingBar(m)
         }
+    }
+}
+
+/**
+ * A mail on its way: a moving bar while it waits or keys, then how many
+ * pieces the gateway has, as on the desktop and the station's web page.
+ */
+@Composable
+fun SendingBar(m: LiveMail, modifier: Modifier = Modifier) {
+    val (done, words) = m.sending ?: return
+    val m73 = console()
+    val tone = if (m73) Console.green else radioColors().tx
+    Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (m73 && done >= 0f) {
+            val cells = 16
+            val full = (done * cells).toInt().coerceIn(0, cells)
+            Text("[" + "█".repeat(full) + "░".repeat(cells - full) + "]", fontFamily = Mono, fontSize = 12.sp, color = tone)
+        } else {
+            val track = tone.copy(alpha = 0.2f)
+            // Nothing counted yet: a moving bar, so it is plain the mail is on its way.
+            if (done < 0f) LinearProgressIndicator(Modifier.weight(1f).height(4.dp), color = tone, trackColor = track)
+            else LinearProgressIndicator({ done }, Modifier.weight(1f).height(4.dp), color = tone, trackColor = track)
+        }
+        Text(words, fontFamily = if (m73) Mono else null, fontSize = 12.sp, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -221,6 +336,7 @@ fun LiveMailOpenScreen(radio: LiveRadio, id: String, onBack: () -> Unit, onReply
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (m73) "${mail.mark} ${mail.label}".trim() else mail.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = mailTone(mail.key))
                     if (mail.reason.isNotEmpty()) Text(mail.reason, fontSize = 13.sp, lineHeight = 18.sp, color = colors().onSurfaceVariant)
+                    SendingBar(mail)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (mail.retry) { if (m73) ConsoleButton("RETRY", onClick = { radio.retryMail(id) }) else Outlined("Try again", icon = Icons.Filled.Refresh) { radio.retryMail(id) } }
                         if (mail.key == "queued" || mail.key == "locating" || mail.key == "delayed") {
@@ -261,7 +377,8 @@ fun LiveComposeScreen(radio: LiveRadio, to: String, subject: String, onClose: ()
     var body by rememberSaveable { mutableStateOf("") }
     var files by remember { mutableStateOf(listOf<Picked>()) }
     var sending by remember { mutableStateOf(false) }
-    val pick = rememberFilePicker { f -> files = files + f }
+    val attach = rememberAttach { f -> files = files + f }
+    val pick = { attach.open = true }
     val tab = radio.mailTab
     val send = {
         sending = true
@@ -303,6 +420,7 @@ fun LiveComposeScreen(radio: LiveRadio, to: String, subject: String, onClose: ()
             }
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)) }
+        AttachSheet(attach, tab.attachLine.ifEmpty { "Any file the mail can carry" })
     }
 }
 
