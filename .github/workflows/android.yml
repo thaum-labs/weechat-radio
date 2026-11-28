@@ -2,8 +2,9 @@
 # Its own workflow with a path filter, so it never slows the main CI.
 #
 # Signing: with the four ANDROID_* secrets set, the APK is the signed release
-# build; without them it is a debug build (installs fine, but each one is
-# signed with a throwaway key, so a later build may need an uninstall first).
+# build; without them it is a debug build. The debug key is kept between runs
+# (cache below), so each new APK installs over the last one and the app keeps
+# its data: an uninstall wipes the mail, chats and settings.
 name: android
 on:
   workflow_dispatch:
@@ -58,6 +59,14 @@ jobs:
             echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: building a debug APK."
             echo "APK_KIND=debug" >> "$GITHUB_ENV"
           fi
+      # One debug key for every run: Android only installs an update signed
+      # with the same key, and an uninstall wipes the app's mail and chats.
+      - name: keep the debug signing key
+        if: env.APK_KIND == 'debug'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
       - name: build APK
         working-directory: android
         env:
@@ -73,6 +82,8 @@ jobs:
           mkdir -p ../out
           cp "$apk" "../out/weechat-radio-android-$version-$APK_KIND.apk"
           unzip -l "$apk" | grep -E "lib/arm64-v8a/lib(wcr_mobile|modem73)\.so"
+          # The signing key's fingerprint: the same on every run means updates install over the top.
+          "$JAVA_HOME/bin/keytool" -printcert -jarfile "$apk" | grep -m1 "SHA256:" || true
       - name: screenshots of every design screen (dark, light, modem73)
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest

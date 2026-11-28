@@ -94,6 +94,14 @@ fun LiveMailScreen(radio: LiveRadio, onOpen: (String) -> Unit, onCompose: () -> 
 @Composable
 private fun MailState(radio: LiveRadio) {
     val t = radio.mailTab
+    // Mail lives in the station's own store: kept while it is stopped, shown again on Start.
+    if (!radio.stationOn) {
+        Text(
+            "The station is stopped. Your mail is kept and shows again when you press Start station on the Radio page.",
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 13.sp, lineHeight = 18.sp, color = radioColors().warn,
+        )
+        return
+    }
     if (t.gatewayLine.isNotEmpty()) MailGateway(t.gatewayLine)
     // A Get under way, as on the desktop and the Pi page: a moving bar while
     // the gateway is asked, then the chunks as they come in.
