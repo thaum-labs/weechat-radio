@@ -266,7 +266,7 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .compose button { min-height: 44px; padding: 8px 16px; }
 .compose #attach { display: inline-flex; align-items: center; gap: 6px; }
 .compose #attach .clip { width: 18px; height: 18px; flex: none; }
-.compose #send .arrow { display: none; }
+.compose #send .arrow, .compose #attach .plus { display: none; }
 .mail-bar select { min-height: 40px; }
 .mail-list { margin-top: 8px; }
 .mail-list li { cursor: pointer; }
@@ -320,14 +320,17 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   /* The station light shrinks to its dot (the words stay in its tooltip
      and for screen readers), so the four tabs and the light fit one row. */
   .tabs .light { font-size: 0; gap: 0; padding: 0 7px; min-height: 22px; }
-  /* Chat box: the paperclip sits inside the message box (bottom right) and
-     Send is a round arrow, so the box gets nearly the whole row. */
-  .compose { gap: 4px; position: relative; }
-  .compose button { min-height: 40px; width: 40px; padding: 0; margin-bottom: 2px; justify-content: center; }
-  .compose #attach { position: absolute; right: 46px; bottom: 0; border: 0; color: var(--dim); background: transparent; }
-  .compose:has(#attach:not([hidden])) textarea { padding-right: 42px; }
-  .compose #send { display: inline-flex; align-items: center; border-radius: 50%; }
-  .compose #send .arrow { display: block; width: 20px; height: 20px; }
+  /* Chat box, phone-messenger style: a round + (send a file, direct chats
+     only) on the left, then a pill-shaped box with the Send arrow inside
+     it at the bottom right. */
+  .compose { gap: 8px; position: relative; }
+  .compose textarea { border-radius: 22px; padding: 10px 54px 10px 16px; background: var(--raised); }
+  .compose button { min-height: 0; padding: 0; justify-content: center; align-items: center; }
+  .compose #attach { order: -1; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); color: var(--fg); }
+  .compose #attach .clip { display: none; }
+  .compose #attach .plus { display: block; width: 22px; height: 22px; }
+  .compose #send { position: absolute; right: 6px; bottom: 6px; width: 44px; height: 32px; border-radius: 16px; display: inline-flex; }
+  .compose #send .arrow { display: block; width: 18px; height: 18px; }
   .compose .label { display: none; }
   /* Five filters fit one row at 390 px. */
   .filters { gap: 4px; }
