@@ -483,7 +483,12 @@ class LiveRadio(
 
     /** Pull waiting mail through the gateway. */
     fun getWaiting(ids: List<String>) = ask("POST", "/mail/get", JSONObject().put("ids", JSONArray(ids)).toString()) { code, text ->
-        show(if (code == 200) "Asking the gateway for ${if (ids.size == 1) "the mail" else "${ids.size} mails"}…" else why(code, text))
+        if (code == 200) {
+            // The bar starts at once; the station's own progress takes over on the next read.
+            val subject = waitingMail.firstOrNull { it.id in ids }?.subject.orEmpty()
+            mailTab = mailTab.copy(getState = "asking", getGot = 0, getTotal = 0, getSubject = subject, getMailId = "")
+            thread(isDaemon = true) { fetchMail() }
+        } else show(why(code, text))
     }
 
     fun deleteLiveMail(id: String) = ask("POST", "/mail/delete", JSONObject().put("id", id).toString()) { code, text ->

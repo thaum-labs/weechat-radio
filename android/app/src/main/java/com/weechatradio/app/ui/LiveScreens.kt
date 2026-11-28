@@ -95,11 +95,27 @@ fun LiveMailScreen(radio: LiveRadio, onOpen: (String) -> Unit, onCompose: () -> 
 private fun MailState(radio: LiveRadio) {
     val t = radio.mailTab
     if (t.gatewayLine.isNotEmpty()) MailGateway(t.gatewayLine)
+    // A Get under way, as on the desktop and the Pi page: a moving bar while
+    // the gateway is asked, then the chunks as they come in.
+    val subject = t.getSubject.ifEmpty { "mail" }
+    if (t.getState == "asking" || t.getState == "receiving") {
+        val receiving = t.getState == "receiving" && t.getTotal > 0
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text("Getting $subject", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ProgressLine(
+                if (receiving) 0.1f + 0.85f * t.getGot / t.getTotal else 0.1f,
+                if (receiving) "chunks ${t.getGot} of ${t.getTotal}" else "asking the gateway…",
+            )
+        }
+    } else if (t.getState == "fetched" && radio.inbox.any { it.id == t.getMailId && it.unread }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text("Fetched $subject: it is at the top of the Inbox", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ProgressLine(1f, "done")
+        }
+    }
     val (text, tone) = when {
         // The no-gateway reason is already the key's own line.
         t.block.isNotEmpty() && t.block != t.gatewayLine -> t.block to radioColors().warn
-        t.getState == "asking" -> "Asking the gateway for your mail…" to radioColors().tx
-        t.getState == "receiving" -> "Receiving mail: ${t.getGot} of ${t.getTotal} parts" to radioColors().tx
         t.getState == "failed" -> t.getDetail.ifEmpty { "Getting mail did not finish." } to colors().error
         else -> return
     }
@@ -278,24 +294,32 @@ private fun LiveMailRow(m: LiveMail, onClick: () -> Unit) {
 }
 
 /**
- * A mail on its way: a moving bar while it waits or keys, then how many
- * pieces the gateway has, as on the desktop and the station's web page.
+ * A mail on its way: pieces keyed and pieces the gateway has, as on the
+ * desktop and the station's web page.
  */
 @Composable
 fun SendingBar(m: LiveMail, modifier: Modifier = Modifier) {
     val (done, words) = m.sending ?: return
+    ProgressLine(done, words, modifier)
+}
+
+/**
+ * A bar and its words, filled only by what the station reports (chunks keyed,
+ * receipted or received), never by a timer: an empty bar until something
+ * really happens (Tobias 2026-11-28).
+ */
+@Composable
+private fun ProgressLine(done: Float, words: String, modifier: Modifier = Modifier) {
     val m73 = console()
     val tone = if (m73) Console.green else radioColors().tx
+    val part = done.coerceIn(0f, 1f)
     Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (m73 && done >= 0f) {
+        if (m73) {
             val cells = 16
-            val full = (done * cells).toInt().coerceIn(0, cells)
+            val full = (part * cells).toInt().coerceIn(0, cells)
             Text("[" + "█".repeat(full) + "░".repeat(cells - full) + "]", fontFamily = Mono, fontSize = 12.sp, color = tone)
         } else {
-            val track = tone.copy(alpha = 0.2f)
-            // Nothing counted yet: a moving bar, so it is plain the mail is on its way.
-            if (done < 0f) LinearProgressIndicator(Modifier.weight(1f).height(4.dp), color = tone, trackColor = track)
-            else LinearProgressIndicator({ done }, Modifier.weight(1f).height(4.dp), color = tone, trackColor = track)
+            LinearProgressIndicator({ part }, Modifier.weight(1f).height(4.dp), color = tone, trackColor = tone.copy(alpha = 0.2f), drawStopIndicator = {})
         }
         Text(words, fontFamily = if (m73) Mono else null, fontSize = 12.sp, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
