@@ -30,10 +30,17 @@ android {
     // Two keys. The release key comes from four environment variables (GitHub
     // secrets in CI), which only CI's release step sets: the APK for the
     // website and the .aab for Google Play are signed with it. Every other
-    // build (the APK for trying out on a phone) is signed with the kept test
-    // key, so it installs over the earlier test builds and keeps the app's data.
+    // build is signed with the test key in this folder (android/test-key.jks,
+    // public on purpose, password "android"), so test builds from any runner
+    // or computer install over each other and the app keeps its data.
     val releaseKey = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
+        create("test") {
+            storeFile = rootProject.file("test-key.jks")
+            storePassword = "android"
+            keyAlias = "test"
+            keyPassword = "android"
+        }
         if (releaseKey != null) {
             create("release") {
                 storeFile = file(releaseKey)
@@ -45,9 +52,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("test")
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "test")
         }
     }
 

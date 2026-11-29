@@ -8,6 +8,7 @@ local.properties
 core/target/
 app/src/main/jniLibs/
 .native-build/
-# Never commit a signing key
+# Never commit a signing key (the test key is public on purpose)
 *.jks
+!test-key.jks
 *.keystore

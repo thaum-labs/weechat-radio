@@ -39,7 +39,9 @@ app still opens, the core just reports "not loaded").
 Two keys, two downloads on each android workflow run:
 
 - `weechat-radio-android`: the APK for trying out on a phone, signed with the
-  test key CI keeps between runs, so each one installs over the last.
+  test key in this folder (`test-key.jks`, password `android`). It is public
+  on purpose: every computer and CI runner signs test builds the same way, so
+  each one installs over the last. Local `./gradlew` builds use it too.
 - `weechat-radio-android-release`: the APK for the website and the app bundle
   (`app-release.aab`) for Google Play, signed with the release key from four
   repository secrets: `ANDROID_KEYSTORE_BASE64` (the .jks file, base64),
@@ -51,7 +53,7 @@ the website takes later website copies as updates. When the app goes on
 Google Play, give Play this same key as the app signing key (Play App
 Signing, "use existing key"), so website installs also update from Play.
 Moving a phone from a test build to a release build needs one uninstall.
-Never commit the key. Losing it means existing installs cannot be updated.
+Never commit the release key. Losing it means existing installs cannot be updated.
 
 ## Store listing
 

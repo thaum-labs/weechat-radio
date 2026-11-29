@@ -3,8 +3,9 @@
 #
 # Two keys:
 # - weechat-radio-android: the APK for trying out on a phone, signed with the
-#   kept test key (cache below), so each new one installs over the last and
-#   the app keeps its data (an uninstall wipes mail, chats and settings).
+#   test key in the repo (android/test-key.jks), so each new one installs
+#   over the last and the app keeps its data (an uninstall wipes mail, chats
+#   and settings).
 # - weechat-radio-android-release: the APK for the website and the .aab for
 #   Google Play, signed only with the release key from the four ANDROID_*
 #   secrets. Without them that step fails and says so; it never falls back
@@ -51,13 +52,6 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo install cargo-ndk --version 4.1.2 --locked
           android/build-native.sh
-      # One test key for every run: Android only installs an update signed
-      # with the same key, and an uninstall wipes the app's mail and chats.
-      - name: keep the test signing key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
       - name: build the test APK (test key)
         working-directory: android
         env:
@@ -68,8 +62,9 @@ jobs:
           version=$(grep -m1 '^version = ' ../Cargo.toml | cut -d'"' -f2)
           mkdir -p ../out
           cp "$apk" "../out/weechat-radio-android-$version-test.apk"
-          # The signing key's fingerprint: the same on every run means updates install over the top.
-          "$JAVA_HOME/bin/keytool" -printcert -jarfile "$apk" | grep -m1 "SHA256:" || true
+          # Who signed it: the test key's fingerprint, the same on every run.
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256)"
       # Play refuses native code that is not aligned for 16 KB memory pages.
       - name: native code is aligned for 16 KB pages
         run: |
@@ -128,11 +123,20 @@ jobs:
           mkdir -p ../out-release
           cp app/build/outputs/apk/release/*.apk "../out-release/weechat-radio-android-$version.apk"
           cp app/build/outputs/bundle/release/app-release.aab ../out-release/
+          # Check who signed each file: never the test key or a debug key.
+          test_sha=$("$JAVA_HOME/bin/keytool" -list -v -keystore test-key.jks -storepass android | awk '/SHA256:/ { gsub(":", "", $2); print tolower($2); exit }')
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
           for f in ../out-release/*; do
-            cert=$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$f")
-            echo "== $(basename "$f")"; echo "$cert" | grep -E -m2 "Owner:|SHA256:"
-            if echo "$cert" | grep -q "CN=Android Debug"; then
-              echo "::error::$(basename "$f") is signed with the test (debug) key"; exit 1
+            echo "== $(basename "$f")"
+            case "$f" in
+              *.apk) certs=$("$apksigner" verify --print-certs "$f") ;;
+              *) certs=$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$f") ;;
+            esac
+            echo "$certs" | grep -E "certificate (DN|SHA-256)|Owner:|SHA256:"
+            sha=$(echo "$certs" | awk '/certificate SHA-256 digest:/ { print $NF; exit } /SHA256:/ { gsub(":", "", $2); print tolower($2); exit }')
+            if [ -z "$sha" ]; then echo "::error::$(basename "$f") shows no signing certificate"; exit 1; fi
+            if [ "$sha" = "$test_sha" ] || echo "$certs" | grep -q "CN=Android Debug"; then
+              echo "::error::$(basename "$f") is signed with the test or a debug key, not the release key"; exit 1
             fi
           done
       - name: bundletool validate
