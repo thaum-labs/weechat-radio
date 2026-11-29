@@ -20,8 +20,8 @@ plain grid there, since tests have no network for map tiles.
 
 ## Build
 
-CI does it all: the `android` workflow uploads the APK on every run that
-touches `android/` (Actions > android > the run > Artifacts).
+CI does it all: the `android` workflow uploads the release APK on every run
+that touches `android/` (Actions > android > the run > Artifacts).
 
 Locally, with the Android SDK and NDK installed:
 
@@ -38,5 +38,7 @@ app still opens, the core just reports "not loaded").
 
 Release builds are signed in CI from four repository secrets:
 `ANDROID_KEYSTORE_BASE64` (the .jks file, base64), `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them CI builds a debug APK.
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them the release APK is
+signed with the test key CI keeps between runs, so it installs over earlier
+builds. Moving to the real key later needs one uninstall on each phone.
 Never commit the key. Losing it means existing installs cannot be updated.

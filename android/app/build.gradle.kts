@@ -27,7 +27,8 @@ android {
     }
 
     // The release key comes from four environment variables (GitHub secrets in CI).
-    // Without them the release build is left unsigned; debug builds always work.
+    // Without them the release build is signed with the kept test (debug) key,
+    // so it installs over the earlier test builds and the app keeps its data.
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
         if (keystorePath != null) {
@@ -43,7 +44,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (keystorePath != null) "release" else "debug")
         }
     }
 

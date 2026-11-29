@@ -1,10 +1,11 @@
 # Builds the Android app (android/) and offers the APK as a download on the run.
 # Its own workflow with a path filter, so it never slows the main CI.
 #
-# Signing: with the four ANDROID_* secrets set, the APK is the signed release
-# build; without them it is a debug build. The debug key is kept between runs
-# (cache below), so each new APK installs over the last one and the app keeps
-# its data: an uninstall wipes the mail, chats and settings.
+# The APK is always the release build (faster than a debug build, not
+# debuggable). Signing: with the four ANDROID_* secrets set it is signed with
+# that release key; without them with the kept test key (cache below), so each
+# new APK installs over the last one and the app keeps its data: an uninstall
+# wipes the mail, chats and settings.
 name: android
 on:
   workflow_dispatch:
@@ -54,15 +55,15 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "APK_KIND=release" >> "$GITHUB_ENV"
+            echo "SIGNED_WITH=release" >> "$GITHUB_ENV"
           else
-            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: building a debug APK."
-            echo "APK_KIND=debug" >> "$GITHUB_ENV"
+            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: the release APK is signed with the kept test key."
+            echo "SIGNED_WITH=test" >> "$GITHUB_ENV"
           fi
-      # One debug key for every run: Android only installs an update signed
+      # One test key for every run: Android only installs an update signed
       # with the same key, and an uninstall wipes the app's mail and chats.
-      - name: keep the debug signing key
-        if: env.APK_KIND == 'debug'
+      - name: keep the test signing key
+        if: env.SIGNED_WITH == 'test'
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -75,12 +76,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ "$APK_KIND" = release ]; then task=assembleRelease; else task=assembleDebug; fi
-          ./gradlew --no-daemon "$task"
-          apk=$(ls app/build/outputs/apk/$APK_KIND/*.apk)
+          ./gradlew --no-daemon assembleRelease
+          apk=$(ls app/build/outputs/apk/release/*.apk)
           version=$(grep -m1 '^version = ' ../Cargo.toml | cut -d'"' -f2)
           mkdir -p ../out
-          cp "$apk" "../out/weechat-radio-android-$version-$APK_KIND.apk"
+          cp "$apk" "../out/weechat-radio-android-$version.apk"
           unzip -l "$apk" | grep -E "lib/arm64-v8a/lib(wcr_mobile|modem73)\.so"
           # The signing key's fingerprint: the same on every run means updates install over the top.
           "$JAVA_HOME/bin/keytool" -printcert -jarfile "$apk" | grep -m1 "SHA256:" || true
