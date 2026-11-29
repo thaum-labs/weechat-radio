@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07070a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Privacy — WeeChat Radio</title>
+  <meta name="description" content="What the WeeChat Radio app, the desktop station and the public hub send and keep. No analytics, no ads." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="WeeChat Radio" />
+  <meta property="og:title" content="Privacy" />
+  <meta property="og:description" content="What the WeeChat Radio app, the desktop station and the public hub send and keep. No analytics, no ads." />
+  <meta property="og:url" content="https://weechatradio.com/privacy.html" />
+  <meta property="og:image" content="https://weechatradio.com/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="WeeChat Radio. Live messaging chat powered by radio." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://weechatradio.com/og.png" />
+  <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles.css?v=59" />
+</head>
+<body class="page-doc">
+  <div id="scan"></div>
+  <div id="boot_screen" hidden><pre id="boot_log"></pre></div>
+  <header class="topbar">
+    <div class="prompt"><span class="who">weechat-radio</span><span class="sym">:$</span></div>
+    <nav aria-label="Main">
+      <a href="/why.html">why</a>
+      <a href="/docs/vara.html">vs VARA</a>
+      <a href="/guides.html">guides</a>
+      <a href="/guides/band.html">plan</a>
+      <a href="/map.html">map</a>
+      <a href="/docs.html">docs</a>
+      <a href="/status.html">hub</a>
+      <a href="/changelog.html">changelog</a>
+      <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
+      <a class="nav-cta" href="/downloads.html">download</a>
+    </nav>
+    <div class="clock-mod">
+      <div id="clock-utc">UTC --:--:--</div>
+      <div id="clock-local" class="sub">LCL --:--</div>
+    </div>
+  </header>
+  <div class="page-wrap">
+    <main class="page-panel story">
+      <h1><span class="who">weechat-radio</span><span class="sym">:$</span> privacy</h1>
+      <p class="lead">What the WeeChat Radio app on your phone, the desktop and Raspberry Pi station, and the public hub at <code>hub.weechatradio.com</code> send and keep. Last updated 29 November 2026.</p>
+
+      <h2>No analytics</h2>
+      <p>The apps and this website have no analytics, no tracking and no ads.</p>
+
+      <h2>On the air</h2>
+      <p>Amateur radio is public. What you transmit can be received by anyone listening: your callsign, your Maidenhead grid square (locator), your messages, files and pictures. Other stations keep what they receive. Do not send anything private over the radio.</p>
+
+      <h2>Sent to the hub</h2>
+      <ul>
+        <li><strong>The public map.</strong> About every 30 seconds your station sends the hub its callsign and grid square, its mode, preset, frequency and band, the audio link it uses (for example the radio's name), its signal readings, how many messages are waiting, and the callsigns and grid squares of the stations it has heard. It also reports when a message was sent or received and the callsigns at each end, never the message text. This happens in every mode, radio-only included, so your station shows on the <a href="/map.html">map</a>. The desktop setup can turn map sharing off; the phone app always shares.</li>
+        <li><strong>Internet modes.</strong> In the internet and internet + radio modes, your chat messages travel through the hub to reach other stations.</li>
+        <li><strong>Mail.</strong> Mail to an email address goes through the hub (from a radio-only station, through a gateway station first) and is sent by our email provider, <a href="https://resend.com">Resend</a>. Replies come back the same way. The hub keeps each mail (sender, recipient, subject and text) so your station can fetch it.</li>
+      </ul>
+
+      <h2>On your phone</h2>
+      <ul>
+        <li><strong>Location.</strong> <em>Use GPS</em> on your locator asks the phone for its position once and turns it into a 6-character grid square. Only the grid square is kept. The position itself is not stored or sent, and the app never uses location in the background.</li>
+        <li><strong>Microphone and audio.</strong> The app does not use the microphone. Your radio's audio comes over its own Bluetooth data channel and is decoded on the phone as it arrives. It is never recorded or uploaded. The desktop and Pi station hear the radio through a sound card the same way, without recording.</li>
+        <li><strong>Bluetooth</strong> is used only to talk to your radio.</li>
+        <li><strong>Your chats, mail and settings</strong> are stored on the phone.</li>
+        <li><strong>The map</strong> draws its tiles from <a href="https://carto.com">CARTO</a> and reads the station list from the hub. Like any website, they see your IP address and which part of the map you are looking at.</li>
+      </ul>
+
+      <h2>How long the hub keeps it</h2>
+      <ul>
+        <li>The public map shows stations heard in the last 48 hours.</li>
+        <li>Records of messages sent and received, and older station reports, are deleted after 7 days.</li>
+        <li>The latest report for each callsign, and the station key that proves a callsign is yours, are kept until removed.</li>
+        <li>Mail kept on the hub stays until removed.</li>
+        <li>Chat messages that pass through the hub are kept for up to 3 days, so it can deliver them and drop repeats.</li>
+        <li>An internet message waiting for a station that is offline is dropped after 10 minutes.</li>
+      </ul>
+
+      <h2>Deleting your data</h2>
+      <ul>
+        <li>On your phone: uninstall the app. That deletes everything it stored.</li>
+        <li>On the hub: ask for your callsign, its reports and its mail to be removed by opening an issue on <a href="https://github.com/thaum-labs/weechat-radio/issues">GitHub</a>.</li>
+      </ul>
+
+      <h2>This website</h2>
+      <p>This site has no analytics. The map page loads its map library from unpkg.com, its tiles from CARTO, and live station data from the hub. Those services see your IP address.</p>
+
+      <p class="next">WeeChat Radio is free and open source: <a href="https://github.com/thaum-labs/weechat-radio">the code</a> shows exactly what is sent. Questions: <a href="https://github.com/thaum-labs/weechat-radio/issues">GitHub issues</a>.</p>
+    </main>
+  </div>
+  <script src="/copy.js?v=1"></script>
+  <script src="/shell.js?v=15"></script>
+</body>
+</html>
