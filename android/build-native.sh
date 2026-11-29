@@ -9,8 +9,10 @@
 #       modem73 (C++), a program the app runs the same way the desktop app
 #       does. Android only lets an app run programs from its native library
 #       folder, hence the lib*.so name.
+#   app/build/generated/licences/licences.json
+#       every component in the APK with its licence text (licences.py)
 #
-# Needs: ANDROID_NDK_HOME, git, cargo-ndk, and
+# Needs: ANDROID_NDK_HOME, git, python3, cargo-ndk, and
 #   rustup target add aarch64-linux-android
 set -euo pipefail
 
@@ -27,8 +29,12 @@ work="$here/.native-build"
 : "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the Android NDK folder}"
 mkdir -p "$libs" "$work"
 
+# Play needs native code aligned for 16 KB memory pages (ELF LOAD align
+# 0x4000). Newer NDKs do it already; the flag keeps it so on any NDK.
+PAGE_16K="-Wl,-z,max-page-size=16384"
+
 echo "== wcr core"
-(cd "$here/core" && cargo ndk -t "$ABI" -P "$API" build --release)
+(cd "$here/core" && RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=$PAGE_16K" cargo ndk -t "$ABI" -P "$API" build --release)
 cp "$here/core/target/$TRIPLE/release/libwcr_mobile.so" "$libs/"
 
 echo "== Kotlin bindings"
@@ -57,5 +63,8 @@ inc="-I$src/deps/aicodix/dsp -I$src/deps/aicodix/code -I$src/deps/aicodix/modem"
 "$cc" -c -O2 -o "$work/cJSON.o" "$src/deps/cJSON.c"
 "$cxx" -std=c++17 -O3 -DMODEM73_VERSION="\"${MODEM73_TAG#v}-wcr\"" $inc \
   -o "$libs/libmodem73.so" "$src/kiss_tnc.cc" "$work/miniaudio.o" "$work/cJSON.o" \
-  -static-libstdc++ -ldl -lm -llog
+  -static-libstdc++ -ldl -lm -llog "$PAGE_16K"
+echo "== licences (Settings > Open-source licences)"
+(cd "$here/core" && cargo metadata --format-version 1 --filter-platform "$TRIPLE") > "$work/metadata.json"
+python3 "$here/licences.py" "$work/metadata.json" "$src" "$here/app/build/generated/licences/licences.json"
 echo "== done: $(ls "$libs")"

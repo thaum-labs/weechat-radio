@@ -1,11 +1,14 @@
-# Builds the Android app (android/) and offers the APK as a download on the run.
+# Builds the Android app (android/) and offers it as downloads on the run.
 # Its own workflow with a path filter, so it never slows the main CI.
 #
-# The APK is always the release build (faster than a debug build, not
-# debuggable). Signing: with the four ANDROID_* secrets set it is signed with
-# that release key; without them with the kept test key (cache below), so each
-# new APK installs over the last one and the app keeps its data: an uninstall
-# wipes the mail, chats and settings.
+# Two keys:
+# - weechat-radio-android: the APK for trying out on a phone, signed with the
+#   kept test key (cache below), so each new one installs over the last and
+#   the app keeps its data (an uninstall wipes mail, chats and settings).
+# - weechat-radio-android-release: the APK for the website and the .aab for
+#   Google Play, signed only with the release key from the four ANDROID_*
+#   secrets. Without them that step fails and says so; it never falls back
+#   to the test key.
 name: android
 on:
   workflow_dispatch:
@@ -48,42 +51,47 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo install cargo-ndk --version 4.1.2 --locked
           android/build-native.sh
-      - name: signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "SIGNED_WITH=release" >> "$GITHUB_ENV"
-          else
-            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: the release APK is signed with the kept test key."
-            echo "SIGNED_WITH=test" >> "$GITHUB_ENV"
-          fi
       # One test key for every run: Android only installs an update signed
       # with the same key, and an uninstall wipes the app's mail and chats.
       - name: keep the test signing key
-        if: env.SIGNED_WITH == 'test'
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
-      - name: build APK
+      - name: build the test APK (test key)
         working-directory: android
         env:
           ANDROID_VERSION_CODE: ${{ github.run_number }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew --no-daemon assembleRelease
           apk=$(ls app/build/outputs/apk/release/*.apk)
           version=$(grep -m1 '^version = ' ../Cargo.toml | cut -d'"' -f2)
           mkdir -p ../out
-          cp "$apk" "../out/weechat-radio-android-$version.apk"
-          unzip -l "$apk" | grep -E "lib/arm64-v8a/lib(wcr_mobile|modem73)\.so"
+          cp "$apk" "../out/weechat-radio-android-$version-test.apk"
           # The signing key's fingerprint: the same on every run means updates install over the top.
           "$JAVA_HOME/bin/keytool" -printcert -jarfile "$apk" | grep -m1 "SHA256:" || true
+      # Play refuses native code that is not aligned for 16 KB memory pages.
+      - name: native code is aligned for 16 KB pages
+        run: |
+          readelf="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          rm -rf "$RUNNER_TEMP/apk" && mkdir -p "$RUNNER_TEMP/apk"
+          unzip -q -o out/*.apk 'lib/*' -d "$RUNNER_TEMP/apk"
+          bad=0
+          for so in "$RUNNER_TEMP"/apk/lib/arm64-v8a/lib{wcr_mobile,modem73}.so; do
+            echo "== $(basename "$so")"
+            "$readelf" -lW "$so" | grep -E '^ +LOAD'
+            # The last column of each LOAD line is its alignment: 0x4000 (16 KB) or more.
+            for a in $("$readelf" -lW "$so" | awk '$1 == "LOAD" { print $NF }'); do
+              [ $((a)) -ge $((0x4000)) ] || { echo "::error::$(basename "$so") has a LOAD segment aligned to $a, not 16 KB (0x4000)"; bad=1; }
+            done
+          done
+          [ "$bad" = 0 ] && echo "both libraries: every LOAD segment aligned to 16 KB or more"
+          exit "$bad"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weechat-radio-android
+          path: out/*.apk
+          if-no-files-found: error
       - name: screenshots of every design screen (dark, light, modem73)
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest
@@ -94,6 +102,74 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: weechat-radio-android
-          path: out/*.apk
+          name: android-store-screens
+          path: android/app/build/store/
           if-no-files-found: error
+      # The release APK (website) and bundle (Google Play), signed with the
+      # release key only. Last, so the test APK and screenshots above are
+      # uploaded even while the key is missing.
+      - name: release APK and app bundle (release key)
+        working-directory: android
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error title=No release key::The release APK and app bundle need the four repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. They are never signed with the test key. The test APK above is uploaded as usual."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" ./gradlew --no-daemon assembleRelease bundleRelease
+          rm -f "$RUNNER_TEMP/release.jks"
+          version=$(grep -m1 '^version = ' ../Cargo.toml | cut -d'"' -f2)
+          mkdir -p ../out-release
+          cp app/build/outputs/apk/release/*.apk "../out-release/weechat-radio-android-$version.apk"
+          cp app/build/outputs/bundle/release/app-release.aab ../out-release/
+          for f in ../out-release/*; do
+            cert=$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$f")
+            echo "== $(basename "$f")"; echo "$cert" | grep -E -m2 "Owner:|SHA256:"
+            if echo "$cert" | grep -q "CN=Android Debug"; then
+              echo "::error::$(basename "$f") is signed with the test (debug) key"; exit 1
+            fi
+          done
+      - name: bundletool validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo google/bundletool --pattern 'bundletool-all-*.jar' --dir "$RUNNER_TEMP"
+          jar=$(ls "$RUNNER_TEMP"/bundletool-all-*.jar)
+          echo "using $(basename "$jar")"
+          java -jar "$jar" validate --bundle out-release/app-release.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weechat-radio-android-release
+          path: out-release/
+          if-no-files-found: error
+          retention-days: 90
+
+  # Run by hand (Actions > android > Run workflow on a branch): copies the
+  # Google Play screenshots (StoreShotsTest) into android/store/screenshots/
+  # on that branch. Runs even when the release key step above failed.
+  store-screenshots:
+    needs: apk
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-store-screens
+          path: android/store/screenshots
+      - name: commit them to the branch
+        run: |
+          git add android/store/screenshots
+          if git diff --cached --quiet; then echo "screenshots unchanged"; exit 0; fi
+          # As the repo owner, like the release workflow, so the contributor list stays as it is.
+          git -c user.name="thaum-labs" -c user.email="73592328+thaum-labs@users.noreply.github.com" \
+            commit -m "Android: Google Play screenshots from StoreShotsTest (run ${{ github.run_number }})"
+          git push origin "HEAD:${{ github.ref_name }}"

@@ -56,6 +56,8 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
     val s = radio.status
     val m73 = console()
     val live = radio as? LiveRadio
+    var licences by rememberSaveable { mutableStateOf(false) }
+    if (licences) return LicencesScreen { licences = false }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // On the real radio every setting is on this one page and saves as it changes (Tobias 2026-11-28).
@@ -97,6 +99,7 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
 
                 Head("About")
                 Setting(if (m73) "VERSION" else "App version") { Text(BuildConfig.VERSION_NAME, fontSize = if (m73) 14.sp else 15.sp, color = if (m73) colors().onSurface else colors().onSurfaceVariant) }
+                Setting(if (m73) "LICENCES" else "Open-source licences", { licences = true }) { Value(if (m73) "view >" else "View") }
                 Spacer(Modifier.height(16.dp))
             }
         }

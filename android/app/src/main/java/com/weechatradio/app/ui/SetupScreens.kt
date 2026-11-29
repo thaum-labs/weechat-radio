@@ -94,7 +94,6 @@ fun SetupScreen(radio: Radio, step: SetupStep, onStep: (SetupStep) -> Unit, onCl
                 {
                     if (next != null) onStep(next) else {
                         val wanted = buildList {
-                            if (s.linked) add(Manifest.permission.RECORD_AUDIO)
                             add(Manifest.permission.ACCESS_FINE_LOCATION)
                             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
                             if (s.link == Link.Bluetooth && Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)

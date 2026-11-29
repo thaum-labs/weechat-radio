@@ -12,12 +12,13 @@ val wcrVersion: String = rootProject.file("../Cargo.toml").readLines()
 
 android {
     namespace = "com.weechatradio.app"
-    compileSdk = 35
+    // Play needs API 36 for new apps and updates (since 31 Aug 2026).
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.weechatradio.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // Bumped by CI from the run number; 1 for local builds.
         versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInt()
         // "1.0.25 build 123": the wcr version plus the CI run, so every APK can be told apart.
@@ -26,14 +27,16 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    // The release key comes from four environment variables (GitHub secrets in CI).
-    // Without them the release build is signed with the kept test (debug) key,
-    // so it installs over the earlier test builds and the app keeps its data.
-    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    // Two keys. The release key comes from four environment variables (GitHub
+    // secrets in CI), which only CI's release step sets: the APK for the
+    // website and the .aab for Google Play are signed with it. Every other
+    // build (the APK for trying out on a phone) is signed with the kept test
+    // key, so it installs over the earlier test builds and keeps the app's data.
+    val releaseKey = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
-        if (keystorePath != null) {
+        if (releaseKey != null) {
             create("release") {
-                storeFile = file(keystorePath)
+                storeFile = file(releaseKey)
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("ANDROID_KEY_ALIAS")
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
@@ -44,12 +47,14 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (keystorePath != null) "release" else "debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
     }
 
     // Kotlin bindings for the wcr core, written by build-native.sh.
     sourceSets["main"].java.srcDir("build/generated/uniffi")
+    // The open-source licences list, also written by build-native.sh.
+    sourceSets["main"].assets.srcDir("build/generated/licences")
 
     packaging {
         // modem73 ships as libmodem73.so and is run as a program, so it must

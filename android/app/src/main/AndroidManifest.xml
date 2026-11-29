@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Bluetooth to the radio (VR-N76 audio + PTT, or a radio as a headset). -->
+    <!-- Bluetooth to the radio: the VR-N76 sends its audio and takes PTT over its
+         own Bluetooth data channel, so the app never uses the microphone. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation" />
-    <!-- Radio audio in (USB or Bluetooth); never recorded to disk. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Locator and map pins while the app is open. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- The internet hub, mail and map tiles. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Background listening: a foreground service with a notification. -->
+    <!-- Background listening: a foreground service with a notification. Its type is
+         connectedDevice (the radio over Bluetooth); no microphone type, as no mic is used. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
