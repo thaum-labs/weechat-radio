@@ -233,6 +233,10 @@ main.wide { max-width: 1100px; }
 .lines .marks { color: var(--purple); margin-left: 6px; font-size: 12px; white-space: nowrap; font-family: var(--mono); }
 .lines .marks.ok { color: var(--green); } .lines .marks.no { color: var(--red); }
 .lines .text a { color: var(--accent); word-break: break-all; }
+/* A received file: its name downloads it, the folder on the station is dim
+   and breaks at its slashes, not mid-word. */
+.lines .text a.file { word-break: normal; }
+.lines .text .path { color: var(--dim); font-size: 13px; font-family: var(--mono); }
 .lines .bar { color: var(--green); margin-left: 6px; font-size: 12px; white-space: nowrap; font-family: var(--mono); }
 .lines .nick { color: var(--cyan); }
 .lines .parts-mark { margin-right: 4px; font-family: var(--mono); }
@@ -254,10 +258,15 @@ dialog.ask { background: var(--card); color: var(--fg); border: 1px solid var(--
 dialog.ask::backdrop { background: rgb(0 0 0 / .55); }
 dialog.ask p { margin: 0 0 12px; }
 dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
+/* One row at every width: a one-line box that grows as you type (app.js
+   growText), then File and Send, all 44 px tall and bottom-aligned. */
 .compose { display: flex; gap: 8px; align-items: flex-end; }
-.compose textarea { margin: 0; flex: 1; min-height: 44px; }
+.compose textarea { margin: 0; flex: 1; min-width: 0; min-height: 44px; max-height: 40vh; resize: none; overflow-y: auto; line-height: 1.4; }
 /* File matches Send: same height and padding (QA #365 rc11). */
 .compose button { min-height: 44px; padding: 8px 16px; }
+.compose #attach { display: inline-flex; align-items: center; gap: 6px; }
+.compose #attach .clip { width: 18px; height: 18px; flex: none; }
+.compose #send .arrow, .compose #attach .plus { display: none; }
 .mail-bar select { min-height: 40px; }
 .mail-list { margin-top: 8px; }
 .mail-list li { cursor: pointer; }
@@ -293,6 +302,8 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   .app.in-conv .convs { display: none; }
   .conv-head .back { display: inline-block; }
   .conv { height: calc(100dvh - 160px); }
+  /* iPhone Safari zooms the page into any box under 16 px when you tap it. */
+  input, textarea, select { font-size: 16px; }
 }
 
 /* Phones */
@@ -309,6 +320,18 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   /* The station light shrinks to its dot (the words stay in its tooltip
      and for screen readers), so the four tabs and the light fit one row. */
   .tabs .light { font-size: 0; gap: 0; padding: 0 7px; min-height: 22px; }
+  /* Chat box, phone-messenger style: a round + (send a file, direct chats
+     only) on the left, then a pill-shaped box with the Send arrow inside
+     it at the bottom right. */
+  .compose { gap: 8px; position: relative; }
+  .compose textarea { border-radius: 22px; padding: 10px 54px 10px 16px; background: var(--raised); }
+  .compose button { min-height: 0; padding: 0; justify-content: center; align-items: center; }
+  .compose #attach { order: -1; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); color: var(--fg); }
+  .compose #attach .clip { display: none; }
+  .compose #attach .plus { display: block; width: 22px; height: 22px; }
+  .compose #send { position: absolute; right: 6px; bottom: 6px; width: 44px; height: 32px; border-radius: 16px; display: inline-flex; }
+  .compose #send .arrow { display: block; width: 18px; height: 18px; }
+  .compose .label { display: none; }
   /* Five filters fit one row at 390 px. */
   .filters { gap: 4px; }
   .filters button { padding: 2px 10px; font-size: 12.5px; }

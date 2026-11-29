@@ -197,7 +197,9 @@ function lineWhen(when) {
   return `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${t}`;
 }
 
-// "📎 name (size) saved to PATH": the path downloads the file from the station.
+// "📎 name (size) saved to PATH": the name downloads the file from the
+// station, and only the folder follows "saved to" (home shown as ~), so a
+// phone does not wrap a long path mid-word.
 function textNode(text) {
   const span = el("span", "text", text);
   const cut = text.startsWith("📎 ") ? text.lastIndexOf(" saved to ") : -1;
@@ -206,10 +208,22 @@ function textNode(text) {
   if (!path) return span;
   const a = document.createElement("a");
   a.href = `/api/chat/received?path=${encodeURIComponent(path)}`;
-  a.textContent = path;
-  a.title = "Download this file from the station";
+  a.title = `Download this file from the station: ${path}`;
   a.setAttribute("download", "");
-  span.replaceChildren(text.slice(0, cut + " saved to ".length), a);
+  const nameEnd = text.lastIndexOf(" (", cut);
+  const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  if (nameEnd <= 3 || slash < 0) {
+    a.textContent = path;
+    span.replaceChildren(text.slice(0, cut + " saved to ".length), a);
+    return span;
+  }
+  a.className = "file";
+  a.textContent = text.slice(3, nameEnd);
+  const folder = el("span", "path");
+  const home = path.slice(0, slash).replace(/^(\/home\/[^/]+|\/Users\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+  // A soft break after each slash lets the folder wrap there.
+  for (const part of home.split(/(?<=[/\\])/)) folder.append(part, document.createElement("wbr"));
+  span.replaceChildren("📎 ", a, text.slice(nameEnd, cut + " saved to ".length), folder);
   return span;
 }
 
@@ -429,8 +443,13 @@ async function sendNow() {
   if (!text) return;
   $("send").disabled = true;
   try {
+    const sentAt = Date.now();
     await post("/api/chat/send", { to: chat.active, text });
+    // The station echoes our line at once; nothing within 3 s means the
+    // live stream is gone, so start it again (checkStream).
+    setTimeout(() => { if (heardAt < sentAt) connect(); }, 3000);
     $("text").value = "";
+    growText();
     $("chat-note").textContent = "";
   } catch (err) {
     $("chat-note").textContent = err.message;
@@ -549,16 +568,30 @@ $("attach-file").onchange = async () => {
     $("chat-note").textContent = err.message;
   }
 };
+// The message box starts one line high and grows with what you type, up
+// to its CSS max-height (then it scrolls). The newest line stays in view.
+function growText() {
+  const t = $("text"), lines = $("lines");
+  const atEnd = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 8;
+  t.style.height = "auto";
+  t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`;
+  if (atEnd) lines.scrollTop = lines.scrollHeight;
+}
+$("text").addEventListener("input", growText);
 $("text").addEventListener("keydown", (e) => {
   // Enter sends on a keyboard; Shift+Enter is a new line.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNow(); }
 });
 
 let stream = null;
+let heardAt = 0; // when the stream last said anything (a line or the 15 s ping)
 function connect() {
   if (stream) stream.close();
+  heardAt = Date.now();
   stream = new EventSource("/api/events");
+  stream.onopen = () => { heardAt = Date.now(); };
   stream.onmessage = (m) => {
+    heardAt = Date.now();
     try { onEvent(JSON.parse(m.data)); } catch (_) { /* ignore a bad event */ }
   };
   stream.onerror = async () => {
@@ -568,6 +601,18 @@ function connect() {
     if (r && r.status === 401) location.href = "/login";
   };
 }
+
+// A phone can drop the live stream without telling the page: the screen
+// locks while a file comes in, or opening a received photo leaves Safari.
+// Then new lines (our own reply too) only showed after a refresh. The
+// station pings every 15 s, so a stream that is closed or silent for 40 s
+// is started again; its first event redraws the whole chat.
+function checkStream() {
+  if (!stream || stream.readyState === EventSource.CLOSED || Date.now() - heardAt > 40000) connect();
+}
+setInterval(checkStream, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkStream(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) connect(); });
 
 // ---------- mail ----------
 let mailMode = "";

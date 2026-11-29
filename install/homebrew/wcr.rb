@@ -1,28 +1,28 @@
 class Wcr < Formula
   desc "WeeChat Radio — chat over internet and HF/VHF"
   homepage "https://weechatradio.com"
-  version "1.0.25"
+  version "1.0.27"
   license "Apache-2.0"
 
   on_macos do
     on_intel do
-      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.25/wcr-macos-x86_64.tar.gz"
-      sha256 "555c3a3736408e5136b8d9788c51cfe2eac07b5499c25ad11274f49be6b483cf"
+      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.27/wcr-macos-x86_64.tar.gz"
+      sha256 "eb92139c5c6d50ba3d728e5201f6ab8f0d048a75b8f6227dd772dd5009ffd60a"
     end
     on_arm do
-      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.25/wcr-macos-aarch64.tar.gz"
-      sha256 "c1bc70a9acf9467aa2a78f3f387d4ce831e0c7e5d639f8727194dd9cad76b495"
+      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.27/wcr-macos-aarch64.tar.gz"
+      sha256 "2b124447b177892c64f8247e086c43142184827181a0bd809011a4e2837e4f2b"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.25/wcr-linux-x86_64.tar.gz"
-      sha256 "bb0953ad6f2787ecbdaee7a3df3d43258769862c5b9c2cbfcdfef5ce6e829fdb"
+      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.27/wcr-linux-x86_64.tar.gz"
+      sha256 "01019b6f4d6ae663bce78b073ae70b69f5d5edf903f4df3af38d8e0e3a49043c"
     end
     on_arm do
-      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.25/wcr-linux-aarch64.tar.gz"
-      sha256 "dd4d9f8bd8f2dd6bc5df54d63376e50a97ed7df2d19593473ab4b1e628c75608"
+      url "https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.27/wcr-linux-aarch64.tar.gz"
+      sha256 "966cb97a295dd539ac1dd8fc9beda3907f91bbe07c85c2bf5c93ee8a6a58a9fb"
     end
   end
 

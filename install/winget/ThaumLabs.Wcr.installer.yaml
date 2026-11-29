@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: ThaumLabs.Wcr
-PackageVersion: 1.0.25
+PackageVersion: 1.0.27
 InstallerLocale: en-US
 Platform:
   - Windows.Desktop
@@ -9,8 +9,8 @@ InstallModes:
 Installers:
   - Architecture: x64
     InstallerType: zip
-    InstallerUrl: https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.25/wcr-windows-x86_64.zip
-    InstallerSha256: F12A97B62EC4F76ACA721209AAFD840DE226A8FB85E81A4E26490B27CC84C447
+    InstallerUrl: https://github.com/thaum-labs/weechat-radio/releases/download/v1.0.27/wcr-windows-x86_64.zip
+    InstallerSha256: 4C1E2E60B84CF28C2C9013A4F2553D9AA852E597948C55B2ABD900C849532E27
     NestedInstallerType: portable
     NestedInstallerFiles:
       - RelativeFilePath: wcr.exe
