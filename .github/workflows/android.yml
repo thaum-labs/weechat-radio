@@ -30,6 +30,25 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # A quick check of the four release key secrets, done in seconds rather
+  # than at the end of the build: the keystore decodes, its password opens
+  # it and it holds the key alias. Shows only the public fingerprint.
+  release-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: release key secrets open the release key
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./release-key.sh "$RUNNER_TEMP/release.jks"
+          rm -f "$RUNNER_TEMP/release.jks"
+
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -112,11 +131,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error title=No release key::The release APK and app bundle need the four repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. They are never signed with the test key. The test APK above is uploaded as usual."
-            exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ./release-key.sh "$RUNNER_TEMP/release.jks"
           ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" ./gradlew --no-daemon assembleRelease bundleRelease
           rm -f "$RUNNER_TEMP/release.jks"
           version=$(grep -m1 '^version = ' ../Cargo.toml | cut -d'"' -f2)
