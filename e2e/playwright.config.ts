@@ -1,4 +1,13 @@
 import { defineConfig } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+
+// The map pages load maplibre-gl from unpkg.com. Serve the copy in
+// node_modules instead, so a slow CDN cannot time the map tests out.
+const maplibre = path.join(__dirname, "node_modules", "maplibre-gl");
+if (!process.env.MAPLIBRE_DIR && fs.existsSync(maplibre)) {
+  process.env.MAPLIBRE_DIR = maplibre;
+}
 
 export default defineConfig({
   testDir: ".",

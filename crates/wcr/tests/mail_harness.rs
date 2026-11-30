@@ -1715,6 +1715,41 @@ impl AutoGroup {
         tab
     }
 
+    /// The sender's Auto pick once a gateway is picked. The sender's first
+    /// ask goes about a minute after start, when the gateways' first beacons
+    /// are due as well. A mail burst keys with the busy test off once the
+    /// channel is quiet, so a beacon that starts in that short gap walks over
+    /// the ask and no gateway hears it (main CI, 2026-11-30). Auto asks again
+    /// by itself; wait for that only when the trace shows the ask collided.
+    async fn wait_picked(&self, secs: u64) -> serde_json::Value {
+        let mut tab = self.wait_pick(secs).await;
+        if tab["pick"]["state"] != "none_heard" || !self.ask_collided() {
+            return tab;
+        }
+        eprintln!(
+            "the gateway ask collided with a neighbour's frame; waiting for Auto to ask again"
+        );
+        let deadline = Instant::now() + Duration::from_secs(300);
+        while Instant::now() < deadline {
+            tab = self.tab().await;
+            if tab["pick"]["state"] == "picked" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        tab
+    }
+
+    /// Another station was keying while the sender keyed its gateway ask.
+    fn ask_collided(&self) -> bool {
+        let asks = self.frames_of(OP_GW_ASK);
+        let log = self.log.lock().unwrap();
+        asks.iter().filter(|a| a.0 == 1).any(|&(_, start, end)| {
+            log.iter()
+                .any(|k| k.station != 1 && !k.dropped && k.at < end && k.at + k.len > start)
+        })
+    }
+
     async fn compose(&self, body: &str) -> String {
         let v: serde_json::Value = reqwest::Client::new()
             .post(format!("http://127.0.0.1:{}/mail/compose", self.status[0]))
@@ -1818,7 +1853,8 @@ fn hear_all() -> LinkDrop {
     Arc::new(|_, _, _| false)
 }
 
-/// `MailOp::GwReply` and `MailOp::ListHdr` on the wire.
+/// `MailOp::GwAsk`, `MailOp::GwReply` and `MailOp::ListHdr` on the wire.
+const OP_GW_ASK: u8 = 8;
 const OP_GW_REPLY: u8 = 9;
 const OP_LIST_HDR: u8 = 2;
 
@@ -1830,7 +1866,7 @@ async fn auto_picks_one_gateway_and_the_mail_is_posted_once() {
     let _hang = watchdog(TEST_LIMIT);
     let g = AutoGroup::start(auto_opts(), hear_all(), |_, _| {}).await;
     let t0 = Instant::now();
-    let tab = g.wait_pick(180).await;
+    let tab = g.wait_picked(180).await;
     let trace = g.trace(t0);
     assert_eq!(tab["pick"]["state"], "picked", "{tab}\n{trace}");
     let list: Vec<&str> = tab["pick"]["list"]
@@ -1878,7 +1914,7 @@ async fn auto_check_mail_is_answered_by_one_gateway() {
     let _hang = watchdog(TEST_LIMIT);
     let g = AutoGroup::start(auto_opts(), hear_all(), |_, _| {}).await;
     let t0 = Instant::now();
-    let tab = g.wait_pick(180).await;
+    let tab = g.wait_picked(180).await;
     assert_eq!(tab["pick"]["state"], "picked", "{tab}\n{}", g.trace(t0));
     reqwest::Client::new()
         .post(format!("http://127.0.0.1:{}/mail/check", g.status[0]))
@@ -1928,7 +1964,7 @@ async fn auto_falls_back_to_the_next_gateway() {
     })
     .await;
     let t0 = Instant::now();
-    let tab = g.wait_pick(180).await;
+    let tab = g.wait_picked(180).await;
     assert_eq!(tab["pick"]["state"], "picked", "{tab}\n{}", g.trace(t0));
     let id = g.compose("The first gateway cannot hear this one.").await;
     let row = g.wait_done(&id, 600).await;
