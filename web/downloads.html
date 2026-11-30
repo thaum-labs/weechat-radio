@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/downloads.css?v=2" />
+  <link rel="stylesheet" href="/downloads.css?v=4" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -113,56 +113,87 @@ wcr gui</pre>
 
       <section class="dl-shots-section" id="screenshots" aria-labelledby="screenshots-h">
         <h2 id="screenshots-h" class="dl-other">Screenshots</h2>
-        <ul class="dl-shots">
-          <li class="dl-shot--wide">
-            <figure>
-              <a href="/images/v1.0.27-live-chat.png">
-                <img src="/images/v1.0.27-live-chat.png" width="1450" height="934" loading="lazy" alt="Desktop Live Chat tab on WeeChat Radio v1.0.27: the #bulletin room with messages between M7TJF and G4ABC, delivery marks, and the Delivery panel on the right." />
-              </a>
-              <figcaption>Live chat over radio, with delivery receipts (desktop).</figcaption>
-            </figure>
-          </li>
-          <li class="dl-shot--phone">
-            <figure>
-              <a href="/images/v1.0.27-android-send-photo.png">
-                <img src="/images/v1.0.27-android-send-photo.png" width="588" height="1280" loading="lazy" alt="Android app direct chat with M7TJF, sending the photo 41.jpg by radio. The photo is marked delivered, and M7TJF has replied that they received it. The status bar shows 19:24." />
-              </a>
-              <figcaption>Android app: sending a photo by radio.</figcaption>
-            </figure>
-          </li>
-          <li class="dl-shot--wide">
-            <figure>
-              <a href="/images/v1.0.27-on-air.png">
-                <img src="/images/v1.0.27-on-air.png" width="1450" height="934" loading="lazy" alt="Desktop On Air tab on WeeChat Radio v1.0.27, a log of frames this station heard or sent: beacons, bulletin messages and receipts, with SNR and sent or relayed marks." />
-              </a>
-              <figcaption>On Air frame log (desktop).</figcaption>
-            </figure>
-          </li>
-          <li class="dl-shot--phone">
-            <figure>
-              <a href="/images/v1.0.27-android-receive.png">
-                <img src="/images/v1.0.27-android-receive.png" width="588" height="1280" loading="lazy" alt="Android app direct chat with M7TJF at 18:45, showing a received long message marked complete and a file incoming from M7TJF, 29 of 34 pieces." />
-              </a>
-              <figcaption>Android app: receiving a long message and a file.</figcaption>
-            </figure>
-          </li>
-          <li class="dl-shot--phone">
-            <figure>
-              <a href="/images/v1.0.27-pi-web-chat.png">
-                <img src="/images/v1.0.27-pi-web-chat.png" width="780" height="1688" loading="lazy" alt="Raspberry Pi web chat on a phone: the #bulletin room for station M7TJF, with messages from M7TJF and G4ABC and a message box at the bottom." />
-              </a>
-              <figcaption>Raspberry Pi web chat on a phone.</figcaption>
-            </figure>
-          </li>
-          <li class="dl-shot--wide">
-            <figure>
-              <a href="/images/v1.0.27-setup.png">
-                <img src="/images/v1.0.27-setup.png" width="1450" height="934" loading="lazy" alt="Desktop Setup tab on WeeChat Radio v1.0.27, with callsign, grid, cable and radio options, and a Save and start button." />
-              </a>
-              <figcaption>Station setup (desktop).</figcaption>
-            </figure>
-          </li>
-        </ul>
+        <div class="dl-carousel" data-dl-carousel>
+          <div class="dl-carousel__viewport" tabindex="0" aria-roledescription="carousel" aria-label="WeeChat Radio screenshots">
+            <ul class="dl-carousel__track">
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-live-chat.png">
+                      <img src="/images/v1.0.27-live-chat.png" width="1450" height="934" alt="Desktop Live Chat tab on WeeChat Radio v1.0.27: the #bulletin room with messages between M7TJF and G4ABC, delivery marks, and the Delivery panel on the right." />
+                    </a>
+                  </div>
+                  <figcaption>Live chat over radio, with delivery receipts (desktop).</figcaption>
+                </figure>
+              </li>
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-on-air.png">
+                      <img src="/images/v1.0.27-on-air.png" width="1450" height="934" loading="lazy" alt="Desktop On Air tab on WeeChat Radio v1.0.27, a log of frames this station heard or sent: beacons, bulletin messages and receipts, with SNR and sent or relayed marks." />
+                    </a>
+                  </div>
+                  <figcaption>On Air frame log (desktop).</figcaption>
+                </figure>
+              </li>
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-setup.png">
+                      <img src="/images/v1.0.27-setup.png" width="1450" height="934" loading="lazy" alt="Desktop Setup tab on WeeChat Radio v1.0.27, with callsign, grid, cable and radio options, and a Save and start button." />
+                    </a>
+                  </div>
+                  <figcaption>Station setup (desktop).</figcaption>
+                </figure>
+              </li>
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-android-send-photo.png">
+                      <img src="/images/v1.0.27-android-send-photo.png" width="588" height="1280" loading="lazy" alt="Android app direct chat with M7TJF, sending the photo 41.jpg by radio. The photo is marked delivered, and M7TJF has replied that they received it. The status bar shows 19:24." />
+                    </a>
+                  </div>
+                  <figcaption>Android app: sending a photo by radio.</figcaption>
+                </figure>
+              </li>
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-android-receive.png">
+                      <img src="/images/v1.0.27-android-receive.png" width="588" height="1280" loading="lazy" alt="Android app direct chat with M7TJF at 18:45, showing a received long message marked complete and a file incoming from M7TJF, 29 of 34 pieces." />
+                    </a>
+                  </div>
+                  <figcaption>Android app: receiving a long message and a file.</figcaption>
+                </figure>
+              </li>
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-pi-web-chat.png">
+                      <img src="/images/v1.0.27-pi-web-chat.png" width="780" height="1688" loading="lazy" alt="Raspberry Pi web chat on a phone: the #bulletin room for station M7TJF, with messages from M7TJF and G4ABC and a message box at the bottom." />
+                    </a>
+                  </div>
+                  <figcaption>Raspberry Pi web chat on a phone.</figcaption>
+                </figure>
+              </li>
+              <li class="dl-carousel__slide">
+                <figure>
+                  <div class="dl-carousel__frame">
+                    <a href="/images/v1.0.27-lego-spaceman.png">
+                      <img src="/images/v1.0.27-lego-spaceman.png" width="268" height="333" loading="lazy" alt="Compressed photo received over weechat-radio: a Lego astronaut floating above the Earth with the caption 'I shouldn't have lied on my resume.'" />
+                    </a>
+                  </div>
+                  <figcaption>A photo received over radio by direct message, compressed to send in a few kilobytes.</figcaption>
+                </figure>
+              </li>
+            </ul>
+          </div>
+          <div class="dl-carousel__controls">
+            <button type="button" class="dl-carousel__btn dl-carousel__prev" aria-label="Previous screenshot">prev</button>
+            <div class="dl-carousel__dots" role="tablist" aria-label="Choose a screenshot"></div>
+            <button type="button" class="dl-carousel__btn dl-carousel__next" aria-label="Next screenshot">next</button>
+          </div>
+        </div>
         <p class="dl-shots-note">Desktop and Pi shots: v1.0.27 on Linux, two test stations over a simulated audio link.</p>
       </section>
 
@@ -176,6 +207,7 @@ wcr gui</pre>
     </main>
   </div>
   <script src="/copy.js?v=1"></script>
+  <script src="/downloads.js?v=2"></script>
   <script src="/shell.js?v=15"></script>
 </body>
 </html>
