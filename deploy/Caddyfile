@@ -13,6 +13,9 @@ weechatradio.com, www.weechatradio.com {
     # deploy. Scripts, styles and images carry a version in their URL.
     @page path / *.html
     header @page Cache-Control "no-cache"
+    @apk path /downloads/*.apk
+    header @apk Content-Type "application/vnd.android.package-archive"
+    header @apk Content-Disposition "attachment"
     file_server
     try_files {path} /index.html
   }

@@ -192,7 +192,7 @@ body.page-home .topbar { position: sticky; top: 0; z-index: 20; }
   cursor: pointer;
 }
 .home-install__copybtn:hover { border-color: var(--orange); color: var(--orange); }
-.home-install__next { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.home-install__next, .home-install__android { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .home-footer__bar { display: flex; flex-wrap: wrap; gap: 12px 32px; padding-top: 28px; border-top: 1px solid rgba(125, 155, 255, 0.18); font-size: 13px; color: var(--muted); }
 .home .home-footer__nav { gap: 0 20px; }
 .home .home-footer__nav a { font-size: 13px; padding: 12px 4px; text-decoration: none; }
