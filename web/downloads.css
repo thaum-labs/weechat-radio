@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Downloads page: one card per system, numbered steps, a real download button for Android. */
+
+.dl .lead { margin-bottom: 14px; }
+
+/* Jump row: one chip per system. */
+.dl-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+.dl-jump a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  color: var(--fg);
+  text-decoration: none;
+  font-size: 13px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.dl-jump a:hover, .dl-jump a:focus-visible { border-color: var(--orange); color: var(--orange); }
+
+.dl-beta {
+  padding: 1px 7px;
+  border: 1px solid rgba(255, 122, 61, 0.6);
+  border-radius: 999px;
+  background: rgba(255, 122, 61, 0.1);
+  color: var(--orange);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* One card per system. */
+.dl-card {
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+  padding: 18px 20px;
+  margin: 0 0 16px;
+  scroll-margin-top: 16px;
+}
+.page-panel .dl-card h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  color: var(--purple);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.dl-sub { font-size: 13px; color: var(--dim); }
+.dl-card > p + p { margin-top: 10px; }
+
+/* Numbered steps with the number in a small box. */
+.page-panel .dl-steps {
+  list-style: none;
+  counter-reset: dl-step;
+  padding: 0;
+  margin: 0;
+}
+.page-panel .dl-steps > li {
+  counter-increment: dl-step;
+  position: relative;
+  padding-left: 36px;
+  min-height: 24px;
+}
+.page-panel .dl-steps > li + li { margin-top: 12px; }
+.dl-steps > li::before {
+  content: counter(dl-step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.dl-steps .pre-wrap { margin: 8px 0 0; }
+
+.page-panel .dl-note { margin-top: 14px; font-size: 13px; color: var(--dim); }
+.page-panel .dl-more {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  color: var(--dim);
+}
+
+/* Android download button. */
+.page-panel .dl-get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 14px 0;
+}
+.page-panel a.dl-btn {
+  display: inline-block;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: #07070a;
+  font-weight: 700;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.page-panel a.dl-btn::before { content: "↓ "; }
+.page-panel a.dl-btn:hover { background: var(--orange); }
+.page-panel a.dl-btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.dl-size { font-size: 13px; color: var(--dim); }
+.dl-card .warn-box { margin: 14px 0; }
+.page-panel .dl-hash { font-size: 12px; color: var(--dim); }
+.page-panel .dl-hash code { white-space: normal; word-break: break-all; font-size: 12px; }
+
+.page-panel h2.dl-other { margin-top: 28px; }
+.page-panel .dl-list { margin-top: 4px; }
+.page-panel .dl-list li + li { margin-top: 6px; }
+
+@media (max-width: 600px) {
+  .dl-card { padding: 14px 14px; }
+  .page-panel .dl-steps > li { padding-left: 32px; }
+  .page-panel a.dl-btn { display: block; width: 100%; text-align: center; }
+}

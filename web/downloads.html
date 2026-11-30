@@ -24,6 +24,7 @@
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles.css?v=59" />
+  <link rel="stylesheet" href="/downloads.css?v=1" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -48,34 +49,71 @@
     </div>
   </header>
   <div class="page-wrap">
-    <main class="page-panel">
+    <main class="page-panel dl">
       <h1><span class="who">weechat-radio</span><span class="sym">:$</span> downloads</h1>
       <p class="lead">On a computer, copy one command. On Android, download the beta APK. No account. Leave the installer window open until it finishes — on Windows that is several minutes. Then run the <a href="/guides/start.html">5-minute start</a>.</p>
-      <h2 id="android">android (beta)</h2>
-      <p>Android is now supported in beta. The app runs on 64-bit phones (arm64) with Android 8.0 or newer.</p>
-      <p><a href="/downloads/weechat-radio-android-1.0.27-beta.apk">Download WeeChat Radio 1.0.27 (build 48) for Android</a> — 19.2 MB.</p>
-      <p>SHA-256: <code>2a84bed760599a4ce2c679ddd6a6a5fce0f6db1bbf387676eb40134732de3e58</code></p>
-      <p>When your phone asks, allow installing from unknown sources. This build is not from Google Play.</p>
-      <div class="warn-box">
-        <p>This is a beta. When the Google Play version arrives, it will be signed with a different key, so you will need to uninstall this APK first. Your settings will be lost.</p>
-      </div>
-      <h2>linux / macos</h2>
-      <pre>curl -fsSL https://weechatradio.com/install.sh | sh</pre>
-      <p>On Linux the installer may ask for your password and then sit while apt or dnf installs WeeChat. Leave that window open.</p>
-      <h2>raspberry pi</h2>
-      <p>A Pi 3, 4 or 5 with 64-bit Raspberry Pi OS uses the same command as Linux. With a Digirig it becomes an always-on gateway: the mail and internet link for the Radio+ stations around it, looked after from a web portal. See the <a href="/guides/pi.html">Raspberry Pi gateway guide</a>.</p>
-      <h2>windows (powershell)</h2>
-      <p>Click Start, type <code>PowerShell</code>, and open <strong>Windows PowerShell</strong>. No administrator needed: it installs for your user only. Paste:</p>
-      <pre>irm https://weechatradio.com/install.ps1 | iex</pre>
-      <p>Leave that window open. After the program downloads, WeeChat installs through Cygwin. The window prints <code>waiting for WeeChat...</code> and can sit for several minutes, sometimes toward 20. It is finished when it prints the next step. Open a new PowerShell window before <code>wcr setup</code>.</p>
-      <p>Release zips: <a href="https://github.com/thaum-labs/weechat-radio/releases">GitHub Releases</a>.</p>
-      <p>On Windows, the installer puts a <strong>WeeChat Radio</strong> shortcut on the Start menu and desktop. Open that — it starts the station and chat.</p>
-      <p>On Mac and Linux the program is <code>wcr</code> in <code>~/.local/bin</code>. Open a new terminal, then run setup first, then the window:</p>
-      <pre>wcr setup
+      <nav class="dl-jump" aria-label="Pick your system">
+        <a href="#windows">Windows</a>
+        <a href="#linux-macos">Linux / macOS</a>
+        <a href="#pi">Raspberry Pi</a>
+        <a href="#android">Android <span class="dl-beta">beta</span></a>
+      </nav>
+
+      <section class="dl-card" id="windows" aria-labelledby="windows-h">
+        <h2 id="windows-h">Windows <span class="dl-sub">PowerShell</span></h2>
+        <ol class="dl-steps">
+          <li>Click Start, type <code>PowerShell</code>, and open <strong>Windows PowerShell</strong>. No administrator needed: it installs for your user only.</li>
+          <li>Paste:
+            <pre>irm https://weechatradio.com/install.ps1 | iex</pre>
+          </li>
+          <li>Leave that window open. After the program downloads, WeeChat installs through Cygwin. The window prints <code>waiting for WeeChat...</code> and can sit for several minutes, sometimes toward 20. It is finished when it prints the next step.</li>
+          <li>Open the <strong>WeeChat Radio</strong> shortcut the installer puts on the Start menu and desktop. It starts the station and chat. If you run <code>wcr setup</code> yourself, open a new PowerShell window first.</li>
+        </ol>
+        <p class="dl-more">More help: <a href="/guides/windows.html">Windows guide</a></p>
+      </section>
+
+      <section class="dl-card" id="linux-macos" aria-labelledby="unix-h">
+        <h2 id="unix-h">Linux / macOS</h2>
+        <ol class="dl-steps">
+          <li>Open a terminal and paste:
+            <pre>curl -fsSL https://weechatradio.com/install.sh | sh</pre>
+          </li>
+          <li>Leave that window open. On Linux the installer may ask for your password and then sit while apt or dnf installs WeeChat.</li>
+          <li>The program is <code>wcr</code> in <code>~/.local/bin</code>. Open a new terminal, then run setup first, then the window:
+            <pre>wcr setup
 wcr gui</pre>
-      <p>If the shell says <code>wcr: command not found</code>, run <code>export PATH="$HOME/.local/bin:$PATH"</code> and add that line to your shell profile.</p>
-      <p>WeeChat (the separate IRC client) is optional. See the <a href="/guides/weechat.html">WeeChat guide</a> if you want that client later.</p>
-      <p>No account and no analytics. What your station sends and the hub keeps is on the <a href="/privacy.html">privacy</a> page.</p>
+          </li>
+        </ol>
+        <p class="dl-note">If the shell says <code>wcr: command not found</code>, run <code>export PATH="$HOME/.local/bin:$PATH"</code> and add that line to your shell profile.</p>
+        <p class="dl-more">More help: <a href="/guides/macos.html">macOS guide</a> · <a href="/guides/linux.html">Linux guide</a></p>
+      </section>
+
+      <section class="dl-card" id="pi" aria-labelledby="pi-h">
+        <h2 id="pi-h">Raspberry Pi</h2>
+        <p>A Pi 3, 4 or 5 with 64-bit Raspberry Pi OS uses <a href="#linux-macos">the same command as Linux</a>. With a Digirig it becomes an always-on gateway: the mail and internet link for the Radio+ stations around it, looked after from a web portal.</p>
+        <p class="dl-more">More help: <a href="/guides/pi.html">Raspberry Pi gateway guide</a></p>
+      </section>
+
+      <section class="dl-card" id="android" aria-labelledby="android-h">
+        <h2 id="android-h">Android <span class="dl-beta">beta</span></h2>
+        <p>Android is now supported in beta. The app runs on 64-bit phones (arm64) with Android 8.0 or newer.</p>
+        <p class="dl-get">
+          <a class="dl-btn" href="/downloads/weechat-radio-android-1.0.27-beta.apk">Download WeeChat Radio 1.0.27 (build 48) for Android</a>
+          <span class="dl-size">APK · 19.2 MB</span>
+        </p>
+        <p>When your phone asks, allow installing from unknown sources. This build is not from Google Play.</p>
+        <div class="warn-box">
+          <p>This is a beta. When the Google Play version arrives, it will be signed with a different key, so you will need to uninstall this APK first. Your settings will be lost.</p>
+        </div>
+        <p class="dl-hash">SHA-256: <code>2a84bed760599a4ce2c679ddd6a6a5fce0f6db1bbf387676eb40134732de3e58</code></p>
+      </section>
+
+      <h2 class="dl-other">Also good to know</h2>
+      <ul class="dl-list">
+        <li>Release zips: <a href="https://github.com/thaum-labs/weechat-radio/releases">GitHub Releases</a>.</li>
+        <li>WeeChat (the separate IRC client) is optional. See the <a href="/guides/weechat.html">WeeChat guide</a> if you want that client later.</li>
+        <li>No account and no analytics. What your station sends and the hub keeps is on the <a href="/privacy.html">privacy</a> page.</li>
+      </ul>
       <p class="next">Next: <a href="/guides/start.html">5-minute start</a> · <a href="#android">Android (beta)</a> · <a href="/guides/windows.html">Windows</a> · <a href="/guides/macos.html">macOS</a> · <a href="/guides/linux.html">Linux</a> · <a href="/guides/pi.html">Raspberry Pi</a> · <a href="/guides/troubleshooting.html">Troubleshooting</a></p>
     </main>
   </div>
