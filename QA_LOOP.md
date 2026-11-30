@@ -38,8 +38,8 @@ Grok has removed.
 3. If a fix needs a product decision, comment the question, add
    `needs-tobias`, and wait.
 4. Release: run the **release** workflow (Actions → release → Run workflow)
-   with the new version, e.g. `v0.1.111`. It tags main, builds all 15 assets,
-   publishes, checks the assets and syncs the install manifests.
+   with the new version, e.g. `v0.1.111`. It tags main, builds all 17 assets
+   (desktop, modem73 and the Android APK), publishes, checks the assets and syncs the install manifests.
 5. When the release run is green, comment the DEV → QA note on the issue
    (release link, what changed, what to test), remove `dev-working` and
    `qa-report`, add `ready-for-qa`. If the release run fails, re-run the

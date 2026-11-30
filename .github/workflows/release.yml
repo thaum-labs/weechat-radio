@@ -92,6 +92,13 @@ jobs:
   # modem73 with our patches, built from source (modem73.yml).
   modem73:
     uses: ./.github/workflows/modem73.yml
+  # The Android app: one signed APK and its .sha256 (android-release.yml).
+  android:
+    needs: notes
+    uses: ./.github/workflows/android-release.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    secrets: inherit
   build:
     needs: [notes, modem73]
     strategy:
@@ -280,12 +287,12 @@ jobs:
               gh release upload "${RELEASE_TAG}" "${{ matrix.modem_asset }}" --clobber
             fi
   publish:
-    # Publish only when every platform built and uploaded. If one build fails
-    # or never gets a runner, the release stays a draft and "latest" keeps
-    # pointing at the previous complete release. Re-run the failed jobs to
-    # finish it.
-    needs: [notes, build]
-    if: ${{ !cancelled() && needs.notes.result == 'success' && needs.build.result == 'success' }}
+    # Publish only when every platform (Android too) built and uploaded. If
+    # one build fails or never gets a runner, the release stays a draft and
+    # "latest" keeps pointing at the previous complete release. Re-run the
+    # failed jobs to finish it.
+    needs: [notes, build, android]
+    if: ${{ !cancelled() && needs.notes.result == 'success' && needs.build.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: publish release after assets upload
@@ -303,7 +310,8 @@ jobs:
           set -euo pipefail
           COUNT="$(gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets | length')"
           echo "${RELEASE_TAG} has ${COUNT} assets"
-          test "$COUNT" -ge 15
+          # 5 wcr + 5 modem73 + 5 .sha256, plus the Android APK and its .sha256.
+          test "$COUNT" -ge 17
   sync_install_manifests:
     needs: [build, publish]
     # Homebrew, Scoop and winget stay on the last final release during RCs.

@@ -1,0 +1,136 @@
+# Builds the Android app's release APK and puts it, with its .sha256, on a
+# GitHub release next to the wcr-* and modem73-* assets. release.yml calls it
+# for every release. Run it by hand (Actions > android-release > Run
+# workflow) to rebuild the APK of one release that already exists.
+#
+# One APK (no per-ABI splits, no .aab), built from the release's tag and
+# signed with the release key from the four ANDROID_* secrets, never with
+# the test key: a phone only installs an update signed with the key it
+# already has.
+name: android-release
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to (re)build the APK for, e.g. v1.0.28
+        required: true
+        type: string
+permissions:
+  contents: write
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+  # "-beta" while the app is in beta. Set it to "" once the app is stable.
+  ASSET_SUFFIX: -beta
+  # SHA-256 of the release key's certificate (public, not a secret). CI
+  # refuses an APK signed with any other key.
+  RELEASE_CERT_SHA256: 257bb9487375e1195fe517cbe2c1919e2389708760199c4c29f46ecb510c2ea8
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # The app targets Java 17; Gradle itself runs on 21.
+          java-version: 21
+      - name: native libraries (wcr core, Kotlin bindings, modem73)
+        run: |
+          # The runner image ships the NDK; this is its newest one.
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo install cargo-ndk --version 4.1.2 --locked
+          android/build-native.sh
+      - name: release key from the secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name:-}" ] || { echo "::error title=No release key::secret for $name is missing"; exit 1; }
+          done
+          # Keep only the base64 lines: the secret may also hold a few lines
+          # of notes pasted after the value.
+          printf '%s\n' "$KEYSTORE_BASE64" | tr -d '\r' \
+            | grep -E '^[[:space:]]*[A-Za-z0-9+/=]+[[:space:]]*$' | tr -d '[:space:]' \
+            | base64 -d > "$RUNNER_TEMP/release.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error title=Release key does not open::check ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS"
+            exit 1
+          fi
+      - name: version and versionCode
+        run: |
+          set -euo pipefail
+          # The app version is the wcr version (root Cargo.toml), like the desktop assets.
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          # versionCode must grow with every release so the phone accepts the
+          # update: MAJOR*1000000 + MINOR*10000 + PATCH*100 + (rc number, or 99
+          # for a final). 1.0.28-rc2 = 1002802, 1.0.28 = 1002899.
+          IFS=. read -r major minor patch <<< "${version%%-*}"
+          case "$version" in
+            *-rc*) extra="${version##*-rc}" ;;
+            *-*) echo "::error::version $version is neither final nor -rcN"; exit 1 ;;
+            *) extra=99 ;;
+          esac
+          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ] || [ "$extra" -gt 99 ]; then
+            echo "::error::version $version does not fit the versionCode scheme"; exit 1
+          fi
+          code=$(( major * 1000000 + minor * 10000 + patch * 100 + extra ))
+          echo "version $version, versionCode $code"
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "APK_NAME=weechat-radio-android-$version$ASSET_SUFFIX.apk" >> "$GITHUB_ENV"
+      - name: build the release APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" ./gradlew --no-daemon assembleRelease
+          rm -f "$RUNNER_TEMP/release.jks"
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::expected one APK, got: ${apks[*]}"; exit 1
+          fi
+          cp "${apks[0]}" "../$APK_NAME"
+      - name: check the APK (release key, native code inside)
+        run: |
+          set -euo pipefail
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          certs=$("$apksigner" verify --print-certs "$APK_NAME")
+          echo "$certs" | grep -E "certificate (DN|SHA-256)"
+          sha=$(echo "$certs" | awk '/certificate SHA-256 digest:/ { print $NF; exit }')
+          if [ "$sha" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::$APK_NAME is signed with $sha, not the release key $RELEASE_CERT_SHA256"; exit 1
+          fi
+          unzip -l "$APK_NAME" | grep -E "lib/[^/]+/lib(wcr_mobile|modem73)\.so"
+          echo "ABIs in the APK: $(unzip -l "$APK_NAME" | grep -oE ' lib/[^/]+/' | sort -u | cut -d/ -f2 | xargs)"
+      - name: checksum
+        run: sha256sum "$APK_NAME" | awk '{print $1}' > "$APK_NAME.sha256"
+      - name: upload to the release
+        uses: nick-fields/retry@v3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          timeout_minutes: 20
+          max_attempts: 5
+          retry_wait_seconds: 30
+          shell: bash
+          command: |
+            set -euo pipefail
+            gh release upload "$RELEASE_TAG" "$APK_NAME" "$APK_NAME.sha256" --repo "$GITHUB_REPOSITORY" --clobber
