@@ -55,6 +55,26 @@ data class Line(
     val piecesHeard: Int = pieces,
     /** While keying: the piece on the air now (1-based), 0 = not on air. */
     val sendingPiece: Int = 0,
+    /** A file that came in on this line: where the station saved it. */
+    val filePath: String = "",
+    /** A file on its way, as the station draws it: "[████░░░░] 3/15". */
+    val progress: String = "",
+    /**
+     * A long message sent or received as pieces, as the station words it
+     * (#365): footer such as "1 of 3 parts confirmed" or "⋯ more coming ·
+     * 1/3 received", and its tone: "progress", "done" or "missing".
+     */
+    val partsFooter: String = "",
+    val partsTone: String = "",
+    /** While pieces are still coming: when (unix seconds) the line counts as incomplete, and the footer it then reads. */
+    val partsLateAt: Long = 0,
+    val partsLateFooter: String = "",
+    /** Our own long message (#403): one letter per piece. q not on the air yet, s on the air, a receipt back, f failed. */
+    val partBlocks: String = "",
+    /** Our own line still waiting for its receipt (#403). */
+    val pending: Boolean = false,
+    /** When it was sent or heard, "2026-11-28 17:24:46" (the station's clock), for unread counts. */
+    val stamp: String = "",
 )
 
 enum class ChannelKind { Room, Closed, Direct }
@@ -171,6 +191,11 @@ data class Status(
     val copyToConfirmed: Boolean = true,
     val txDuty: String = "handheld",
     val setUp: Boolean = true,
+    /** The real station: is the radio's audio channel open, and if not, what the core says. */
+    val radioUp: Boolean = true,
+    val radioNote: String = "",
+    /** True when the real station runs (Phase 0); false on the simulated radio. */
+    val real: Boolean = false,
 ) {
     val mailAddress: String get() = "$call@mail.weechatradio.com"
     val linked: Boolean get() = link != Link.InternetOnly

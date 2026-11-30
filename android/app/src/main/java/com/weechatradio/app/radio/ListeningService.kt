@@ -46,7 +46,8 @@ class ListeningService : Service() {
 
     companion object {
         private const val ID = 1
-        private const val CHANNEL = "listening"
+        private const val CHANNEL = "listening_quiet"
+        private const val OLD_CHANNEL = "listening"
         private const val ACTION_MUTE = "com.weechatradio.app.MUTE"
         private const val ACTION_STOP = "com.weechatradio.app.STOP"
 
@@ -60,9 +61,13 @@ class ListeningService : Service() {
 
         private fun notification(context: Context, s: Status): Notification {
             val manager = context.getSystemService(NotificationManager::class.java)
+            // The first channel put a "1" badge on the app icon for this always-on note. A
+            // channel's badge cannot be changed once made, so it is replaced by one without.
+            runCatching { manager.deleteNotificationChannel(OLD_CHANNEL) }
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Background listening", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Shown while the station listens with the screen off"
+                    setShowBadge(false)
                 },
             )
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

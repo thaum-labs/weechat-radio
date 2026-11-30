@@ -1,5 +1,11 @@
 package com.weechatradio.app.radio
 
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 /**
  * Everything the screens need from a station. [SimulatedRadio] fakes it until
  * the real link to the radio (Phase 0) is built; the screens never know which.
@@ -42,7 +48,71 @@ interface Radio {
     fun dismissNote()
 }
 
-/** One station for the app's whole life, shared by the screens and the listening service. */
+/**
+ * One station for the app's whole life, shared by the screens and the
+ * listening service. The app switches it to the real station ([LiveRadio])
+ * as it opens; the simulated radio is only for the screenshot tests.
+ */
 object Station {
-    val radio: Radio by lazy { SimulatedRadio() }
+    private val simulated by lazy { SimulatedRadio() }
+    private var live: LiveRadio? = null
+
+    var radio: Radio by mutableStateOf<Radio>(simulated)
+        private set
+
+    /** True while the app is on screen (MainActivity started); new lines then do not notify. */
+    @Volatile var visible = false
+
+    /** What a tapped notification asks to open ("chat:<name>" or "mail:<id>"); the app clears it. */
+    var openRequest by mutableStateOf<String?>(null)
+
+    fun useReal(context: Context, on: Boolean) {
+        radio = if (on) live ?: LiveRadio(context.applicationContext, withIdentity(context, simulated.status)).also { live = it } else simulated
+    }
+
+    /** What the user saved in Settings: callsign, locator, frequency and preset. */
+    private fun withIdentity(context: Context, s: Status): Status {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun saved(key: String, now: String) = prefs.getString(key, null)?.takeIf { it.isNotBlank() } ?: now
+        return s.copy(
+            call = saved(CALL, s.call),
+            grid = saved(GRID, s.grid),
+            freq = saved(FREQ, s.freq),
+            preset = saved(PRESET, s.preset),
+            // A phone that already has a callsign saved finished setup before this was kept.
+            setUp = prefs.getBoolean(SETUP_DONE, prefs.contains(CALL)),
+            listenInBackground = prefs.getBoolean(LISTEN_BG, s.listenInBackground),
+        )
+    }
+
+    const val PREFS = "settings"
+    const val CALL = "call"
+    const val GRID = "grid"
+    const val FREQ = "freq"
+    const val PRESET = "preset"
+    const val BT_FAST = "bt_vhf_fast"
+    const val SETUP_DONE = "setup_done"
+    const val LISTEN_BG = "listen_in_background"
+    /** False after Stop station on the Radio page, until Start station. */
+    const val STATION_ON = "station_on"
+
+    /**
+     * Start or stop the station from the Radio page. The station lives as
+     * long as the app, so the app starts again at once with it on or off.
+     */
+    fun switchStation(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(STATION_ON, on).commit()
+        ListeningService.stop(context)
+        restartApp(context)
+    }
+
+    /**
+     * Start the app again from scratch. The station reads its callsign once at
+     * start (as on the desktop), so a new callsign needs a fresh start.
+     */
+    fun restartApp(context: Context) {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        context.startActivity(Intent.makeRestartActivityTask(launch.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Runtime.getRuntime().exit(0)
+    }
 }

@@ -96,6 +96,9 @@ struct State {
     convs: Vec<Conv>,
     /// Channels this page has joined; kept across restarts.
     joined: Vec<String>,
+    /// The direct chat that sent a file or asked for a signal report: the
+    /// station's answer ("file not sent: …", "sending …") is shown there.
+    answer_to: Option<String>,
 }
 
 pub struct Chat {
@@ -118,6 +121,7 @@ impl Chat {
                 next_seq: 1,
                 convs: joined.iter().map(|id| Conv::new(id)).collect(),
                 joined,
+                answer_to: None,
             }),
             events,
             out,
@@ -257,6 +261,21 @@ impl Chat {
         Ok(())
     }
 
+    /// Ask one station how well it hears us (`/report CALL`). Its answer, the
+    /// SNR it heard, comes back as a private line in that chat.
+    pub fn ask_report(&self, to: &str) -> Result<(), String> {
+        let to = conv_id(to);
+        if to.starts_with(['#', '&']) || crate::proto::Callsign::parse(&to).is_err() {
+            return Err("a signal report is asked of one station, in a direct chat".into());
+        }
+        if !self.state.lock().up {
+            return Err("the station is not running".into());
+        }
+        self.state.lock().answer_to = Some(to.clone());
+        let _ = self.out.send(format!("RADIO report {to}"));
+        Ok(())
+    }
+
     /// Stop sending the file whose line is `msgid` (`/radio filecancel`).
     pub fn cancel_file(&self, msgid: &str) -> Result<(), String> {
         let id = msgid.trim();
@@ -307,6 +326,7 @@ impl Chat {
         std::fs::create_dir_all(&folder)
             .and_then(|_| std::fs::write(&path, data))
             .map_err(|e| format!("could not store the upload: {e}"))?;
+        self.state.lock().answer_to = Some(to.clone());
         let _ = self.out.send(format!(
             "RADIO file {} {}",
             to.to_ascii_uppercase(),
@@ -559,6 +579,14 @@ impl Chat {
             };
             self.push(&conv, line);
         } else if let Some(note) = chat_line::parse_notice(raw) {
+            tracing::info!("station said: {note}");
+            if is_command_answer(&note) {
+                let conv = self.state.lock().answer_to.take();
+                if let Some(conv) = conv {
+                    let text = note.replace("protocol: ", "");
+                    self.push(&conv, ChatLine::sys(text, &conv));
+                }
+            }
             let _ = self.events.send(json!({ "type": "notice", "text": note }));
         }
     }
@@ -715,6 +743,20 @@ fn conv_mut<'a>(st: &'a mut State, id: &str) -> &'a mut Conv {
 }
 
 /// `#Net` → `#net`, `m7abc` → `M7ABC`.
+/// The station refusing a `/file` or `/report`, as opposed to a notice for
+/// everyone (a modem restart, a mode change). A sent file or request shows
+/// as its own line already.
+fn is_command_answer(note: &str) -> bool {
+    [
+        "file not sent",
+        "usage: /file",
+        "report request failed",
+        "usage: /report",
+    ]
+    .iter()
+    .any(|p| note.starts_with(p))
+}
+
 pub fn conv_id(raw: &str) -> String {
     let t = raw.trim();
     if t.starts_with('#') || t.starts_with('&') {
@@ -757,6 +799,7 @@ mod tests {
                 next_seq: 1,
                 convs: Vec::new(),
                 joined: vec![BULLETIN.into()],
+                answer_to: None,
             }),
             events,
             out,
@@ -932,6 +975,56 @@ mod tests {
         assert!(c.send("#bulletin", "hi").is_err());
     }
 
+    /// The phone's Signal report button: the same request as `/report CALL`.
+    #[test]
+    fn a_signal_report_is_asked_of_one_station() {
+        let (out, mut rx) = mpsc::unbounded_channel();
+        let (events, _) = broadcast::channel(16);
+        let c = Chat {
+            state: Mutex::new(State {
+                me: "M7TJF/M".into(),
+                up: true,
+                next_seq: 1,
+                convs: Vec::new(),
+                joined: vec![BULLETIN.into()],
+                answer_to: None,
+            }),
+            events,
+            out,
+            joined_path: std::env::temp_dir().join("wcr-web-report-unused.json"),
+        };
+        c.ask_report("g4abc").unwrap();
+        assert_eq!(rx.try_recv().unwrap(), "RADIO report G4ABC");
+        assert!(c.ask_report("#bulletin").is_err());
+        assert!(c.ask_report("").is_err());
+        assert!(rx.try_recv().is_err(), "nothing else was sent");
+        c.state.lock().up = false;
+        assert!(c.ask_report("G4ABC").is_err());
+    }
+
+    /// The phone showed nothing when the station refused a file: its answer
+    /// only went to the web page's toast. It now lands in that chat.
+    #[test]
+    fn a_refused_file_says_why_in_its_chat() {
+        let c = chat();
+        let dir = std::env::temp_dir().join(format!("wcr-web-refused-{}", std::process::id()));
+        c.send_file("g4abc", "photo.jpg", b"not really a picture", &dir)
+            .unwrap();
+        // A notice for everyone first: it stays out of the chat.
+        c.handle(":wcr NOTICE M7TJF :restarting the radio and modem…");
+        c.handle(":wcr NOTICE M7TJF :file not sent: protocol: pictures go on vhf-fast only; this station is on vhf-fm");
+        // Only the one answer: a later refusal has no chat waiting for it.
+        c.handle(":wcr NOTICE M7TJF :file not sent: protocol: the file is empty");
+        let l = lines(&c, "G4ABC");
+        assert_eq!(l.len(), 1, "{l:?}");
+        assert!(l[0].sys);
+        assert_eq!(
+            l[0].text,
+            "file not sent: pictures go on vhf-fast only; this station is on vhf-fm"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_group_is_left_and_a_direct_chat_is_deleted() {
         let (out, mut rx) = mpsc::unbounded_channel();
@@ -944,6 +1037,7 @@ mod tests {
                 next_seq: 1,
                 convs: Vec::new(),
                 joined: vec![BULLETIN.into()],
+                answer_to: None,
             }),
             events,
             out,

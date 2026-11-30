@@ -7,7 +7,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +66,9 @@ data class LatLon(val lat: Double, val lon: Double)
 
 
 private const val TILE = 256f
+/** The map's zoom range (tile levels): a country to a few streets. */
+const val MIN_ZOOM = 4
+const val MAX_ZOOM = 16
 
 private fun worldX(lon: Double, z: Int) = (lon + 180.0) / 360.0 * 2.0.pow(z) * TILE
 private fun worldY(lat: Double, z: Int): Double {
@@ -70,11 +78,17 @@ private fun worldY(lat: Double, z: Int): Double {
 private fun lonOf(x: Double, z: Int) = x / (2.0.pow(z) * TILE) * 360.0 - 180.0
 private fun latOf(y: Double, z: Int) = atan(sinh(PI * (1.0 - 2.0 * y / (2.0.pow(z) * TILE)))) * 180.0 / PI
 
+/**
+ * The CARTO basemaps key, the same one the website's map uses (CARTO_KEY in
+ * web/app.js). Without it CARTO refuses the tiles. Change both together.
+ */
+private const val CARTO_KEY = "cb1_3nxz_1_dba340f0a1c8450af09da179"
+
 /** Map tiles kept for the app's life (CARTO basemaps, OpenStreetMap data). */
 private object Tiles {
     val cache = mutableStateMapOf<String, ImageBitmap>()
     fun url(dark: Boolean, z: Int, x: Int, y: Int) =
-        "https://basemaps.cartocdn.com/${if (dark) "dark_all" else "light_all"}/$z/$x/$y@2x.png"
+        "https://basemaps.cartocdn.com/${if (dark) "dark_all" else "light_all"}/$z/$x/$y@2x.png?key=$CARTO_KEY"
 }
 
 /**
@@ -89,14 +103,18 @@ fun TileMap(
     onCenter: (LatLon) -> Unit,
     modifier: Modifier = Modifier,
     tiles: Boolean = true,
+    onZoom: (Int) -> Unit = {},
     overlay: androidx.compose.ui.graphics.drawscope.DrawScope.(project: (LatLon) -> Offset) -> Unit = {},
 ) {
     val dark = colors().surface.red < 0.5f
     val density = LocalDensity.current.density
+    // Pinch zoom between tile levels: tiles drawn 0.75x to 1.5x; past that the next level loads.
+    var pinch by remember { mutableFloatStateOf(1f) }
+    val now by rememberUpdatedState(Triple(center, zoom, pinch))
     BoxWithConstraints(modifier.clip(RoundedCornerShape(0.dp)).background(if (dark) Color(0xFF131B27) else Color(0xFFE9E7E2))) {
         val wPx = constraints.maxWidth.toDouble()
         val hPx = constraints.maxHeight.toDouble()
-        val scale = density.toDouble() // one tile = 256 dp
+        val scale = density.toDouble() * pinch // one tile = 256 dp at pinch 1
         val cx = worldX(center.lon, zoom)
         val cy = worldY(center.lat, zoom)
         val left = cx - wPx / 2 / scale
@@ -114,6 +132,8 @@ fun TileMap(
                         runCatching {
                             val conn = URL(url).openConnection() as HttpURLConnection
                             conn.setRequestProperty("User-Agent", "weechat-radio-android")
+                            // The key belongs to the website: ask as the website's map does.
+                            conn.setRequestProperty("Referer", "https://weechatradio.com/")
                             conn.connectTimeout = 8_000
                             conn.readTimeout = 8_000
                             conn.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
@@ -127,11 +147,40 @@ fun TileMap(
             }
         }
         Canvas(
-            Modifier.fillMaxSize().pointerInput(zoom) {
-                var at = Offset(cx.toFloat(), cy.toFloat())
-                detectDragGestures(onDragStart = { at = Offset(worldX(center.lon, zoom).toFloat(), worldY(center.lat, zoom).toFloat()) }) { _, d ->
-                    at -= d / scale.toFloat()
-                    onCenter(LatLon(latOf(at.y.toDouble(), zoom), lonOf(at.x.toDouble(), zoom)))
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                // One finger drags; two fingers pinch, zooming about the point between them.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val (c0, z0, p0) = now
+                    var z = z0
+                    var p = p0
+                    var x = worldX(c0.lon, z)
+                    var y = worldY(c0.lat, z)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pan = event.calculatePan()
+                        val change = event.calculateZoom()
+                        val at = event.calculateCentroid(useCurrent = false)
+                        var s = density.toDouble() * p
+                        if (change != 1f && at != Offset.Unspecified) {
+                            // Keep the place under the fingers where it is.
+                            val ux = x + (at.x - size.width / 2.0) / s
+                            val uy = y + (at.y - size.height / 2.0) / s
+                            p = (p * change).coerceIn(if (z <= MIN_ZOOM) 0.75f else 0.1f, if (z >= MAX_ZOOM) 1.5f else 10f)
+                            s = density.toDouble() * p
+                            x = ux - (at.x - size.width / 2.0) / s
+                            y = uy - (at.y - size.height / 2.0) / s
+                            while (p >= 1.5f && z < MAX_ZOOM) { z++; p /= 2; x *= 2; y *= 2 }
+                            while (p < 0.75f && z > MIN_ZOOM) { z--; p *= 2; x /= 2; y /= 2 }
+                            s = density.toDouble() * p
+                        }
+                        x -= pan.x / s
+                        y -= pan.y / s
+                        pinch = p
+                        if (z != now.second) onZoom(z)
+                        onCenter(LatLon(latOf(y, z), lonOf(x, z)))
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    } while (event.changes.any { it.pressed })
                 }
             },
         ) {
@@ -167,29 +216,33 @@ private val PathBlocked = Color(0xFFFF3B6B)
  */
 @Composable
 fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String) -> Unit, onSettings: () -> Unit) {
+    // On the real radio: us from our locator, the stations this radio heard with their locator,
+    // and the network map's stations as on the website. No search, no planner.
+    val real = radio.status.real
     val me = radio.stations.first()
     val others = radio.stations.drop(1)
-    var center by remember { mutableStateOf(LatLon(51.30, -2.30)) }
-    var zoom by remember { mutableIntStateOf(10) }
+    var center by remember { mutableStateOf(if (real) LatLon(me.lat, me.lon) else LatLon(51.30, -2.30)) }
+    var zoom by remember { mutableIntStateOf(if (real) 8 else 10) }
     var picked by remember { mutableStateOf<String?>(null) }
     val tx = radioColors().tx
     val ring = colors().surface
     Box(Modifier.fillMaxSize()) {
-        TileMap(center, zoom, { center = it }, Modifier.fillMaxWidth().fillMaxHeight(0.62f), tiles) { project ->
+        TileMap(center, zoom, { center = it }, Modifier.fillMaxWidth().fillMaxHeight(0.62f), tiles, onZoom = { zoom = it }) { project ->
             val home = project(LatLon(me.lat, me.lon))
             others.filter { it.live }.forEach { st ->
                 val p = project(LatLon(st.lat, st.lon))
                 drawLine(modeColor(st.mode).copy(alpha = 0.25f), home, p, strokeWidth = 7.dp.toPx())
                 drawLine(modeColor(st.mode).copy(alpha = 0.9f), home, p, strokeWidth = 2.dp.toPx())
             }
+            // Us first, so a station at the same locator (a gateway at home) shows on top of us.
+            drawCircle(tx.copy(alpha = 0.3f), 13.dp.toPx(), home)
+            drawCircle(tx, 8.dp.toPx(), home)
             others.forEach { st ->
                 val p = project(LatLon(st.lat, st.lon))
                 val r = if (st.call == picked) 9.dp.toPx() else 6.dp.toPx()
                 drawCircle(ring, r + 2.dp.toPx(), p)
                 drawCircle(modeColor(st.mode).copy(alpha = if (st.live || st.mode == com.weechatradio.app.radio.Mode.Internet) 1f else 0.55f), r, p)
             }
-            drawCircle(tx.copy(alpha = 0.3f), 13.dp.toPx(), home)
-            drawCircle(tx, 8.dp.toPx(), home)
         }
         Row(
             Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth().height(56.dp).shadow(4.dp, RoundedCornerShape(28.dp))
@@ -197,8 +250,12 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Filled.Search, null, tint = colors().onSurfaceVariant)
-            Text("Callsign, city or grid", Modifier.weight(1f), fontSize = 15.sp, color = colors().onSurfaceVariant)
+            if (real) {
+                Text("${radio.status.call} · ${radio.status.grid}", Modifier.weight(1f), fontSize = 15.sp, fontFamily = com.weechatradio.app.ui.theme.Mono)
+            } else {
+                Icon(Icons.Filled.Search, null, tint = colors().onSurfaceVariant)
+                Text("Callsign, city or grid", Modifier.weight(1f), fontSize = 15.sp, color = colors().onSurfaceVariant)
+            }
             Chip("Live", container = radioColors().okContainer, content = colors().onSurface, lead = { Dot(radioColors().ok) })
             IconBtn(Icons.Filled.Settings, "Settings", onClick = onSettings)
         }
@@ -208,8 +265,8 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
             }
         }
         Column(Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 108.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallFloatingActionButton({ zoom = (zoom + 1).coerceAtMost(16) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Add, "Zoom in") }
-            SmallFloatingActionButton({ zoom = (zoom - 1).coerceAtLeast(5) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Remove, "Zoom out") }
+            SmallFloatingActionButton({ zoom = (zoom + 1).coerceAtMost(MAX_ZOOM) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Add, "Zoom in") }
+            SmallFloatingActionButton({ zoom = (zoom - 1).coerceAtLeast(MIN_ZOOM) }, containerColor = colors().surfaceContainerHigh, contentColor = colors().primary) { Icon(Icons.Filled.Remove, "Zoom out") }
             SmallFloatingActionButton({ center = LatLon(me.lat, me.lon) }, Modifier.padding(top = 6.dp)) { Icon(Icons.Filled.MyLocation, "My location") }
         }
         // Stations panel
@@ -221,9 +278,18 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Stations", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    Small("${others.count { it.live }} heard by radio in the last 30 min · ${others.size} on the map")
+                    Small(
+                        if (real) "${others.count { it.snrDb != null }} heard by this radio · ${others.count { it.snrDb == null }} on the network map"
+                        else "${others.count { it.live }} heard by radio in the last 30 min · ${others.size} on the map",
+                    )
                 }
-                TextButton(onPlan) { Icon(Icons.Filled.Directions, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan a path") }
+                if (!real) TextButton(onPlan) { Icon(Icons.Filled.Directions, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan a path") }
+            }
+            if (real && others.isEmpty()) {
+                Text(
+                    "No stations on the map yet. A station shows here once this radio hears it with its locator (its beacon carries it), or once it is on the network map.",
+                    Modifier.padding(16.dp), fontSize = 14.sp, lineHeight = 20.sp, color = colors().onSurfaceVariant,
+                )
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
                 others.sortedWith(compareByDescending<com.weechatradio.app.radio.MapStation> { it.live }.thenByDescending { it.lastHeard }).forEach { st ->
@@ -257,7 +323,7 @@ fun MapScreen(radio: Radio, tiles: Boolean, onPlan: () -> Unit, onChat: (String)
                         if (open) {
                             Row(Modifier.padding(top = 8.dp, start = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilledTonalButton({ onChat(st.call) }) { Text("Direct chat") }
-                                Outlined("Plan a path", icon = Icons.Filled.Directions, onClick = onPlan)
+                                if (!real) Outlined("Plan a path", icon = Icons.Filled.Directions, onClick = onPlan)
                             }
                         }
                     }
