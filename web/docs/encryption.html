@@ -89,7 +89,7 @@
       <section class="article-section" aria-labelledby="swapH">
         <h2 id="swapH">How the keys swap themselves</h2>
         <p>Every station already has its own key pair, made the first time it ran. One half is <strong>private</strong> and never leaves the computer, Pi or phone. The other half is <strong>public</strong>: it is safe for anyone to hear.</p>
-        <figure class="diagram live-dgm enc-dgm" data-live-dgm>
+        <figure class="diagram live-dgm live-dgm--wide enc-dgm" data-live-dgm>
           <div class="live-dgm__body">
             <div class="live-dgm__pic">
               <div class="dgm-wrap">
@@ -180,14 +180,6 @@
               <div class="live-status">
                 <p class="live-status__text" data-live-status aria-live="polite"></p>
                 <button type="button" class="btn-replay" data-live-replay hidden>Replay</button>
-              </div>
-            </div>
-            <div class="live-dgm__text">
-              <div class="setup-panel">
-                <h3>One swap, then every line sealed</h3>
-                <p>Only the <strong>public</strong> halves go on the air. Each <strong>private</strong> key stays on its own computer, Pi or phone.</p>
-                <p>Mixing your private key with their public key gives exactly the same secret as mixing their private key with yours. A listener hears both public keys but cannot make the secret from them.</p>
-                <p class="setup-note">The swap happens once. After that every direct line between you is sealed straight away, with no extra frames.</p>
               </div>
             </div>
           </div>
