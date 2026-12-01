@@ -4247,10 +4247,11 @@ fn encrypt_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<EncR
         key(ui, "ENCRYPT");
         let w = row_width(ui);
         let h = ui.spacing().interact_size.y;
+        // Words only: the monospace font has no padlock glyph.
         let label = if on {
-            "\u{1f512} on by default"
+            "on by default"
         } else {
-            "\u{1f513} off by default"
+            "off by default"
         };
         let color = if on { ACCENT } else { DIM };
         let btn = ui.add_sized(
