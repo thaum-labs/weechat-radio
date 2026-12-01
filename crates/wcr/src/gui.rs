@@ -1380,7 +1380,9 @@ impl GuiApp {
             .is_some_and(|t| t.elapsed() > Duration::from_secs(12));
         if self.node.is_some() && self.station_pending && stalled && !self.station_warned {
             self.station_warned = true;
-            self.replace_station_line("station is still starting (the local status port is not open yet)");
+            self.replace_station_line(
+                "station is still starting (the local status port is not open yet)",
+            );
         }
     }
 
@@ -5174,9 +5176,11 @@ impl GuiApp {
             Ok(None) | Err(()) => {
                 if self.grid.is_empty() {
                     self.grid_note =
-                        "IP location disagreed. Type your Maidenhead square (for example IO81UF)".into();
+                        "IP location disagreed. Type your Maidenhead square (for example IO81UF)"
+                            .into();
                 } else {
-                    self.grid_note = "IP location disagreed, so your grid was kept (check it)".into();
+                    self.grid_note =
+                        "IP location disagreed, so your grid was kept (check it)".into();
                 }
             }
         }

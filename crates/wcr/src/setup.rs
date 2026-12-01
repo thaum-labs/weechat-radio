@@ -130,8 +130,9 @@ pub fn run_wizard(cfg_path: &Path) -> Result<Config> {
     } else {
         println!(
             "  {}",
-            ui_style::dim()
-                .apply_to("Could not detect it reliably. Leave it empty or type one, for example IO81UF",)
+            ui_style::dim().apply_to(
+                "Could not detect it reliably. Leave it empty or type one, for example IO81UF",
+            )
         );
     }
     // A bad square asks again instead of ending the wizard.
