@@ -1908,6 +1908,83 @@ async fn auto_picks_one_gateway_and_the_mail_is_posted_once() {
     assert_eq!(posts[0].0, GATEWAY);
 }
 
+/// With encryption on, the sender's Auto ask carries its key and the
+/// gateway's reply carries the gateway's. The mail then goes sealed: no To,
+/// Subject or text on the air, and the gateway posts it whole and plain.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn auto_with_encryption_the_mail_goes_sealed_over_the_air() {
+    let _hang = watchdog(TEST_LIMIT);
+    let g = AutoGroup::start(auto_opts(), hear_all(), |i, cfg| {
+        if i == 0 {
+            cfg.encryption.warning_accepted = true;
+            cfg.encryption.default_on = true;
+        }
+    })
+    .await;
+    let t0 = Instant::now();
+    let tab = g.wait_picked(180).await;
+    assert_eq!(tab["pick"]["state"], "picked", "{tab}\n{}", g.trace(t0));
+    let text = "Secret field day plans: meet at the water tower at nine.";
+    let id = g.compose(text).await;
+    let row = g.wait_done(&id, 300).await;
+    let trace = g.trace(t0);
+    let posts = g.posts.lock().unwrap().clone();
+    let leaked = g.log.lock().unwrap().iter().any(|k| {
+        let p = String::from_utf8_lossy(&k.payload);
+        p.contains("water tower") || p.contains("operator@example.com")
+    });
+    g.stop();
+    assert_eq!(row["state"], "sent", "{row}\n{trace}");
+    assert_eq!(row["sealed"], true, "{row}");
+    assert!(
+        !leaked,
+        "mail text or To went on the air in the clear\n{trace}"
+    );
+    assert_eq!(posts.len(), 1, "posted once: {posts:?}\n{trace}");
+    let posted = posts[0].1.to_string();
+    assert!(posted.contains("water tower"), "{posted}");
+    assert!(posted.contains("operator@example.com"), "{posted}");
+}
+
+/// With encryption on, Check mail sends our key and the gateway's list
+/// answer comes back sealed, and still reads as the list.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn auto_check_mail_with_encryption_comes_back_sealed() {
+    let _hang = watchdog(TEST_LIMIT);
+    let g = AutoGroup::start(auto_opts(), hear_all(), |i, cfg| {
+        if i == 0 {
+            cfg.encryption.warning_accepted = true;
+            cfg.encryption.default_on = true;
+        }
+    })
+    .await;
+    let t0 = Instant::now();
+    let tab = g.wait_picked(180).await;
+    assert_eq!(tab["pick"]["state"], "picked", "{tab}\n{}", g.trace(t0));
+    reqwest::Client::new()
+        .post(format!("http://127.0.0.1:{}/mail/check", g.status[0]))
+        .send()
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut notice = String::new();
+    while Instant::now() < deadline {
+        notice = g.tab().await["notice"].as_str().unwrap_or("").to_string();
+        if !notice.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let trace = g.trace(t0);
+    let sealed_list = g.log.lock().unwrap().iter().any(|k| {
+        chunk_of(&k.payload).is_some_and(|(op, _, _)| op == OP_LIST_HDR)
+            && String::from_utf8_lossy(&k.payload).contains("\"e\":true")
+    });
+    g.stop();
+    assert_eq!(notice, "no new mail", "{trace}");
+    assert!(sealed_list, "the list answer was not sealed\n{trace}");
+}
+
 /// Check mail goes to the picked gateway only: one list reply on the air.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn auto_check_mail_is_answered_by_one_gateway() {

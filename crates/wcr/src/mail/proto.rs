@@ -85,6 +85,14 @@ pub struct MailMeta {
     /// stations ignore it.
     #[serde(default, alias = "w")]
     pub ts: i64,
+    /// The sender's public key for sealed mail (URL-safe base64). A station
+    /// sends it when encryption is on; a gateway answers such a station with
+    /// its own. Older stations ignore it.
+    #[serde(default)]
+    pub k: String,
+    /// The body is sealed: To, Subject and text are inside it.
+    #[serde(default)]
+    pub e: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,6 +325,12 @@ fn meta_json(meta: &MailMeta) -> String {
     }
     if meta.ts > 0 {
         m.insert("w".into(), serde_json::Value::from(meta.ts));
+    }
+    if !meta.k.is_empty() {
+        m.insert("k".into(), serde_json::Value::String(meta.k.clone()));
+    }
+    if meta.e {
+        m.insert("e".into(), serde_json::Value::Bool(true));
     }
     if !meta.ids.is_empty() {
         m.insert(

@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS mail_wait (
     bytes INTEGER NOT NULL DEFAULT 0,
     ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mail_sealed (
+    id TEXT PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS gateway_keys (
+    callsign TEXT PRIMARY KEY,
+    pubkey TEXT NOT NULL,
+    ts INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS mail_copy (
     callsign TEXT PRIMARY KEY,
     address TEXT NOT NULL DEFAULT '',
@@ -647,6 +655,57 @@ impl MailStore {
                 r.get(0)
             })?;
         Ok(n as u32)
+    }
+
+    /// Mark a mail to go sealed (its padlock was closed).
+    pub fn set_sealed(&self, id: &str, on: bool) -> Result<()> {
+        let c = self.conn.lock();
+        if on {
+            c.execute(
+                "INSERT OR IGNORE INTO mail_sealed(id) VALUES(?1)",
+                params![id],
+            )?;
+        } else {
+            c.execute("DELETE FROM mail_sealed WHERE id = ?1", params![id])?;
+        }
+        Ok(())
+    }
+
+    pub fn is_sealed(&self, id: &str) -> bool {
+        let c = self.conn.lock();
+        c.query_row(
+            "SELECT 1 FROM mail_sealed WHERE id = ?1",
+            params![id],
+            |_| Ok(()),
+        )
+        .is_ok()
+    }
+
+    /// The public key a mail gateway sent us.
+    pub fn gateway_key(&self, call: &str) -> Option<[u8; 32]> {
+        let c = self.conn.lock();
+        let text: String = c
+            .query_row(
+                "SELECT pubkey FROM gateway_keys WHERE callsign = ?1",
+                params![call.trim().to_ascii_uppercase()],
+                |r| r.get(0),
+            )
+            .ok()?;
+        crate::proto::seal::key_from_text(&text)
+    }
+
+    pub fn set_gateway_key(&self, call: &str, key: &[u8; 32]) -> Result<()> {
+        let c = self.conn.lock();
+        c.execute(
+            "INSERT INTO gateway_keys(callsign, pubkey, ts) VALUES(?1, ?2, ?3)
+             ON CONFLICT(callsign) DO UPDATE SET pubkey = excluded.pubkey, ts = excluded.ts",
+            params![
+                call.trim().to_ascii_uppercase(),
+                crate::proto::seal::key_to_text(key),
+                chrono::Utc::now().timestamp()
+            ],
+        )?;
+        Ok(())
     }
 
     pub fn delete(&self, id: &str) -> Result<bool> {

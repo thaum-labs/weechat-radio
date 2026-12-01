@@ -30,6 +30,7 @@ const TAG_LEN: usize = 16;
 const SALT_COMPRESSED: u8 = 0x80;
 const PAIR_CONTEXT: &str = "weechat-radio 2026-12 sealed direct line pair key v1";
 const AAD_TAG: &[u8] = b"wcr-seal1";
+const BLOB_NONCE_CONTEXT: &str = "weechat-radio 2026-12 sealed block nonce v1";
 
 /// This station's encryption key pair, made from its identity key.
 #[derive(Clone)]
@@ -190,6 +191,56 @@ impl PairKey {
             Some(inner)
         }
     }
+}
+
+impl PairKey {
+    /// Seal a whole block (a mail, a mail list). The 12-byte nonce comes
+    /// from `seed` (the mail's id, itself a hash of its content), so keying
+    /// the same mail again gives the same chunks, and goes in front:
+    /// `[12-byte nonce][ciphertext + 16-byte tag]`. `aad` binds the block to
+    /// where it is going.
+    pub fn seal_blob(&self, aad: &[u8], seed: &[u8], plain: &[u8]) -> Vec<u8> {
+        let mut nonce = [0u8; 12];
+        let mut h = blake3::Hasher::new_derive_key(BLOB_NONCE_CONTEXT);
+        h.update(aad);
+        h.update(seed);
+        h.update(plain);
+        nonce.copy_from_slice(&h.finalize().as_bytes()[..12]);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&self.0));
+        let sealed = cipher
+            .encrypt(Nonce::from_slice(&nonce), Payload { msg: plain, aad })
+            .expect("chacha20poly1305 seals any length we send");
+        let mut out = Vec::with_capacity(12 + sealed.len());
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&sealed);
+        out
+    }
+
+    pub fn open_blob(&self, aad: &[u8], blob: &[u8]) -> Option<Vec<u8>> {
+        if blob.len() < 12 + TAG_LEN {
+            return None;
+        }
+        let (nonce, sealed) = blob.split_at(12);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&self.0));
+        cipher
+            .decrypt(Nonce::from_slice(nonce), Payload { msg: sealed, aad })
+            .ok()
+    }
+}
+
+/// A public key as text (mail meta): URL-safe base64, no padding, 43 chars.
+pub fn key_to_text(public: &[u8; PUBLIC_LEN]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public)
+}
+
+pub fn key_from_text(text: &str) -> Option<[u8; PUBLIC_LEN]> {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(text.trim())
+        .ok()?
+        .try_into()
+        .ok()
 }
 
 /// What a key frame asks for.
@@ -360,6 +411,19 @@ mod tests {
                 .unwrap(),
             b"hi"
         );
+    }
+
+    #[test]
+    fn a_sealed_block_opens_with_the_same_aad_only_and_repeats_exactly() {
+        let (a, b) = pair();
+        let k = a.pair_key(&b.public()).unwrap();
+        let blob = k.seal_blob(b"to G4GW", b"mail-1", b"Subject: hi");
+        assert_eq!(blob, k.seal_blob(b"to G4GW", b"mail-1", b"Subject: hi"));
+        let kb = b.pair_key(&a.public()).unwrap();
+        assert_eq!(kb.open_blob(b"to G4GW", &blob).unwrap(), b"Subject: hi");
+        assert!(kb.open_blob(b"to G4XX", &blob).is_none());
+        assert_eq!(key_from_text(&key_to_text(&a.public())), Some(a.public()));
+        assert_eq!(key_to_text(&a.public()).len(), 43);
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod lease;
 pub mod pick;
 mod progress;
 mod proto;
+pub mod seal;
 mod status;
 mod store;
 
@@ -393,6 +394,21 @@ impl MailHandle {
         body: &str,
         files: Vec<(String, Vec<u8>)>,
     ) -> Result<Value> {
+        self.compose_sealed(to, subject, body, files, None).await
+    }
+
+    /// [`Self::compose`] with the New mail padlock: `Some(on)` from the
+    /// window, `None` for the station default. Only Radio+ mail seals (it
+    /// is the only mail that goes over the air), and only once the user
+    /// accepted the warning.
+    pub async fn compose_sealed(
+        &self,
+        to: &str,
+        subject: &str,
+        body: &str,
+        files: Vec<(String, Vec<u8>)>,
+        padlock: Option<bool>,
+    ) -> Result<Value> {
         proto::validate_internet_addr(to)?;
         let cfg = self.cfg.lock().clone();
         let limit = attach_limit(&cfg);
@@ -474,6 +490,10 @@ impl MailHandle {
             got: String::new(),
             delivery: String::new(),
         })?;
+        let sealed = cfg.encryption.warning_accepted
+            && matches!(gateway::local_send_path(cfg.mode), SendPath::Rf)
+            && padlock.unwrap_or(cfg.encryption.default_on);
+        self.store.set_sealed(&id, sealed)?;
         let _ = self.cmd.send(MailCmd::Send { id: id.clone() }).await;
         let path = match gateway::local_send_path(cfg.mode) {
             SendPath::Hub => "hub",
@@ -485,6 +505,7 @@ impl MailHandle {
 
     /// The row with its status and hop times, for the local mail API.
     pub fn view(&self, mut row: MailRow) -> MailView {
+        let id_of_view = row.id.clone();
         let hops = self.store.hops(&row.id).unwrap_or_default();
         let online = self.cfg.lock().hub.enabled() && self.store.hub_reachable();
         let now = chrono::Utc::now().timestamp();
@@ -517,6 +538,7 @@ impl MailHandle {
             hops,
             via,
             files,
+            sealed: self.store.is_sealed(&id_of_view),
         }
     }
 
