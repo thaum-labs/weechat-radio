@@ -782,6 +782,23 @@ impl IrcServer {
         }
     }
 
+    /// The chat window inside the send now running, if any.
+    pub fn origin_client(&self) -> Option<u64> {
+        self.inner.lock().origin_client
+    }
+
+    /// A note shown inside the direct chat with `peer` (key swaps, key
+    /// changes). It comes as a NOTICE from that station, so WeeChat files it
+    /// in the private buffer and the apps put it in that chat.
+    pub async fn peer_notice(&self, peer: &str, text: &str) {
+        let ids: Vec<u64> = self.inner.lock().clients.keys().copied().collect();
+        for id in ids {
+            let nick = self.nick(id);
+            self.send_raw(id, &format!(":{peer}!radio@wcr NOTICE {nick} :{text}"))
+                .await;
+        }
+    }
+
     pub async fn notice_all(&self, text: &str) {
         let srv = self.inner.lock().server_name.clone();
         let ids: Vec<u64> = self.inner.lock().clients.keys().copied().collect();

@@ -84,6 +84,14 @@
         <p class="meta">Off by default. vhf-fast is untested over Bluetooth; hf-good stays refused either way.</p>
         <p class="warn" id="btfast-warn" role="status"></p>
       </div>
+      <div id="enc-box" class="mailgw" hidden>
+        <fieldset class="pickers">
+          <legend>Encryption</legend>
+          <label class="inline"><input type="checkbox" id="enc-on"> Encrypt direct chats and Radio+ mail by default</label>
+          <button type="button" id="enc-save" class="quiet">Save</button>
+        </fieldset>
+        <p class="meta">Keys swap over the air by themselves on the first message. Each direct chat and each new mail has its own padlock too. Groups are never encrypted.</p>
+      </div>
       <div id="mailgw-box" class="mailgw" hidden>
         <fieldset class="pickers">
           <legend>Mail gateway</legend>

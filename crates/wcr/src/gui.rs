@@ -433,6 +433,11 @@ fn nav_link(ui: &mut egui::Ui, label: &str) -> egui::Response {
 enum IrcEvent {
     Line(ChatLine),
     Status(String),
+    /// A note for the direct chat with `peer` (encryption key swaps).
+    PeerNote {
+        peer: String,
+        text: String,
+    },
     Delivery {
         msgid: String,
         state: String,
@@ -683,6 +688,10 @@ struct GuiApp {
     draft: String,
     chat: Vec<ChatLine>,
     status: Option<StatusSnapshot>,
+    /// The encryption warning is open; what to switch on once accepted.
+    enc_warning: Option<EncAsk>,
+    /// The New mail padlock; `None` follows the station default.
+    mail_sealed: Option<bool>,
     node: Option<Child>,
     /// Last lines from the node process. The GUI used to discard these, so a
     /// start that exited stayed on "station starting…".
@@ -856,6 +865,8 @@ impl GuiApp {
             draft: String::new(),
             chat: Vec::new(),
             status: None,
+            enc_warning: None,
+            mail_sealed: None,
             node: None,
             node_log: Arc::new(Mutex::new(String::new())),
             node_log_done: Arc::new(AtomicBool::new(true)),
@@ -1417,6 +1428,13 @@ impl GuiApp {
         self.send_line(cmd);
     }
 
+    /// One IRC line straight to the station, with no chat echo.
+    fn send_irc(&self, line: &str) {
+        if let Some(tx) = &self.irc_tx {
+            let _ = tx.send(line.to_string());
+        }
+    }
+
     /// A file dropped on the window goes to the open direct chat as `/file`
     /// (4 KB max, vhf-fm, vhf-fast or afsk-1200; the station checks and says why not).
     fn take_dropped_files(&mut self, ctx: &egui::Context) {
@@ -1768,6 +1786,10 @@ impl GuiApp {
                 IrcEvent::FileProgress { msgid, bar } => {
                     crate::chat_line::apply_file_progress(&mut self.chat, &msgid, &bar);
                 }
+                IrcEvent::PeerNote { peer, text } => {
+                    self.note_direct(&peer);
+                    self.chat.push(ChatLine::sys(text, peer));
+                }
                 IrcEvent::Status(s) => {
                     if let Some((nick, ch)) = crate::slash::parse_peer_left_notice(&s) {
                         if nick.eq_ignore_ascii_case(&me) {
@@ -1776,6 +1798,8 @@ impl GuiApp {
                             self.apply_peer_left(&nick, &ch);
                         }
                     } else {
+                        // `/encrypt` answers: the words after the state.
+                        let s = crate::chat_line::encrypt_answer(&s).unwrap_or(s);
                         self.chat
                             .push(ChatLine::sys(s, self.active_channel.clone()));
                     }
@@ -2023,6 +2047,20 @@ impl eframe::App for GuiApp {
         self.poll_grid_detect();
         self.poll_find_radio();
         self.poll_tray(ctx);
+        if let Some(ask) = self.enc_warning.clone() {
+            let mut open = true;
+            if encryption_warning(ctx, &mut open) {
+                self.send_irc("RADIO encrypt accept");
+                match ask {
+                    EncAsk::Chat(peer) => self.send_irc(&format!("RADIO encrypt {peer} on")),
+                    EncAsk::Default => self.send_irc("RADIO encrypt default on"),
+                    EncAsk::Mail => self.mail_sealed = Some(true),
+                }
+            }
+            if !open {
+                self.enc_warning = None;
+            }
+        }
         if self.last_poll.elapsed() > Duration::from_millis(250) {
             self.last_poll = Instant::now();
             if self.user_stopped {
@@ -2235,6 +2273,7 @@ impl eframe::App for GuiApp {
                         let mut mode_cmd = None;
                         let mut preset_cmd = None;
                         let mut file_cmd = None;
+                        let mut enc_cmd: Option<EncRow> = None;
                         let mut freq_cmd = None;
                         let mut tower_cmd = None;
                         let mut level_cmd = None;
@@ -2306,6 +2345,9 @@ impl eframe::App for GuiApp {
                             file_cmd = file_send_row(ui, s, station_key);
                             if let Some(c) = duty_row(ui, s, station_key) {
                                 file_cmd = Some(c);
+                            }
+                            if let Some(c) = encrypt_row(ui, s, station_key) {
+                                enc_cmd = Some(c);
                             }
                             if let Some(note) = s.preset_pending_note() {
                                 ui.label(RichText::new(note).color(ORANGE).small());
@@ -2477,6 +2519,14 @@ impl eframe::App for GuiApp {
                         if let Some(cmd) = file_cmd {
                             self.send_cmd(&cmd);
                         }
+                        match enc_cmd {
+                            Some(EncRow::Warn) => self.enc_warning = Some(EncAsk::Default),
+                            Some(EncRow::Set(on)) => self.send_cmd(&format!(
+                                "/encrypt default {}",
+                                if on { "on" } else { "off" }
+                            )),
+                            None => {}
+                        }
                         if let Some(cmd) = level_cmd {
                             self.send_cmd(&cmd);
                         }
@@ -2634,6 +2684,34 @@ impl eframe::App for GuiApp {
                         self.show_key = !self.show_key;
                     }
                     if in_direct {
+                        let peer = self.active_channel.clone();
+                        let (sealed, accepted) = self
+                            .status
+                            .as_ref()
+                            .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
+                        let (label, color) = if sealed {
+                            ("encrypted", ACCENT)
+                        } else {
+                            ("plain", DIM)
+                        };
+                        let lock = ui
+                            .add(
+                                egui::Button::new(RichText::new(label).color(color).monospace())
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(hairline(color)),
+                            )
+                            .on_hover_text(if sealed {
+                                "Messages and files to this station are encrypted. Click to send plain text instead."
+                            } else {
+                                "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
+                            });
+                        if lock.clicked() {
+                            if !sealed && !accepted {
+                                self.enc_warning = Some(EncAsk::Chat(peer.clone()));
+                            } else {
+                                self.send_cmd(if sealed { "/encrypt off" } else { "/encrypt on" });
+                            }
+                        }
                         let close = ui
                             .add(
                                 egui::Button::new(
@@ -4142,6 +4220,100 @@ fn file_send_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<St
 
 /// The RADIO row (QA #365): handheld, mobile or base, for rests between
 /// long blocks of TX. Off on a hardware TNC. Returns the command to send.
+/// What switches on once the encryption warning is accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum EncAsk {
+    /// The padlock on this direct chat.
+    Chat(String),
+    /// The station default.
+    Default,
+    /// The New mail padlock.
+    Mail,
+}
+
+/// What the ENCRYPT row asks for.
+enum EncRow {
+    /// Show the warning first.
+    Warn,
+    Set(bool),
+}
+
+/// The ENCRYPT row: whether new direct chats and Radio+ mail start
+/// encrypted. Switching it on the first time shows the legal warning.
+fn encrypt_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<EncRow> {
+    let on = s.encrypt_accepted && s.encrypt_default;
+    let mut chosen = None;
+    let inner = ui.horizontal(|ui| {
+        key(ui, "ENCRYPT");
+        let w = row_width(ui);
+        let h = ui.spacing().interact_size.y;
+        // Words only: the monospace font has no padlock glyph.
+        let label = if on {
+            "on by default"
+        } else {
+            "off by default"
+        };
+        let color = if on { ACCENT } else { DIM };
+        let btn = ui.add_sized(
+            [w, h],
+            egui::Button::new(RichText::new(label).color(color).monospace())
+                .truncate()
+                .fill(Color32::TRANSPARENT)
+                .stroke(hairline(if on { ACCENT } else { LINE })),
+        );
+        if btn.clicked() {
+            chosen = Some(if on {
+                EncRow::Set(false)
+            } else if s.encrypt_accepted {
+                EncRow::Set(true)
+            } else {
+                EncRow::Warn
+            });
+        }
+    });
+    let resp = ui.interact(
+        inner.response.rect,
+        ui.id().with("encrypt_row"),
+        egui::Sense::hover(),
+    );
+    hover_tip(
+        &resp,
+        "Whether new direct chats and Radio+ mail start encrypted. Each chat and each new mail has its own padlock too. Groups stay plain. Saved in wcr.toml as [encryption] default_on.",
+    );
+    chosen
+}
+
+/// The warning shown before anything is encrypted. True once accepted.
+fn encryption_warning(ctx: &egui::Context, open: &mut bool) -> bool {
+    let mut accepted = false;
+    egui::Window::new(
+        RichText::new("Encryption and your licence")
+            .color(ORANGE)
+            .monospace(),
+    )
+    .collapsible(false)
+    .resizable(false)
+    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+    .show(ctx, |ui| {
+        ui.set_max_width(420.0);
+        ui.label(RichText::new(crate::sealing::words::WARNING).monospace());
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            if ui
+                .add(hair_btn("I understand, switch on", ORANGE))
+                .clicked()
+            {
+                accepted = true;
+                *open = false;
+            }
+            if ui.add(hair_btn("Cancel", PURPLE)).clicked() {
+                *open = false;
+            }
+        });
+    });
+    accepted
+}
+
 fn duty_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<String> {
     if !s.tnc.is_empty() {
         return None;
@@ -5383,6 +5555,7 @@ impl GuiApp {
             if send.step.ok && send.from_compose {
                 self.mail_to.clear();
                 self.mail_subject.clear();
+                self.mail_sealed = None;
                 self.mail_body.clear();
                 self.clear_mail_files();
                 self.mail_folder = "sent".into();
@@ -6049,6 +6222,40 @@ impl GuiApp {
                 }
             }
         };
+        // The padlock: only Radio+ mail goes over the air.
+        if mode == Mode::RadioPlus {
+            let (default_on, accepted) = self
+                .status
+                .as_ref()
+                .map_or((false, false), |s| (s.encrypt_default, s.encrypt_accepted));
+            let sealed = accepted && self.mail_sealed.unwrap_or(default_on);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let (label, color) = if sealed {
+                    ("encrypted", ACCENT)
+                } else {
+                    ("plain", DIM)
+                };
+                let lock = ui.add(
+                    egui::Button::new(RichText::new(label).color(color).monospace())
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(hairline(color)),
+                );
+                if lock.clicked() && !self.mail_hold {
+                    if !sealed && !accepted {
+                        self.enc_warning = Some(EncAsk::Mail);
+                    } else {
+                        self.mail_sealed = Some(!sealed);
+                    }
+                }
+                let words = if sealed {
+                    crate::mail::seal::words::honest(&gateway)
+                } else {
+                    "Goes over the radio as plain text.".to_string()
+                };
+                ui.add(egui::Label::new(RichText::new(words).color(DIM).small()).wrap());
+            });
+        }
         // Breathing room between the message box and the Send row.
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -6068,6 +6275,7 @@ impl GuiApp {
                 if ui.add(hair_btn("Cancel", PURPLE)).clicked() && !self.mail_hold {
                     self.mail_to.clear();
                     self.mail_subject.clear();
+                    self.mail_sealed = None;
                     self.mail_body.clear();
                     self.clear_mail_files();
                     self.mail_compose = false;
@@ -6450,6 +6658,7 @@ impl GuiApp {
                                     "to": self.mail_to,
                                     "subject": self.mail_subject,
                                     "body": self.mail_full_body(),
+                                    "sealed": self.mail_sealed,
                                 })
                                 .to_string(),
                             ),
@@ -8030,6 +8239,8 @@ fn irc_session(
                         // Include our own lines so channel history replay is complete
                         // (live sends are added locally; the node does not echo without CAP).
                         let _ = events.send(IrcEvent::Line(chat));
+                    } else if let Some((peer, text)) = crate::chat_line::parse_peer_notice(&line) {
+                        let _ = events.send(IrcEvent::PeerNote { peer, text });
                     } else if let Some(notice) = parse_notice(&line) {
                         let _ = events.send(IrcEvent::Status(notice));
                     }

@@ -36,6 +36,7 @@ pub struct Config {
     pub mail: MailConfig,
     pub gps: GpsConfig,
     pub web: WebConfig,
+    pub encryption: EncryptionConfig,
 }
 
 impl Default for Config {
@@ -61,6 +62,7 @@ impl Default for Config {
             mail: MailConfig::default(),
             gps: GpsConfig::default(),
             web: WebConfig::default(),
+            encryption: EncryptionConfig::default(),
         }
     }
 }
@@ -99,6 +101,18 @@ impl Default for WebConfig {
 
 /// USB GPS receiver for a moving station. An empty port means no GPS: the
 /// grid typed in setup is used.
+/// Sealed (encrypted) direct chats and email. Off unless the user switches
+/// it on, and only after they accept the warning that most amateur
+/// licences forbid it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EncryptionConfig {
+    /// New direct chats and new email start with the padlock closed.
+    pub default_on: bool,
+    /// The user accepted the legal warning. Nothing seals until this is set.
+    pub warning_accepted: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GpsConfig {

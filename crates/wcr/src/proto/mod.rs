@@ -8,6 +8,7 @@ pub mod file;
 pub mod flags;
 pub mod frag;
 pub mod ids;
+pub mod seal;
 pub mod sign;
 
 pub use callsign::{is_plausible_callsign, Callsign};

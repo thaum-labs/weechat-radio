@@ -106,7 +106,17 @@ pub fn block_chunks(preset: Preset) -> usize {
 /// body. Re-splitting on that smaller payload stamped the byte length as the
 /// chunk total.
 pub(super) fn plan_mail_wires(preset: Preset, id: &str, mail: &AirtimeMail<'_>) -> Vec<MailWire> {
-    let meta = MailMeta {
+    plan_mail_wires_sealed(preset, id, mail, None)
+}
+
+/// [`plan_mail_wires`], sealed for the gateway whose key is given.
+pub(super) fn plan_mail_wires_sealed(
+    preset: Preset,
+    id: &str,
+    mail: &AirtimeMail<'_>,
+    sealer: Option<(&crate::proto::seal::SealKeys, &[u8; 32])>,
+) -> Vec<MailWire> {
+    let mut meta = MailMeta {
         from: mail.from.to_string(),
         to: mail.to.to_string(),
         subject: mail.subject.to_string(),
@@ -115,6 +125,11 @@ pub(super) fn plan_mail_wires(preset: Preset, id: &str, mail: &AirtimeMail<'_>) 
         ack: mail.ack,
         ..MailMeta::default()
     };
+    if let Some((ours, theirs)) = sealer {
+        if let Some(body) = super::seal::seal(ours, theirs, &mut meta, mail.body, id) {
+            return proto::chunk_to_limit(id, &meta, &body, plan_limit(preset, body.len()));
+        }
+    }
     proto::chunk_to_limit(id, &meta, mail.body, plan_limit(preset, mail.body.len()))
 }
 
@@ -362,6 +377,11 @@ struct TxCtx {
     /// Big mail: chunks the gateway held when the last block keyed. A
     /// report with more moves on to the next block without using a retry.
     block_base: Mutex<HashMap<String, u32>>,
+    /// This station's key pair for sealed mail (from its identity key).
+    seal: crate::proto::seal::SealKeys,
+    /// Gateway side: stations whose Auto ask carried their key. Our reply
+    /// carries ours, so they can seal mail to us.
+    wants_key: Mutex<std::collections::HashSet<String>>,
 }
 
 struct Assembler {
@@ -479,6 +499,8 @@ pub(super) fn spawn(
         store,
         cfg,
         snap,
+        seal: crate::proto::seal::SealKeys::from_identity(&keys),
+        wants_key: Mutex::new(std::collections::HashSet::new()),
         keys,
         ports,
         cmd_tx,
@@ -789,7 +811,29 @@ async fn rf_send(ctx: &TxCtx, row: &MailRow, gateway_cs: &str) -> Result<()> {
         // Same flag `compose` hashed into the id. PTT does not change it.
         ack: row.ack,
     };
-    let wires_all = plan_mail_wires(preset, &row.id, &planned);
+    // A sealed mail needs the gateway's key: Auto's reply or a Check mail
+    // answer brings it. Never sent in the clear instead.
+    let gw_key = if ctx.store.is_sealed(&row.id) {
+        match ctx.store.gateway_key(&gateway_cs) {
+            Some(k) => Some(k),
+            None => {
+                fail_mail(
+                    ctx,
+                    &row.id,
+                    &super::seal::words::no_gateway_key(&gateway_cs),
+                );
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
+    let wires_all = plan_mail_wires_sealed(
+        preset,
+        &row.id,
+        &planned,
+        gw_key.as_ref().map(|k| (&ctx.seal, k)),
+    );
     let total = wires_all.len().max(1) as u32;
     if row.chunks == 0 {
         ctx.store.set_chunks(&row.id, total)?;
@@ -1152,6 +1196,11 @@ async fn send_control(ctx: &TxCtx, op: MailOp, mut meta: MailMeta, payload: &str
     *ctx.ctl_gw.lock() = gateway_cs.clone();
     meta.via = gateway_cs;
     meta.from = cfg.callsign.clone();
+    // With encryption switched on, Check mail and Get send our key: the
+    // gateway answers sealed, with its own key on the answer.
+    if cfg.encryption.warning_accepted && matches!(op, MailOp::ListReq | MailOp::GetReq) {
+        super::seal::offer_key(&ctx.seal, &mut meta);
+    }
     let payload = if matches!(op, MailOp::ListReq | MailOp::GetReq) {
         pull_auth(ctx, &meta.ids)
     } else {
@@ -1863,8 +1912,8 @@ fn log_chunk(ctx: &TxCtx, asm: &Assembler, wire: &MailWire) {
 
 async fn apply_mail(
     ctx: &TxCtx,
-    meta: MailMeta,
-    body: String,
+    mut meta: MailMeta,
+    mut body: String,
     op: MailOp,
     during_burst: bool,
     snr: Option<f32>,
@@ -1873,6 +1922,35 @@ async fn apply_mail(
     let us = cfg.callsign.to_ascii_uppercase();
     if !meta.dest.is_empty() && !meta.dest.eq_ignore_ascii_case(&us) {
         return Ok(());
+    }
+    // A gateway's answer to Check mail or Get carries its key.
+    if matches!(op, MailOp::ListHdr | MailOp::Data) && cfg.mode != Mode::InternetRadio {
+        let gw = ctx.ctl_gw.lock().clone();
+        learn_gateway_key(ctx, &gw, &meta);
+    }
+    if meta.e {
+        match super::seal::open(&ctx.seal, &mut meta, &body) {
+            Some(plain) => {
+                body = plain;
+                if op == MailOp::Data && cfg.mode != Mode::InternetRadio {
+                    let id =
+                        proto::compute_mail_id(&meta.from, &meta.to, &meta.subject, &body, false);
+                    let _ = ctx.store.set_sealed(&id, true);
+                }
+            }
+            None => {
+                tracing::info!("mail: a sealed {op:?} did not open");
+                let origin = proto::callsign_from_wcr(&meta.from);
+                if let (true, Some(origin), Some(id)) = (
+                    cfg.mode == Mode::InternetRadio && matches!(op, MailOp::Data | MailOp::VoxData),
+                    origin,
+                    meta.ids.first(),
+                ) {
+                    send_complete(ctx, &origin, id, super::seal::words::NOT_OPENED).await?;
+                }
+                return Ok(());
+            }
+        }
     }
     match op {
         MailOp::CompleteAck => {
@@ -2138,10 +2216,11 @@ async fn answer_list(ctx: &TxCtx, req: &MailMeta, auth: &str) -> Result<()> {
         }
     };
     let payload = serde_json::to_string(&headers).unwrap_or_else(|_| "[]".into());
-    let meta = MailMeta {
+    let mut meta = MailMeta {
         dest: who,
         ..MailMeta::default()
     };
+    let payload = seal_answer(ctx, req, &mut meta, &payload);
     reply_wire(ctx, MailOp::ListHdr, meta, &payload).await
 }
 
@@ -2177,7 +2256,7 @@ async fn answer_get(ctx: &TxCtx, req: &MailMeta, auth: &str) -> Result<()> {
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string();
-        let meta = MailMeta {
+        let mut meta = MailMeta {
             from,
             to,
             subject,
@@ -2187,6 +2266,7 @@ async fn answer_get(ctx: &TxCtx, req: &MailMeta, auth: &str) -> Result<()> {
             ..MailMeta::default()
         };
         let id = proto::compute_mail_id(&meta.from, &meta.to, &meta.subject, &body, false);
+        let body = seal_answer(ctx, req, &mut meta, &body);
         reply_chunks(ctx, MailOp::Data, &id, &meta, &body).await?;
     }
     Ok(())
@@ -2606,10 +2686,13 @@ async fn start_ask(ctx: &TxCtx) {
     let grid = crate::grid::position(&my_grid(ctx)).unwrap_or_default();
     let payload = pick::signed_ask(&ctx.keys, &call, ts, &nonce, &grid);
     let body = serde_json::to_string(&payload).unwrap_or_default();
-    let meta = MailMeta {
+    let mut meta = MailMeta {
         from: call,
         ..MailMeta::default()
     };
+    if cfg.encryption.warning_accepted {
+        super::seal::offer_key(&ctx.seal, &mut meta);
+    }
     let preset = Preset::parse(&cfg.modem.preset).unwrap_or(Preset::HfPoor);
     let rung = mail_rung(preset, 0);
     let mtu = rung.mail_mtu() as usize;
@@ -2832,6 +2915,9 @@ fn heard_gw_ask(ctx: &TxCtx, meta: &MailMeta, body: &str, snr: Option<f32>) {
         return;
     }
     let my = crate::grid::position(&my_grid(ctx)).unwrap_or_default();
+    if !meta.k.is_empty() {
+        ctx.wants_key.lock().insert(asker.clone());
+    }
     let report = pick::ask_report(&asker, &nonce, &ask, snr, &my, &cfg.modem.preset);
     tracing::info!(
         "mail gateway ask {nonce} heard from {asker} at {}",
@@ -2875,11 +2961,14 @@ fn heard_gw_ask(ctx: &TxCtx, meta: &MailMeta, body: &str, snr: Option<f32>) {
 
 async fn send_gw_reply(ctx: &TxCtx, to: &str, nonce: &str, snr: Option<f32>) -> Result<()> {
     let cfg = ctx.cfg.lock().clone();
-    let meta = MailMeta {
+    let mut meta = MailMeta {
         from: cfg.callsign.to_ascii_uppercase(),
         dest: to.to_string(),
         ..MailMeta::default()
     };
+    if ctx.wants_key.lock().remove(&to.to_ascii_uppercase()) {
+        super::seal::offer_key(&ctx.seal, &mut meta);
+    }
     let payload = pick::reply_payload(
         snr,
         &crate::grid::position(&my_grid(ctx)).unwrap_or_default(),
@@ -2913,6 +3002,7 @@ fn heard_gw_reply(ctx: &TxCtx, meta: &MailMeta, body: &str, snr: Option<f32>) {
     if !crate::proto::is_plausible_callsign(&call) {
         return;
     }
+    learn_gateway_key(ctx, &call, meta);
     let (up, grid) = pick::parse_reply(body);
     if ctx.store.pick().state != PickState::Asking {
         // The reply came after we stopped listening (the gateway waited for
@@ -2933,6 +3023,30 @@ fn heard_gw_reply(ctx: &TxCtx, meta: &MailMeta, body: &str, snr: Option<f32>) {
         grid,
         km: None,
     });
+}
+
+/// Keep the key a mail gateway sent us (on its Auto reply or an answer).
+fn learn_gateway_key(ctx: &TxCtx, call: &str, meta: &MailMeta) {
+    if meta.k.is_empty() || !crate::proto::is_plausible_callsign(call) {
+        return;
+    }
+    if let Some(key) = crate::proto::seal::key_from_text(&meta.k) {
+        if ctx.seal.pair_key(&key).is_some() && ctx.store.gateway_key(call) != Some(key) {
+            tracing::info!("mail gateway {call}: encryption key kept");
+            let _ = ctx.store.set_gateway_key(call, &key);
+        }
+    }
+}
+
+/// Gateway side: a request that carried the station's key is answered
+/// sealed for it, with our key on the answer. Otherwise as before.
+fn seal_answer(ctx: &TxCtx, req: &MailMeta, meta: &mut MailMeta, payload: &str) -> String {
+    let Some(theirs) = crate::proto::seal::key_from_text(&req.k) else {
+        return payload.to_string();
+    };
+    let seed = proto::compute_mail_id(&meta.from, &meta.to, &meta.subject, payload, false);
+    super::seal::seal(&ctx.seal, &theirs, meta, payload, &seed)
+        .unwrap_or_else(|| payload.to_string())
 }
 
 #[cfg(test)]

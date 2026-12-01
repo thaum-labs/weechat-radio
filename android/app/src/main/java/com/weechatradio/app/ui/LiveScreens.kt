@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.weechatradio.app.radio.HeardRow
 import com.weechatradio.app.radio.LiveMail
 import com.weechatradio.app.radio.LiveRadio
+import com.weechatradio.app.radio.Mode
 import com.weechatradio.app.radio.TrafficRow
 import com.weechatradio.app.radio.WaitingMail
 import com.weechatradio.app.radio.agoText
@@ -409,12 +410,18 @@ fun LiveComposeScreen(radio: LiveRadio, to: String, subject: String, onClose: ()
     var body by rememberSaveable { mutableStateOf("") }
     var files by remember { mutableStateOf(listOf<Picked>()) }
     var sending by remember { mutableStateOf(false) }
+    // The padlock: null follows the station's default until it is tapped. Only Radio+ mail goes over the air.
+    var sealedPick by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val st = radio.status
+    val sealed = st.encryptAccepted && (sealedPick ?: st.encryptDefault)
+    var warn by remember { mutableStateOf<(() -> Unit)?>(null) }
+    warn?.let { yes -> EncryptWarning({ warn = null; yes() }, { warn = null }) }
     val attach = rememberAttach { f -> files = files + f }
     val pick = { attach.open = true }
     val tab = radio.mailTab
     val send = {
         sending = true
-        radio.composeMail(toText, subj, body, files.map { it.name to it.data }) { ok -> sending = false; if (ok) onClose() }
+        radio.composeMail(toText, subj, body, files.map { it.name to it.data }, sealedPick) { ok -> sending = false; if (ok) onClose() }
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -436,6 +443,15 @@ fun LiveComposeScreen(radio: LiveRadio, to: String, subject: String, onClose: ()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (m73) ConsoleButton("+ FILE", onClick = pick) else Outlined("Attach", icon = Icons.Filled.AttachFile, onClick = pick)
                     Text(tab.attachLine.ifEmpty { "Pictures are made smaller to fit the air." }, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant)
+                }
+                if (st.mode == Mode.RadioPlus) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LockButton(sealed) { if (sealed) sealedPick = false else encryptOn(radio, { sealedPick = true }) { warn = it } }
+                        Text(
+                            if (sealed) MAIL_SEALED_WORDS else "Goes as plain text over the radio. Tap the padlock to encrypt it.",
+                            Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant,
+                        )
+                    }
                 }
                 if (tab.block.isNotEmpty()) Text(tab.block, fontSize = 13.sp, lineHeight = 18.sp, color = radioColors().warn)
             }

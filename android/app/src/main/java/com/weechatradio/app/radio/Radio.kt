@@ -46,6 +46,19 @@ interface Radio {
     fun sendMail(to: String, subject: String, body: String, attachment: Attachment?)
     fun deleteMail(id: Long)
     fun dismissNote()
+    /** Encryption, as the desktop's /encrypt: "accept" (the licence warning), "default on|off" or "CALL on|off". */
+    fun encrypt(value: String)
+}
+
+/** What [Radio.encrypt] changes in [Status], shown at once while the station saves it. */
+fun Status.withEncrypt(value: String): Status {
+    val w = value.trim().split(Regex("\\s+"))
+    return when {
+        w == listOf("accept") -> copy(encryptAccepted = true)
+        w.size == 2 && w[0] == "default" -> copy(encryptDefault = w[1] == "on")
+        w.size == 2 -> copy(encryptChats = encryptChats + (w[0].uppercase() to (w[1] == "on")))
+        else -> this
+    }
 }
 
 /**

@@ -58,6 +58,8 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
     val live = radio as? LiveRadio
     var licences by rememberSaveable { mutableStateOf(false) }
     if (licences) return LicencesScreen { licences = false }
+    var warn by remember { mutableStateOf<(() -> Unit)?>(null) }
+    warn?.let { yes -> EncryptWarning({ warn = null; yes() }, { warn = null }) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // On the real radio every setting is on this one page and saves as it changes (Tobias 2026-11-28).
@@ -80,6 +82,13 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
                     // The very first start asks for all of them at once.
                     PermissionSettings(live, askNow = !s.setUp)
                 }
+
+                Head("Encryption")
+                OnOff(
+                    if (m73) "ENCRYPT" else "Encrypt by default",
+                    "Direct chats and Radio+ mail. Keys swap over the air by themselves. Each chat and mail has its own padlock too; groups are never encrypted.",
+                    s.encryptAccepted && s.encryptDefault,
+                ) { on -> if (on) encryptOn(radio, { radio.encrypt("default on") }) { warn = it } else radio.encrypt("default off") }
 
                 Head("Phone")
                 Setting(if (m73) "THEME" else "Theme") {

@@ -15,6 +15,7 @@ const PAGES = [
   "/docs/compare.html",
   "/docs/deploy.html",
   "/docs/email.html",
+  "/docs/encryption.html",
   "/docs/hops.html",
   "/docs/mixed-band.html",
   "/docs/modes.html",

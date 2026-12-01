@@ -103,3 +103,17 @@ CREATE TABLE IF NOT EXISTS welfare (
     code TEXT NOT NULL,
     at INTEGER NOT NULL
 );
+
+-- Public keys other stations sent us for sealed direct lines.
+CREATE TABLE IF NOT EXISTS peer_keys (
+    callsign TEXT PRIMARY KEY,
+    pubkey BLOB NOT NULL,
+    first_seen INTEGER NOT NULL,
+    changed_at INTEGER NOT NULL
+);
+
+-- The padlock on a direct chat, when the user set it (else the default).
+CREATE TABLE IF NOT EXISTS chat_seal (
+    callsign TEXT PRIMARY KEY,
+    sealed INTEGER NOT NULL
+);

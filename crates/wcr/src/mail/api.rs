@@ -107,6 +107,9 @@ struct ComposeBody {
     file_name: String,
     #[serde(default)]
     file_data: String,
+    /// The New mail padlock; absent means the station default.
+    #[serde(default)]
+    sealed: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -139,7 +142,10 @@ async fn compose(
             })?;
         files.push((name, data));
     }
-    match h.compose(&b.to, &b.subject, &b.body, files).await {
+    match h
+        .compose_sealed(&b.to, &b.subject, &b.body, files, b.sealed)
+        .await
+    {
         Ok(v) => Ok(Json(v)),
         Err(e) => Err((StatusCode::BAD_REQUEST, e.plain())),
     }

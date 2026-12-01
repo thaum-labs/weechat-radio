@@ -38,6 +38,7 @@ pub mod range_test;
 pub mod rate_limit;
 pub mod relay;
 pub mod restart;
+pub mod sealing;
 pub mod service;
 pub mod setup;
 pub mod signal_report;

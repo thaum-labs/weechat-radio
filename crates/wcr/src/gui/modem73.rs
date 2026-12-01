@@ -941,6 +941,14 @@ impl GuiApp {
             preset_cmd = Some(c);
         }
         let file_cmd = file_send_row(ui, &s, key_cell).or(duty_row(ui, &s, key_cell));
+        match encrypt_row(ui, &s, key_cell) {
+            Some(EncRow::Warn) => self.enc_warning = Some(EncAsk::Default),
+            Some(EncRow::Set(on)) => self.send_irc(&format!(
+                "RADIO encrypt default {}",
+                if on { "on" } else { "off" }
+            )),
+            None => {}
+        }
         if let Some(note) = s.preset_pending_note() {
             ui.label(RichText::new(note).color(M_GOLD).small());
         }
@@ -1538,6 +1546,31 @@ impl GuiApp {
             }
             if in_direct {
                 ui.add_space(10.0);
+                let peer = self.active_channel.clone();
+                let (sealed, accepted) = self
+                    .status
+                    .as_ref()
+                    .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
+                let lock = ui
+                    .add(flat_btn(
+                        if sealed { "encrypted" } else { "plain" },
+                        if sealed { M_GOLD } else { M_DIM },
+                    ))
+                    .on_hover_text(if sealed {
+                        "Messages and files to this station are encrypted. Click to send plain text instead."
+                    } else {
+                        "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
+                    });
+                if lock.clicked() {
+                    if !sealed && !accepted {
+                        self.enc_warning = Some(EncAsk::Chat(peer.clone()));
+                    } else {
+                        self.send_irc(&format!(
+                            "RADIO encrypt {peer} {}",
+                            if sealed { "off" } else { "on" }
+                        ));
+                    }
+                }
                 if ui
                     .add(flat_btn("close chat", M_RED))
                     .on_hover_text(

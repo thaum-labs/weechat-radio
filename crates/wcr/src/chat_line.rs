@@ -681,6 +681,44 @@ pub(crate) fn irc_command(msg: &str) -> bool {
     )
 }
 
+/// A note the station files inside a direct chat (key swaps, key changes):
+/// a NOTICE whose sender is the other station's callsign, not the server.
+pub(crate) fn parse_peer_notice(line: &str) -> Option<(String, String)> {
+    let rest = irc_payload(line).strip_prefix(':')?;
+    let (prefix, cmd) = rest.split_once(' ')?;
+    if !cmd.starts_with("NOTICE ") {
+        return None;
+    }
+    let peer = prefix
+        .split('!')
+        .next()
+        .unwrap_or(prefix)
+        .to_ascii_uppercase();
+    if peer.contains('.') || !crate::proto::is_plausible_callsign(&peer) {
+        return None;
+    }
+    Some((peer, cmd.split_once(" :")?.1.to_string()))
+}
+
+/// The station's answer to `/encrypt` in a direct chat, as the words to show:
+/// `encrypt G4ABC on key ABCD EFGH IJKL mine MNPQ RSTU VWXY · 🔒 Encryption on for G4ABC.`
+/// → `🔒 Encryption on for G4ABC. Key codes: G4ABC ABCD EFGH IJKL, yours MNPQ RSTU VWXY.`
+/// None for other notices.
+pub(crate) fn encrypt_answer(note: &str) -> Option<String> {
+    let (head, words) = note.split_once(" · ")?;
+    let head = head.strip_prefix("encrypt ")?;
+    let call = head.split_whitespace().next().unwrap_or_default();
+    Some(match head.split_once(" key ") {
+        Some((_, codes)) => match codes.split_once(" mine ") {
+            Some((theirs, mine)) => {
+                format!("{words} Key codes: {call} {theirs}, yours {mine}.")
+            }
+            None => format!("{words} Key code: {call} {codes}."),
+        },
+        None => words.to_string(),
+    })
+}
+
 pub(crate) fn parse_notice(line: &str) -> Option<String> {
     let rest = irc_payload(line).strip_prefix(':')?;
     let (_, cmd) = rest.split_once(' ')?;
@@ -883,5 +921,15 @@ mod file_tests {
             ))
         );
         assert!(saved_file("hello saved to x").is_none());
+    }
+
+    #[test]
+    fn a_peer_notice_names_the_chat_it_belongs_to() {
+        assert_eq!(
+            parse_peer_notice(":G0ABC!radio@wcr NOTICE M7TJF :keys swapped"),
+            Some(("G0ABC".into(), "keys swapped".into()))
+        );
+        assert_eq!(parse_peer_notice(":wcr.local NOTICE M7TJF :hello"), None);
+        assert_eq!(parse_peer_notice(":G0ABC PRIVMSG M7TJF :hi"), None);
     }
 }

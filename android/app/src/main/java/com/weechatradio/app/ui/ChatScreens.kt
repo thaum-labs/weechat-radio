@@ -133,6 +133,8 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
         onDispose { if (live != null && live.viewing == name) live.viewing = null }
     }
     val attacher = rememberAttach { f -> if (live != null) sendChatFile(live, name, f) }
+    var warn by remember { mutableStateOf<(() -> Unit)?>(null) }
+    warn?.let { yes -> EncryptWarning({ warn = null; yes() }, { warn = null }) }
     val attach: (() -> Unit)? = if (live != null && !room && !name.startsWith("&")) ({ attacher.open = true }) else null
     val save = rememberFileSaver()
     val list = rememberLazyListState()
@@ -144,7 +146,15 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
             val report: (() -> Unit)? = if (live != null && !room && !name.startsWith("&")) ({ live.askReport(name) }) else null
             // True from the tap until the answer lands (or the station says it will not come).
             val waiting = live != null && name in live.reportWaiting
-            TopBar(name, sub, lead = { BackLead(onBack) }, actions = { report?.let { ReportButton(m73, waiting, it) } })
+            // The padlock: a direct chat only; groups are never encrypted.
+            val direct = !room && !name.startsWith("&")
+            val sealed = s.sealedFor(name)
+            TopBar(name, sub, lead = { BackLead(onBack) }, actions = {
+                if (direct) LockButton(sealed) {
+                    if (sealed) radio.encrypt("$name off") else encryptOn(radio, { radio.encrypt("$name on") }) { warn = it }
+                }
+                report?.let { ReportButton(m73, waiting, it) }
+            })
             if (m73) ActivityStrip(radio)
             val lines = radio.lines
             // The newest line is at the bottom: follow it when a line comes in or changes.

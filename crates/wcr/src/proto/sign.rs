@@ -52,6 +52,12 @@ impl IdentityKeys {
         Ok(())
     }
 
+    /// The X25519 secret that matches this key (the standard Ed25519 to
+    /// X25519 conversion), for sealed direct lines.
+    pub fn x25519_secret(&self) -> [u8; 32] {
+        self.signing.to_scalar_bytes()
+    }
+
     pub fn sign_bytes(&self, data: &[u8]) -> [u8; 64] {
         self.signing.sign(data).to_bytes()
     }

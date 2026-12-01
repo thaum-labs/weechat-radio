@@ -4,7 +4,7 @@ members = ["crates/wcr"]
 exclude = ["services/path"]
 
 [workspace.package]
-version = "1.0.27"
+version = "1.0.28-rc1"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Thaum Labs"]
@@ -25,6 +25,9 @@ anyhow = "1.0"
 thiserror = "2.0"
 blake3 = "1.6"
 ed25519-dalek = { version = "2.1", features = ["rand_core", "pkcs8", "pem"] }
+curve25519-dalek = "4.1"
+chacha20poly1305 = "0.10"
+flate2 = "1"
 crc = "3.2"
 hex = "0.4"
 base64 = "0.22"

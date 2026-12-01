@@ -878,6 +878,29 @@ pub fn to_wire(raw: &str, channel: &str) -> Vec<String> {
                 )]
             }
         }
+        // `/encrypt [on|off]` in a private tab: the padlock on that chat.
+        // Elsewhere `/encrypt default on|off` or `/encrypt accept`.
+        "encrypt" => {
+            let private = !channel.is_empty() && !channel.starts_with(['#', '&']);
+            let first = tail
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let station_wide = matches!(first.as_str(), "default" | "accept" | "status");
+            if private && !station_wide {
+                let call = channel.to_ascii_uppercase();
+                if tail.is_empty() {
+                    vec![format!("RADIO encrypt {call}")]
+                } else {
+                    vec![format!("RADIO encrypt {call} {tail}")]
+                }
+            } else if tail.is_empty() {
+                vec!["RADIO encrypt status".to_string()]
+            } else {
+                vec![format!("RADIO encrypt {tail}")]
+            }
+        }
         // Bare `/report` in a private tab asks that station.
         "report" if tail.is_empty() && !channel.is_empty() && !channel.starts_with(['#', '&']) => {
             vec![format!("RADIO report {}", channel.to_ascii_uppercase())]

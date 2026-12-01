@@ -53,6 +53,9 @@ pub struct MailView {
     /// Chunks keyed on the air so far, frame by frame (big mail, live).
     #[serde(default)]
     pub keyed: u32,
+    /// Sealed (encrypted) on the radio hop to or from the gateway.
+    #[serde(default)]
+    pub sealed: bool,
 }
 
 /// A mail's attached file, for the mail windows.
@@ -362,6 +365,7 @@ mod tests {
         let view = MailView {
             files: Vec::new(),
             keyed: 0,
+            sealed: false,
             row: row("sent", "delivered"),
             status: mail_status(&row("sent", "delivered"), &[], 0, true),
             hops: vec![hop("sent", 7)],

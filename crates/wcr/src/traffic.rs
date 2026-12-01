@@ -189,6 +189,12 @@ fn text_of(env: &Envelope) -> String {
 /// A chat frame (any envelope) as a row.
 pub fn envelope_row(env: &Envelope, dir: &'static str, via: &str, snr: Option<f32>) -> Row {
     let text = match env.kind {
+        _ if env.flags.sealed() => "\u{1f512} encrypted".to_string(),
+        MsgType::Key => match crate::proto::seal::read_key_frame(&env.body) {
+            Some((crate::proto::seal::KeyOp::Ask, _)) => "encryption key, asks for theirs".into(),
+            Some(_) => "encryption key, an answer".into(),
+            None => "encryption key".into(),
+        },
         MsgType::Ack => env
             .acked_id()
             .map(|id| {

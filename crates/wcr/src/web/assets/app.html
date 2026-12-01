@@ -37,6 +37,7 @@
       <div class="conv-head">
         <button type="button" id="back" class="quiet back" aria-label="Back to conversations">‹</button>
         <h2 id="conv-title">#bulletin</h2>
+        <button type="button" id="conv-lock" class="quiet lock" hidden></button>
         <button type="button" id="conv-remove" class="quiet danger" hidden></button>
         <details class="key"><summary class="dim small">marks</summary>
           <dl class="facts small">
@@ -104,6 +105,8 @@
       <div class="row"><button type="button" id="m-attach" class="quiet">Attach files</button>
         <input id="m-attach-file" type="file" multiple hidden></div>
       <ul id="m-files" class="m-files"></ul>
+      <div class="row m-lock" id="m-lock-row" hidden><button type="button" id="m-lock" class="quiet lock"></button>
+        <span id="m-lock-words" class="small dim"></span></div>
       <p id="m-limit" class="small dim"></p>
       <div class="row"><button type="submit" id="m-send" class="primary">Send</button><button type="button" id="m-cancel" class="quiet">Cancel</button></div>
       <p id="m-note" class="small note hint" role="status"></p>
