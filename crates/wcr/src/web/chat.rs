@@ -1040,13 +1040,14 @@ mod tests {
         assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt G4ABC on");
         assert!(c.radio_setting("encrypt", "status; rm").is_err());
         assert!(c.radio_setting("encrypt", "#net on").is_err());
-        c.handle(":wcr NOTICE M7TJF :encrypt G4ABC on key ABCD EFGH IJKL · \u{1f512} Encryption on for G4ABC.");
+        c.handle(":wcr.local NOTICE M7TJF :encrypt G4ABC on key ABCD EFGH IJKL mine MNPQ RSTU VWXY · \u{1f512} Encryption on for G4ABC.");
         c.handle(":G4ABC!radio@wcr NOTICE M7TJF :\u{1f512} Keys swapped with G4ABC. Direct messages are now encrypted.");
         let texts: Vec<String> = lines(&c, "G4ABC").into_iter().map(|l| l.text).collect();
         assert_eq!(
             texts,
             vec![
-                "\u{1f512} Encryption on for G4ABC. Key ABCD EFGH IJKL.".to_string(),
+                "\u{1f512} Encryption on for G4ABC. Key codes: G4ABC ABCD EFGH IJKL, yours MNPQ RSTU VWXY."
+                    .to_string(),
                 "\u{1f512} Keys swapped with G4ABC. Direct messages are now encrypted.".to_string(),
             ]
         );

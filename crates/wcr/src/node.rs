@@ -2311,7 +2311,15 @@ fn encrypt_cmd_inner(rt: &Runtime, args: &[&str]) -> String {
                 .peer_key(&call)
                 .ok()
                 .flatten()
-                .map(|k| format!(" key {}", crate::proto::seal::key_code(&k)))
+                .map(|k| {
+                    // Both codes, so the two operators can compare by phone:
+                    // the other station shows the same two, swapped.
+                    format!(
+                        " key {} mine {}",
+                        crate::proto::seal::key_code(&k),
+                        crate::proto::seal::key_code(&rt.seal.keys.public())
+                    )
+                })
                 .unwrap_or_default();
             format!(
                 "encrypt {call} {}{code} · {}",

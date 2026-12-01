@@ -95,6 +95,11 @@ pub fn topics() -> &'static [(&'static str, &'static str, &'static str)] {
             include_str!("../../../docs/EMAIL.md"),
         ),
         (
+            "encryption",
+            "optional, direct chats and email",
+            include_str!("../../../docs/ENCRYPTION.md"),
+        ),
+        (
             "deploy",
             "run the public hub",
             include_str!("../../../docs/DEPLOY.md"),

@@ -701,13 +701,20 @@ pub(crate) fn parse_peer_notice(line: &str) -> Option<(String, String)> {
 }
 
 /// The station's answer to `/encrypt` in a direct chat, as the words to show:
-/// `encrypt G4ABC on key ABCD EFGH IJKL · 🔒 Encryption on for G4ABC.` →
-/// `🔒 Encryption on for G4ABC. Key ABCD EFGH IJKL.` None for other notices.
+/// `encrypt G4ABC on key ABCD EFGH IJKL mine MNPQ RSTU VWXY · 🔒 Encryption on for G4ABC.`
+/// → `🔒 Encryption on for G4ABC. Key codes: G4ABC ABCD EFGH IJKL, yours MNPQ RSTU VWXY.`
+/// None for other notices.
 pub(crate) fn encrypt_answer(note: &str) -> Option<String> {
     let (head, words) = note.split_once(" · ")?;
     let head = head.strip_prefix("encrypt ")?;
+    let call = head.split_whitespace().next().unwrap_or_default();
     Some(match head.split_once(" key ") {
-        Some((_, code)) => format!("{words} Key {code}."),
+        Some((_, codes)) => match codes.split_once(" mine ") {
+            Some((theirs, mine)) => {
+                format!("{words} Key codes: {call} {theirs}, yours {mine}.")
+            }
+            None => format!("{words} Key code: {call} {codes}."),
+        },
         None => words.to_string(),
     })
 }
