@@ -2690,9 +2690,9 @@ impl eframe::App for GuiApp {
                             .as_ref()
                             .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
                         let (label, color) = if sealed {
-                            ("\u{1f512} encrypted", ACCENT)
+                            ("encrypted", ACCENT)
                         } else {
-                            ("\u{1f513} plain", DIM)
+                            ("plain", DIM)
                         };
                         let lock = ui
                             .add(
@@ -6232,9 +6232,9 @@ impl GuiApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let (label, color) = if sealed {
-                    ("\u{1f512} encrypted", ACCENT)
+                    ("encrypted", ACCENT)
                 } else {
-                    ("\u{1f513} plain", DIM)
+                    ("plain", DIM)
                 };
                 let lock = ui.add(
                     egui::Button::new(RichText::new(label).color(color).monospace())

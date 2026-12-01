@@ -1553,7 +1553,7 @@ impl GuiApp {
                     .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
                 let lock = ui
                     .add(flat_btn(
-                        if sealed { "\u{1f512} encrypted" } else { "\u{1f513} plain" },
+                        if sealed { "encrypted" } else { "plain" },
                         if sealed { M_GOLD } else { M_DIM },
                     ))
                     .on_hover_text(if sealed {
