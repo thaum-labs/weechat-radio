@@ -716,6 +716,12 @@ svg.dgm .scr.ok { fill: var(--mode-internet-radio); }
 /* sound through the air instead of a cable */
 svg.dgm .wire.air { stroke-dasharray: 2 4; }
 
+/* Encryption key swap (docs/encryption.html): each station's public key, the shared secret, the padlock. */
+svg.dgm .enc-ka { fill: var(--mode-radio); }
+svg.dgm .enc-kb { fill: #c4b5fd; }
+svg.dgm .enc-sec { fill: var(--mode-internet-radio); }
+svg.dgm .enc-lock { color: var(--mode-internet-radio); }
+
 /* handheld radio / desk radio: body .box.orange, .antenna, .antenna-tip, .grille, .led */
 svg.dgm .antenna {
   stroke: var(--orange);
