@@ -7,7 +7,7 @@
 use crate::proto::seal::SealKeys;
 use crate::proto::MsgId;
 use parking_lot::Mutex;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Key asks sent to a station before its waiting lines are given up.
 pub const KEY_ASKS: u8 = 3;
@@ -64,6 +64,8 @@ pub struct SealState {
     waits: Mutex<HashMap<String, Wait>>,
     sent: Mutex<HashMap<MsgId, Sent>>,
     key_sent: Mutex<HashMap<String, u32>>,
+    /// Stations already told "your replies go plain" this run.
+    told_plain: Mutex<HashSet<String>>,
 }
 
 impl SealState {
@@ -73,7 +75,19 @@ impl SealState {
             waits: Mutex::new(HashMap::new()),
             sent: Mutex::new(HashMap::new()),
             key_sent: Mutex::new(HashMap::new()),
+            told_plain: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// True the first time this run an encrypted line from `peer` arrives
+    /// while our own replies to it go plain: say so once, not on every line.
+    pub fn tell_plain_once(&self, peer: &str) -> bool {
+        self.told_plain.lock().insert(peer.to_ascii_uppercase())
+    }
+
+    /// Our padlock for `peer` was closed: tell again if it opens later.
+    pub fn forget_plain(&self, peer: &str) {
+        self.told_plain.lock().remove(&peer.to_ascii_uppercase());
     }
 
     /// Hold `line` until `peer` sends its key. True when this is the first
@@ -234,6 +248,15 @@ pub mod words {
         )
     }
 
+    /// Shown to the receiver of an encrypted line whose own padlock is off:
+    /// encryption is per sender, each operator decides for their own TX.
+    pub fn replies_plain(peer: &str) -> String {
+        format!(
+            "\u{1f512} {peer} is sending you encrypted messages. Your replies still go as plain text: \
+             switch on the padlock in this chat to encrypt yours too."
+        )
+    }
+
     pub fn padlock(peer: &str, on: bool) -> String {
         if on {
             format!("\u{1f512} Encryption on for {peer}.")
@@ -292,6 +315,16 @@ mod tests {
             vec![("G0ABC".into(), WaitStep::GiveUp(vec![line("hi")]))]
         );
         assert!(!s.is_waiting("G0ABC"));
+    }
+
+    #[test]
+    fn the_plain_replies_note_shows_once_per_station() {
+        let s = state();
+        assert!(s.tell_plain_once("g0abc"));
+        assert!(!s.tell_plain_once("G0ABC"));
+        assert!(s.tell_plain_once("M7XYZ"));
+        s.forget_plain("G0ABC");
+        assert!(s.tell_plain_once("G0ABC"));
     }
 
     #[test]
