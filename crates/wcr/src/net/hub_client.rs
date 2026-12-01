@@ -298,11 +298,11 @@ pub(crate) fn hub_refusal_message(body: &str, now: u64) -> String {
             if delta > 0 {
                 let rel = if now > server { "ahead of" } else { "behind" };
                 return format!(
-                    "hub refused: clock skew — this computer's clock is {delta}s {rel} the hub"
+                    "hub refused: clock skew (this computer's clock is {delta}s {rel} the hub)"
                 );
             }
         }
-        return "hub refused: clock skew — set this computer's clock".into();
+        return "hub refused: clock skew (set this computer's clock)".into();
     }
     format!("hub refused: {err}")
 }
@@ -394,11 +394,11 @@ mod tests {
         let body = r#"{"ok":false,"error":"clock skew","server_ts":1000}"#;
         assert_eq!(
             hub_refusal_message(body, 1_090),
-            "hub refused: clock skew — this computer's clock is 90s ahead of the hub"
+            "hub refused: clock skew (this computer's clock is 90s ahead of the hub)"
         );
         assert_eq!(
             hub_refusal_message(body, 900),
-            "hub refused: clock skew — this computer's clock is 100s behind the hub"
+            "hub refused: clock skew (this computer's clock is 100s behind the hub)"
         );
         assert_eq!(
             hub_refusal_message(r#"{"ok":false,"error":"replay"}"#, 1_000),
@@ -413,7 +413,7 @@ mod tests {
             "hub refused: replay or clock skew"
         ));
         assert!(!refusal_retries_promptly(
-            "hub refused: clock skew — this computer's clock is 90s ahead of the hub"
+            "hub refused: clock skew (this computer's clock is 90s ahead of the hub)"
         ));
     }
 }

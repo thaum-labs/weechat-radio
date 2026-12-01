@@ -1258,7 +1258,7 @@ impl GuiApp {
         self.station_warned = false;
         self.chat.push(ChatLine::sys("station stopped", ""));
         if let Some(tray) = &self.tray {
-            let _ = tray.set_tooltip(Some("WeeChat Radio — station stopped"));
+            let _ = tray.set_tooltip(Some("WeeChat Radio: station stopped"));
         }
     }
 
@@ -1271,7 +1271,7 @@ impl GuiApp {
         ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         if let Some(tray) = &self.tray {
             let tip = if self.status.is_some() {
-                "WeeChat Radio — station running"
+                "WeeChat Radio: station running"
             } else {
                 "WeeChat Radio"
             };
@@ -1380,7 +1380,9 @@ impl GuiApp {
             .is_some_and(|t| t.elapsed() > Duration::from_secs(12));
         if self.node.is_some() && self.station_pending && stalled && !self.station_warned {
             self.station_warned = true;
-            self.replace_station_line("station is still starting — local status port is not open");
+            self.replace_station_line(
+                "station is still starting (the local status port is not open yet)",
+            );
         }
     }
 
@@ -1580,7 +1582,7 @@ impl GuiApp {
             return;
         }
         if self.irc_tx.is_none() {
-            self.error = "station is not connected — press Start".into();
+            self.error = "station is not connected. Press Start".into();
             return;
         }
         if text.starts_with('/') {
@@ -1629,7 +1631,7 @@ impl GuiApp {
             .collect();
         if filtered.len() > crate::slash::CHANNEL_NAME_MAX {
             self.error = format!(
-                "channel names are {} letters on the radio — try a shorter name",
+                "channel names are {} letters on the radio. Try a shorter name",
                 crate::slash::CHANNEL_NAME_MAX
             );
             return;
@@ -1665,7 +1667,7 @@ impl GuiApp {
     fn invite_to_current(&mut self) {
         self.error.clear();
         if crate::slash::is_bulletin(&self.active_channel) {
-            self.error = "create a closed channel first — #bulletin is public".into();
+            self.error = "create a closed channel first, because #bulletin is public".into();
             return;
         }
         let nick = self.invite_draft.trim().to_ascii_uppercase();
@@ -1747,7 +1749,7 @@ impl GuiApp {
                         if !reading {
                             *self.direct_unread.entry(line.channel.clone()).or_insert(0) += 1;
                             crate::tui::notify(
-                                &format!("WeeChat Radio — direct message from {}", line.nick),
+                                &format!("WeeChat Radio: direct message from {}", line.nick),
                                 &notify_body(&line.text),
                             );
                         }
@@ -1761,7 +1763,7 @@ impl GuiApp {
                                 .contains(&me.to_ascii_uppercase()))
                     {
                         crate::tui::notify(
-                            &format!("WeeChat Radio — {}", line.nick),
+                            &format!("WeeChat Radio: {}", line.nick),
                             &notify_body(&line.text),
                         );
                     }
@@ -1979,7 +1981,7 @@ impl GuiApp {
     fn leave_current(&mut self) {
         self.error.clear();
         if crate::slash::is_bulletin(&self.active_channel) {
-            self.error = "#bulletin is public — you cannot leave it".into();
+            self.error = "#bulletin is public, so you cannot leave it".into();
             return;
         }
         let ch = self.active_channel.clone();
@@ -2422,7 +2424,7 @@ impl eframe::App for GuiApp {
                                 &format!("{}%", s.occupancy_pct),
                                 PURPLE,
                                 Some(
-                                    "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy — beacons slow down and relays wait.",
+                                    "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
                                 ),
                             );
                             kv_tip(
@@ -2489,7 +2491,7 @@ impl eframe::App for GuiApp {
                             }
                             if s.clock_warn {
                                 ui.label(
-                                    RichText::new("Clock skew — check system time or GPS")
+                                    RichText::new("Clock skew: check system time or GPS")
                                         .color(ORANGE)
                                         .small()
                                         .monospace(),
@@ -3454,8 +3456,8 @@ impl GuiApp {
             return;
         };
         let tip = match mode {
-            Some(m) => format!("WeeChat Radio — {}", m.as_str()),
-            None => "WeeChat Radio — station stopped".into(),
+            Some(m) => format!("WeeChat Radio: {}", m.as_str()),
+            None => "WeeChat Radio: station stopped".into(),
         };
         if let Some(tray) = &self.tray {
             let _ = tray.set_icon(Some(icon));
@@ -4024,7 +4026,7 @@ fn cheat_sheet(ui: &mut egui::Ui) {
     cheat_line(ui, "/part", "leave this room on this computer");
     cheat_line(ui, "/prio", "channel default priority");
     cheat_line(ui, "! / !!", "priority / emergency line");
-    cheat_line(ui, "CALL", "1:1 — type their callsign");
+    cheat_line(ui, "CALL", "1:1, type their callsign");
     cheat_line(ui, "FREQ", "dial radio to match");
     cheat_line(ui, "MODE", "internet / RF / both");
     cheat_line(ui, "TOWER", "map pin in internet-radio");
@@ -4721,8 +4723,8 @@ fn prio_pick(ui: &mut egui::Ui, current: &str) -> Option<&'static str> {
                         &row,
                         match level {
                             "routine" => "Default TTL 3 hops",
-                            "priority" => "Faster relays, TTL 4 — or prefix a line with !",
-                            "emergency" => "Double TX on RF, TTL 5 — or prefix !!",
+                            "priority" => "Faster relays, TTL 4. Or start a line with !",
+                            "emergency" => "Double TX on RF, TTL 5. Or start a line with !!",
                             _ => "",
                         },
                     );
@@ -5174,9 +5176,11 @@ impl GuiApp {
             Ok(None) | Err(()) => {
                 if self.grid.is_empty() {
                     self.grid_note =
-                        "IP location disagreed — type your Maidenhead square (e.g. IO81UF)".into();
+                        "IP location disagreed. Type your Maidenhead square (for example IO81UF)"
+                            .into();
                 } else {
-                    self.grid_note = "IP location disagreed — kept your grid (verify it)".into();
+                    self.grid_note =
+                        "IP location disagreed, so your grid was kept (check it)".into();
                 }
             }
         }
@@ -5434,7 +5438,7 @@ impl GuiApp {
                     .unwrap_or_else(|| "New mail".into());
                 crate::tui::notify("WeeChat Radio", &line);
                 if let Some(tray) = &self.tray {
-                    let _ = tray.set_tooltip(Some("WeeChat Radio — new mail"));
+                    let _ = tray.set_tooltip(Some("WeeChat Radio: new mail"));
                 }
             }
             // The in-app alert opens the mail: system notifications cannot be
@@ -6204,9 +6208,9 @@ impl GuiApp {
         let hint = if self.mail_hold {
             match crate::mail::gateway_path(mode) {
                 crate::mail::SendPath::Hub => {
-                    "Sending via the hub — To, subject and body stay until the hub answers"
+                    "Sending via the hub. To, subject and body stay until the hub answers"
                 }
-                _ => "On the air — To, subject and body stay until TX finishes",
+                _ => "On the air. To, subject and body stay until TX finishes",
             }
             .to_string()
         } else if let Some(why) = missing {
@@ -7131,7 +7135,7 @@ impl GuiApp {
 
 /// Setup's one-line explanation of the mail gateway (#274).
 const MAIL_GATEWAY_HELP: &str =
-    "Callsign of the internet-radio station that posts your email, e.g. your home Pi.";
+    "Callsign of the internet-radio station that posts your email, for example your home Pi.";
 const MAIL_GATEWAY_AUTO_HELP: &str =
     "Auto asks which gateways hear you and uses the best two-way link.";
 const MAIL_GATEWAY_PIN_HELP: &str = "Mail and Check mail always go to this station.";
@@ -7510,7 +7514,7 @@ impl GuiApp {
             audio_device_row(
                 ui,
                 "In     ",
-                "decode — radio speaker",
+                "decode (radio speaker)",
                 &mut self.audio_input,
                 ins,
                 "audio_in",
@@ -7518,7 +7522,7 @@ impl GuiApp {
             audio_device_row(
                 ui,
                 "Out    ",
-                "transmit — radio mic",
+                "transmit (radio mic)",
                 &mut self.audio_output,
                 outs,
                 "audio_out",
@@ -7740,9 +7744,9 @@ impl GuiApp {
             ui.add(
                 egui::Label::new(
                     RichText::new(if self.path == BT_AUDIO {
-                        "On the radio: squelch 0, KISS TNC and Digital Mode off. Close the HT phone app — the radio takes one Bluetooth client at a time."
+                        "On the radio: squelch 0, KISS TNC and Digital Mode off. Close the HT phone app, because the radio takes one Bluetooth client at a time."
                     } else {
-                        "On the radio: General Settings → KISS TNC → Enable, Digital Mode off. Close the HT phone app — the radio takes one Bluetooth client at a time."
+                        "On the radio: General Settings → KISS TNC → Enable, Digital Mode off. Close the HT phone app, because the radio takes one Bluetooth client at a time."
                     })
                     .color(DIM)
                     .font(FontId::monospace(11.0)),
@@ -8185,7 +8189,7 @@ fn irc_session(
             Ok(clone) => BufReader::new(clone),
             Err(_) => {
                 let _ = events.send(IrcEvent::Status(
-                    "local IRC stream clone failed — retrying".into(),
+                    "local IRC stream clone failed, retrying".into(),
                 ));
                 continue;
             }
@@ -8251,7 +8255,7 @@ fn irc_session(
                 Err(_) => break,
             }
         }
-        let _ = events.send(IrcEvent::Status("disconnected — retrying".into()));
+        let _ = events.send(IrcEvent::Status("disconnected, retrying".into()));
     }
 }
 

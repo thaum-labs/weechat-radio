@@ -488,7 +488,7 @@ fn finish_decode(
     let want_crc = u16::from_le_bytes(bytes[crc_at..crc_at + CRC_LEN].try_into().unwrap());
     let got_crc = CRC.checksum(&bytes[..crc_at]);
     if want_crc != got_crc {
-        return Err(Error::protocol("CRC mismatch — frame was corrupted"));
+        return Err(Error::protocol("CRC mismatch, the frame was corrupted"));
     }
     let mut signature = None;
     let rest = &bytes[crc_at + CRC_LEN..];

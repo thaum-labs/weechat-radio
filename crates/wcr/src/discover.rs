@@ -59,7 +59,7 @@ fn port_label(p: &serialport::SerialPortInfo) -> String {
     if extra.is_empty() {
         p.port_name.clone()
     } else {
-        format!("{} — {}", p.port_name, extra)
+        format!("{} ({})", p.port_name, extra)
     }
 }
 
@@ -199,7 +199,7 @@ mod tests {
     fn digirig_matches_label() {
         let ports = vec![LabeledPort {
             name: "COM5".into(),
-            label: "COM5 — Digirig Mobile".into(),
+            label: "COM5 (Digirig Mobile)".into(),
             usb_id: None,
         }];
         assert_eq!(find_digirig(&ports).as_deref(), Some("COM5"));
@@ -215,7 +215,7 @@ mod tests {
             },
             LabeledPort {
                 name: "/dev/ttyUSB0".into(),
-                label: "/dev/ttyUSB0 — CP2102N USB to UART Bridge Controller · Silicon Labs".into(),
+                label: "/dev/ttyUSB0 (CP2102N USB to UART Bridge Controller · Silicon Labs)".into(),
                 usb_id: Some((0x10c4, 0xea60)),
             },
         ];

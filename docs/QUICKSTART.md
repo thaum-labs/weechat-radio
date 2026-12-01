@@ -55,7 +55,7 @@ The status bar at the bottom shows your callsign and mode. After you send, a mar
 - `[tx]` sent
 - `[rl]` you heard your own frame on the radio again (a speaker echo, or someone relaying it). Not a receipt. A noisy path can skip it. In `radio` mode the frame is marked to stay off the internet, so `[rl]` is as far as it goes.
 - `[gw]` a gateway accepted the frame onto the hub. Not an ACK. The line can still move on to `[ok]` or `[all]`.
-- `[ok]` delivered — they sent an ACK. A direct message and `#bulletin` stop here. `#bulletin` is public, so one ACK is enough and the mark does not go on to `[all]`.
+- `[ok]` delivered: they sent an ACK. A direct message and `#bulletin` stop here. `#bulletin` is public, so one ACK is enough and the mark does not go on to `[all]`.
 - `[all]` every member of a closed group ACKed. The first ACK paints `[ok]` and retries continue until every stored member has ACKed, or the retries run out. The mark is shown once. A `#bulletin` post cannot reach this.
 - `[no]` the send was refused (for example the hub said the callsign is already claimed), or the last copy waited out its interval with no ACK. A line a relay was heard carrying on stays `[rl]` instead, until its receipt comes or it is an hour old. If some members of a closed group have ACKed and others have not, the line stays `[ok]` instead of `[no]`, and a late ACK still makes it `[all]`. Marks never move back.
 - `[xN]` how many times the line was keyed, counted until `[rl]`, `[gw]` or `[ok]`. `[x1]` is the first send. The default is 3 retries, so the last copy is `[x4]`. `[no]` waits two more full intervals after that copy.

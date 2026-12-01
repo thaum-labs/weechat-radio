@@ -15,7 +15,7 @@ The address is `{callsign}@mail.weechatradio.com`. There is no domain setting. G
 
 ## Mail gateway: Auto or a callsign (radio-plus)
 
-Setup shows **Mail gateway** only in `radio-plus`, with the line "Callsign of the internet-radio station that posts your email, e.g. your home Pi." It offers **Auto** (the default) or a typed **Callsign**. A typed callsign is kept when Auto is on or the mode changes. In `wcr.toml`:
+Setup shows **Mail gateway** only in `radio-plus`, with the line "Callsign of the internet-radio station that posts your email, for example your home Pi." It offers **Auto** (the default) or a typed **Callsign**. A typed callsign is kept when Auto is on or the mode changes. In `wcr.toml`:
 
 ```toml
 [mail]
@@ -45,8 +45,8 @@ Radio+ with Auto off and no callsign keeps the Email tab grey with the reason: o
 
 ## Sent
 
-- **Hub:** Sent after the hub says Resend accepted the message. A rejection is Failed.
-- **Radio-plus, every PTT:** Keying the burst is Outbox `[tx]`. When the gateway acks every chunk, the outbox shows `[gw]` (the gateway has the bytes). Sent is only the gateway's `CompleteAck`, after Resend accepted it. Until then the line stays in the outbox.
+- Hub: Sent after the hub says Resend accepted the message. A rejection is Failed.
+- Radio-plus, every PTT: Keying the burst is Outbox `[tx]`. When the gateway acks every chunk, the outbox shows `[gw]` (the gateway has the bytes). Sent is only the gateway's `CompleteAck`, after Resend accepted it. Until then the line stays in the outbox.
 - Missing acks are retried after the keyed burst should have finished, then with backoff (8s, then 16s, 32s, …) up to `[rf] max_retries` (at least 3). The clock starts at the end of that airtime, not at key-up. A retry sends only the chunks the gateway has not reported. When a retry has heard nothing back and more than four chunks are still missing, it keys only the first chunk, the one that names this station, and the gateway answers with what it holds. The log labels each key `try 1/4` through `try 4/4` when `max_retries` is 3: the first send plus three retries. Then the row is Failed, with the reason: the gateway never acknowledged, or it has the message but it was not accepted.
 - If the radio is not running, the row is Failed at once with `Radio is not running.`
 - If the row is still `[tx]` five minutes after this attempt started (or three times the planned airtime plus a minute, when that is longer), and nothing has moved it on, it is Failed. VOX lead, tail, and the modem drain are unchanged.
@@ -106,7 +106,7 @@ Times are local; the opened mail shows them with the zone. The opened mail shows
 Failed reasons say where the mail stopped: the gateway never acknowledged it, the gateway has it but the hub refused it (with the hub's reason), the hub refused it, or the hub could not be reached. A hub-path mail that the hub refuses, or that finds the hub down, is Failed at once rather than left Queued.
 
 - **Retry** (Failed mail): the mail goes back to the outbox and is sent again from the start, on the same path and RF pacing as a new send, and the send window follows it.
-- **Re-send** (Bounced, or Resend failed or canceled it): compose opens with the same To, subject and body. Fix the address, then Send. A Radio+ re-send with nothing changed has the same mail id, and the gateway treats it as the mail it already posted.
+- **Re-send** (Bounced, or Resend failed or cancelled it): compose opens with the same To, subject and body. Fix the address, then Send. A Radio+ re-send with nothing changed has the same mail id, and the gateway treats it as the mail it already posted.
 
 **No read status.** Mail goes out as plain text with no tracking, so nobody can tell when it is opened, and the Email tab never says "read". Resend's `opened` and `clicked` events count as Delivered.
 
@@ -138,9 +138,9 @@ Internet and internet-radio pull waiting mail from the hub as themselves. Radio-
 
 Off by default. On the desktop, open **⚙** on the Email screen. Type a personal address in the Copy-to box and press save. The hub emails a six-digit code to that inbox; type it in the code box and press confirm. The hub is the side that copies mail, so save, confirm, and off all need the hub to answer, and the station changes nothing until it has. Outbound mail can BCC it. Inbound copies use `X-WCR-Copy`. Copy-to is never put on RF.
 
-- **Confirm with the hub down:** the code matches here but is kept, and the state is `hub not confirmed`. Press confirm again with the same code when the hub is up.
-- **Radio+:** save and confirm are one signed HTTPS call to the hub over this computer's internet, nothing on the air. Without internet the station says so. The hub then copies the station's mail by its callsign, including mail a gateway posts for it.
-- **Off:** save an empty address. The hub and the station both drop it.
+- Confirm with the hub down: the code matches here but is kept, and the state is `hub not confirmed`. Press confirm again with the same code when the hub is up.
+- Radio+: save and confirm are one signed HTTPS call to the hub over this computer's internet, nothing on the air. Without internet the station says so. The hub then copies the station's mail by its callsign, including mail a gateway posts for it.
+- Off: save an empty address. The hub and the station both drop it.
 - The code may be typed with spaces or a trailing full stop.
 - The Email tab shows the state when it opens: `off`, `code sent`, `hub not confirmed`, or `on`. `GET /mail/copy` returns the same as `state`.
 

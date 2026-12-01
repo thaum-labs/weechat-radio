@@ -1138,7 +1138,7 @@ impl GuiApp {
             .response;
         hover_tip(
             &ui.interact(r.rect, ui.id().with("m73_occ"), egui::Sense::hover()),
-            "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy — beacons slow down and relays wait.",
+            "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
         );
         ui.add_space(4.0);
         let now = crate::status::unix_now_f64();
@@ -1331,7 +1331,7 @@ impl GuiApp {
             ui.label(text(&s.hub_banner, M_GOLD).size(11.0));
         }
         if s.clock_warn {
-            ui.label(text("Clock skew — check system time or GPS", M_GOLD).size(11.0));
+            ui.label(text("Clock skew: check system time or GPS", M_GOLD).size(11.0));
         }
         if !self.error.is_empty() {
             ui.label(text(&self.error, M_GOLD).size(11.0));

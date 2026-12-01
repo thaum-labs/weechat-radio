@@ -164,7 +164,7 @@ fn sent_status(
             "",
             "Resend accepted it but could not send it.".into(),
         ),
-        "canceled" => ("failed", "Failed", "", "Resend canceled it.".into()),
+        "canceled" => ("failed", "Failed", "", "Resend cancelled it.".into()),
         "unknown" => (
             "no_record",
             "No record",

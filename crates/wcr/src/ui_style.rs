@@ -69,7 +69,7 @@ pub fn rule() {
 }
 
 pub fn step(n: u8, of: u8, prompt: &str) -> String {
-    format!("STEP {n}/{of} — {prompt}")
+    format!("STEP {n}/{of}: {prompt}")
 }
 
 pub fn prompt_theme() -> ColorfulTheme {

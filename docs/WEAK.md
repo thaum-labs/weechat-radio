@@ -4,7 +4,7 @@ On the web: https://weechatradio.com/docs/weak.html
 
 Chat still works when the path is noisy, fading, or barely above the noise. You pick a slower preset; the program retries and steps down if the other station does not acknowledge.
 
-You do not need to understand the radio maths. Upgrade every station to this build first — older nodes speak a different packet layout.
+You do not need to understand the radio maths. Upgrade every station to this build first, because older nodes use a different packet layout.
 
 ## What you need
 

@@ -564,12 +564,12 @@ mod tests {
         let ports = vec![
             LabeledPort {
                 name: "COM4".into(),
-                label: "COM4 — Silicon Labs Dual CP2105 Standard COM Port".into(),
+                label: "COM4 (Silicon Labs Dual CP2105 Standard COM Port)".into(),
                 usb_id: None,
             },
             LabeledPort {
                 name: "COM3".into(),
-                label: "COM3 — Silicon Labs Dual CP2105 Enhanced COM Port".into(),
+                label: "COM3 (Silicon Labs Dual CP2105 Enhanced COM Port)".into(),
                 usb_id: None,
             },
         ];

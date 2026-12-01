@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>One group: PMR, CB, 2m, and internet — WeeChat Radio</title>
-  <meta name="description" content="How a mixed UK field team shares one closed group across PMR446, CB, 2m amateur, and internet-only stations — settings, paths, and a worked chat thread." />
+  <title>One group: PMR, CB, 2m, and internet | WeeChat Radio</title>
+  <meta name="description" content="How a mixed UK field team shares one closed group across PMR446, CB, 2m amateur, and internet-only stations: settings, paths and a worked chat thread." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
-  <meta property="og:title" content="One group: PMR, CB, 2m, and internet — WeeChat Radio" />
+  <meta property="og:title" content="One group: PMR, CB, 2m, and internet | WeeChat Radio" />
   <meta property="og:description" content="Settings per station, RF vs hub (TLS) paths, and a worked #field thread for licence-free and licensed radios together." />
   <meta property="og:url" content="https://weechatradio.com/docs/mixed-band.html" />
   <meta property="og:image" content="https://weechatradio.com/og.png" />
@@ -64,7 +64,7 @@
 
       <section class="article-section" aria-labelledby="liveH">
         <h2 id="liveH">Watch the <code>#field</code> thread cross the bands</h2>
-        <p class="section-lead">Each column is one dial. The three radio columns never connect to each other — every line goes up to the hub and back down. Tap a line to replay its path.</p>
+        <p class="section-lead">Each column is one dial. The three radio columns never connect to each other. Every line goes up to the hub and back down. Tap a line to replay its path.</p>
 
         <figure class="diagram">
           <div class="mb-live" data-mixed-live>
@@ -200,11 +200,11 @@
           </div>
 
           <ul class="dgm-key mb-key">
-            <li><svg class="key-wave" viewBox="0 0 20 8" aria-hidden="true"><path d="M0 4 q2.5 -4 5 0 t5 0 t5 0 t5 0" /></svg>RF — modem on the dial you set (not TLS)</li>
-            <li><i class="k-net"></i>Hub — <code>wss://hub.weechatradio.com/ws</code> (TLS)</li>
-            <li><i class="k-gw"></i>Gateway — <code>internet-radio</code> on one dial</li>
-            <li><i class="k-rplus"></i>Radio-plus — RF out; gateway may upload</li>
-            <li><i class="k-hub"></i>Internet — hub only, no RF</li>
+            <li><svg class="key-wave" viewBox="0 0 20 8" aria-hidden="true"><path d="M0 4 q2.5 -4 5 0 t5 0 t5 0 t5 0" /></svg>RF: modem on the dial you set (not TLS)</li>
+            <li><i class="k-net"></i>Hub: <code>wss://hub.weechatradio.com/ws</code> (TLS)</li>
+            <li><i class="k-gw"></i>Gateway: <code>internet-radio</code> on one dial</li>
+            <li><i class="k-rplus"></i>Radio-plus: RF out, and a gateway may upload</li>
+            <li><i class="k-hub"></i>Internet: hub only, no RF</li>
           </ul>
           <figcaption>The hub never changes your frequency. Cross-band rules: <a href="/docs/bridging.html">cross-frequency chat</a>. Pause holds the thread; Replay starts again from the first line. Reduced motion shows every line at once and does not autoplay.</figcaption>
         </figure>
@@ -327,7 +327,7 @@
       <div class="warn-box">
         <h2>What the app does not do</h2>
         <ul>
-          <li>PMR, CB, and 2m cannot hear each other on RF — only gateway + hub + gateway.</li>
+          <li>PMR, CB, and 2m cannot hear each other on RF. They only meet through gateway, hub, gateway.</li>
           <li>The program never retunes your radio across bands. Pick spots from the calling list and obey your band plan.</li>
           <li><code>radio-plus</code> never opens the hub from your PC; a gateway uploads when it hears you.</li>
         </ul>

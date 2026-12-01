@@ -431,7 +431,7 @@ pub async fn run(cfg: &Config) -> Result<()> {
                                     if crate::slash::is_bulletin(&target) {
                                         app.cur_mut().lines.push_back(ChatLine {
                                             from: "*".into(),
-                                            text: "#bulletin is public — you cannot leave it"
+                                            text: "#bulletin is public, so you cannot leave it"
                                                 .into(),
                                             ticks: String::new(),
                                             via: String::new(),
@@ -912,7 +912,7 @@ fn handle_irc(app: &mut App, line: &str) {
                 } else {
                     text.clone()
                 };
-                notify(&format!("WeeChat Radio — {from}"), &preview);
+                notify(&format!("WeeChat Radio: {from}"), &preview);
             }
         }
     }

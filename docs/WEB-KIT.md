@@ -43,14 +43,14 @@ Reference pages (API, deploy, OS setup) keep their own order; use the pieces tha
 
 ## Pieces
 
-**Section intro** — one or two sentences under an `h2`:
+**Section intro**: one or two sentences under an `h2`:
 ```html
 <section class="article-section" aria-labelledby="setupH">
   <h2 id="setupH">Pick your setup</h2>
   <p class="section-lead">…</p>
 ```
 
-**Cards** — short parallel items (what you need, choices). Title from the item's own first words:
+**Cards**: short parallel items (what you need, choices). Title from the item's own first words:
 ```html
 <ul class="cards">
   <li><svg class="card-ico" aria-hidden="true"><use href="#ico-laptop" /></svg>
@@ -70,31 +70,31 @@ Icon symbols go once per page, right after `</header>`:
 </svg>
 ```
 
-**Compact cards** — `ul.cards.cards--compact` puts the icon on the left and stacks the cards in one column: use it for a short list of choices beside a diagram.
+**Compact cards**: `ul.cards.cards--compact` puts the icon on the left and stacks the cards in one column: use it for a short list of choices beside a diagram.
 
-**Step titles** — two to four words, verb first:
+**Step titles**: two to four words, verb first:
 ```html
 <ol class="steps">
   <li><strong class="step-title">Run setup</strong><p>…</p><p>…</p></li>
 ```
 
-**Fix rows** — symptom then fix. Loose tips go in `ul.fix-also` underneath:
+**Fix rows**: symptom then fix. Loose tips go in `ul.fix-also` underneath:
 ```html
 <dl class="fix-list">
   <div><dt>The radio light never comes on</dt><dd>Move the speaker closer…</dd></div>
 </dl>
 ```
 
-**Long fixes** — when a fix holds paragraphs, a list or a command, use `dl.fix-list.fix-list--long` (symptom on top, fix at full width). Rows can carry an `id` for links; the targeted row gets an orange border.
+**Long fixes**: when a fix holds paragraphs, a list or a command, use `dl.fix-list.fix-list--long` (symptom on top, fix at full width). Rows can carry an `id` for links; the targeted row gets an orange border.
 
-**Mark list** — short codes and what they mean:
+**Mark list**: short codes and what they mean:
 ```html
 <dl class="mark-list"><div><dt><code>[ok]</code></dt><dd>delivered</dd></div></dl>
 ```
 
-**Cards beside a diagram** — `<div class="pair"><ul class="cards">…</ul><figure class="diagram">…</figure></div>`; stacks on phones.
+**Cards beside a diagram**: `<div class="pair"><ul class="cards">…</ul><figure class="diagram">…</figure></div>`; stacks on phones.
 
-**Flow** — two settings and the condition to move between them:
+**Flow**: two settings and the condition to move between them:
 ```html
 <div class="flow" aria-hidden="true">
   <div class="flow-chip is-start"><svg viewBox="0 0 78 16"><path d="…" /></svg><code>hf-poor</code><span>slow, steady · start here</span></div>
@@ -257,4 +257,4 @@ Keeping two drawings in step by hand is error-prone, so the scenarios page is bu
 - Desktop (1280) and phone (390) screenshots: nothing clipped, no sideways scroll, no console errors.
 - Reduced motion shows the finished state with a sensible status line.
 - Every link, anchor id and copy button from the old page still works.
-- Copy: unchanged except new headings, step titles, section intros, switch labels and status lines. Facts come from the page itself, `docs/*.md` or the source — never invented.
+- Copy: unchanged except new headings, step titles, section intros, switch labels and status lines. Facts come from the page itself, `docs/*.md` or the source, never invented.

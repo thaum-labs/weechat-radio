@@ -32,7 +32,7 @@ pub fn run_wizard(cfg_path: &Path) -> Result<Config> {
     println!(
         "  {}",
         ui_style::dim().apply_to(format!(
-            "wcr v{} — You will need: your callsign, and (if you have a radio) a cable.",
+            "wcr v{}. You will need: your callsign, and (if you have a radio) a cable.",
             crate::update::current_version()
         ))
     );
@@ -130,8 +130,9 @@ pub fn run_wizard(cfg_path: &Path) -> Result<Config> {
     } else {
         println!(
             "  {}",
-            ui_style::dim()
-                .apply_to("Could not detect reliably — leave empty or type e.g. IO81UF",)
+            ui_style::dim().apply_to(
+                "Could not detect it reliably. Leave it empty or type one, for example IO81UF",
+            )
         );
     }
     // A bad square asks again instead of ending the wizard.
@@ -379,7 +380,7 @@ pub fn run_wizard(cfg_path: &Path) -> Result<Config> {
         };
         let freq: String = Input::with_theme(&theme)
             .with_prompt(if cat {
-                "Frequency on the dial (MHz) — CAT will override when the rig is connected"
+                "Frequency on the dial (MHz). CAT overrides this when the rig is connected"
             } else {
                 "Frequency your radio is on (MHz)"
             })
@@ -417,7 +418,7 @@ pub fn run_wizard(cfg_path: &Path) -> Result<Config> {
                 &theme,
                 5,
                 total_steps,
-                "Audio in (decode — radio speaker / interface capture)",
+                "Audio in (decode: radio speaker / interface capture)",
                 crate::discover::list_audio_inputs(),
                 AudioDefaults {
                     radio,
@@ -430,7 +431,7 @@ pub fn run_wizard(cfg_path: &Path) -> Result<Config> {
                 &theme,
                 6,
                 total_steps,
-                "Audio out (transmit — radio mic / interface playback)",
+                "Audio out (transmit: radio mic / interface playback)",
                 crate::discover::list_audio_outputs(),
                 AudioDefaults {
                     radio,
@@ -720,7 +721,7 @@ fn pick_audio_device(
     items.extend(devs.iter().map(|d| {
         let label = with_card_name(d, &names);
         if busy.contains(d) {
-            format!("{label}  — in use")
+            format!("{label}  (in use)")
         } else {
             label
         }
@@ -919,7 +920,7 @@ fn pick_rigctld(theme: &dyn dialoguer::theme::Theme, saved: Option<&str>) -> Res
     if live.is_empty() {
         println!(
             "  {}",
-            ui_style::dim().apply_to("No rigctld seen on common ports — start Hamlib first.")
+            ui_style::dim().apply_to("No rigctld seen on the usual ports. Start Hamlib first.")
         );
         return Input::with_theme(theme)
             .with_prompt("rigctld address")

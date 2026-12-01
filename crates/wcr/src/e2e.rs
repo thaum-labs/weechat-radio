@@ -333,7 +333,7 @@ pub async fn run_radio(timeout_secs: u64) -> Result<()> {
     ui_style::panel("WEECHAT RADIO", "E2E RADIO");
     println!(
         "  {}",
-        ui_style::dim().apply_to("simulated RF on this computer — no transmitter. wcr help e2e")
+        ui_style::dim().apply_to("simulated RF on this computer, no transmitter. wcr help e2e")
     );
     let timeout = Duration::from_secs(timeout_secs);
     let air = crate::sim::SharedAir::new(0.0);
@@ -964,7 +964,7 @@ async fn run_exchange(
             if need_hub {
                 "allow UDP/TCP on the LAN port if Windows asked"
             } else {
-                "simulated RF path — KISS mock or air queue"
+                "simulated RF path (KISS mock or air queue)"
             }
         )));
     };

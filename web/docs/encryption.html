@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Encryption — WeeChat Radio</title>
+  <title>Encryption | WeeChat Radio</title>
   <meta name="description" content="Optional encryption for direct chats and email over the radio. Keys swap over the air by themselves on the first message: nothing to exchange by hand." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
-  <meta property="og:title" content="Encryption — WeeChat Radio" />
+  <meta property="og:title" content="Encryption | WeeChat Radio" />
   <meta property="og:description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:url" content="https://weechatradio.com/docs/encryption.html" />
   <meta property="og:image" content="https://weechatradio.com/og.png" />
@@ -74,7 +74,7 @@
             </tbody>
           </table>
         </div>
-        <p><strong>Email, honestly:</strong> the mail is encrypted over the radio only. Your mail gateway opens it to send it on over the internet, like any mail server does. The gateway's owner could read it. The app says so beside the padlock.</p>
+        <p><strong>Email is only encrypted over the radio.</strong> Your mail gateway opens it to send it on over the internet, like any mail server does. The gateway's owner could read it. The app says so beside the padlock.</p>
       </section>
 
       <section class="article-section" aria-labelledby="onH">
@@ -123,7 +123,7 @@
           <li><p class="step-title">Both work out the same secret, separately</p><p>Your private key with their public key gives exactly the same secret as their private key with your public key. Someone listening hears both public keys but cannot make the secret from them.</p></li>
           <li><p class="step-title">Your message goes, sealed</p><p>The chat says <em>Keys swapped with G4XYZ</em>. From now on every direct line between you is sealed with no extra frames. The keys are kept, so the swap happens only once.</p></li>
         </ol>
-        <p><strong>The other operator does not have to switch anything on to read you.</strong> Their station answers the key ask and opens your messages by itself; they show with a 🔒. Their replies still go as plain text until they switch on the padlock in that chat themselves (and accept the warning once), because each operator decides about their own transmissions. The first time, their chat tells them so.</p>
+        <p>The other operator does not have to switch anything on to read you. Their station answers the key ask and opens your messages by itself, and they show with a 🔒. Their replies still go as plain text until they switch on the padlock in that chat themselves (and accept the warning once), because each operator decides about their own transmissions. The first time, their chat tells them so.</p>
         <p>If the other station never answers (out of range, or an older version), the message is <strong>not sent</strong>. It never falls back to plain text by itself. The chat tells you, and you can open the padlock to send it plain.</p>
       </section>
 

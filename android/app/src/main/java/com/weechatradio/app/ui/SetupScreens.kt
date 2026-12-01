@@ -155,7 +155,7 @@ private fun StepRadio(radio: Radio) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         listOf(Icons.Filled.PhoneAndroid, if (s.link == Link.Bluetooth) Icons.Filled.Bluetooth else Icons.Filled.Usb, Icons.Filled.Mic, Icons.Filled.SettingsInputAntenna).forEachIndexed { i, ic ->
             Box(Modifier.size(44.dp).clip(CircleShape).background(colors().secondaryContainer), contentAlignment = Alignment.Center) { Icon(ic, null, tint = colors().onSecondaryContainer) }
-            if (i < 3) Text(" — ", color = colors().onSurfaceVariant)
+            if (i < 3) Text(" ─ ", color = colors().onSurfaceVariant)
         }
     }
     Small("You are the control operator. Stay within your licence and your band plan.", Modifier.fillMaxWidth(), lineHeight = 17.sp)

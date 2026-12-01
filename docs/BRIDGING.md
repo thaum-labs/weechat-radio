@@ -1,6 +1,6 @@
 On the web: https://weechatradio.com/docs/bridging.html
 
-WeeChat Radio — cross-frequency chat
+WeeChat Radio: cross-frequency chat
 A station talks on one dial at a time. Same-frequency chat is radio. Different-frequency chat uses a gateway and the hub.
 
 Same frequency (no hub)
@@ -80,7 +80,7 @@ Heard means **on RF on this frequency**, not a map pin or a LAN/hub sighting. A 
 
 What the program never does
 - It never changes your radio frequency by itself. `/radio qsy` (or the FREQ list) is always your action.
-- `radio` and `radio-plus` never put chat frames on the hub from this computer. Map data (callsign, grid, tx/rx ids — never message text) still POSTs if `[telemetry] url` is set. A gateway may forward `radio-plus` only.
+- `radio` and `radio-plus` never put chat frames on the hub from this computer. Map data (callsign, grid, tx/rx ids, never message text) still POSTs if `[telemetry] url` is set. A gateway may forward `radio-plus` only.
 - Internet traffic is not put on the air unless this node is a gateway, `rf_egress = true`, and the dest was recently heard on this frequency (or it is a group with members heard here).
 
 Beacons carry `B|<mode>|<khz>` so peers and the map know your dial. Tell the app the dial if you have no CAT: `/radio freq 144.950` in the desktop app, or **Dial frequency** under **Dial, mode and preset** on a Pi's web page. wcr never retunes the radio: turn its own dial to match.

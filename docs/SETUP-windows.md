@@ -15,7 +15,7 @@ On the web: https://weechatradio.com/guides/windows.html
    irm https://weechatradio.com/install.ps1 | iex
    ```
 
-   Leave the window open. The installer downloads the program, then WeeChat through Cygwin. It prints `waiting for WeeChat...` and can sit for several minutes, sometimes toward 20. It is finished when it prints the next step. That adds WeeChat Radio to your user PATH. Open a new PowerShell window before `wcr setup`. Or download the zip from GitHub Releases and put `wcr.exe` on your PATH. More fixes: https://weechatradio.com/guides/troubleshooting.html
+   Leave the window open. The installer downloads the program, then WeeChat through Cygwin. It prints `waiting for WeeChat...` and can sit for several minutes, sometimes nearer 20. It is finished when it prints the next step. That adds WeeChat Radio to your user PATH. Open a new PowerShell window before `wcr setup`. Or download the zip from GitHub Releases and put `wcr.exe` on your PATH. More fixes: https://weechatradio.com/guides/troubleshooting.html
 
 2. Run setup first:
 

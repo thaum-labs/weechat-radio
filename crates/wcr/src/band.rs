@@ -359,7 +359,7 @@ pub fn calling_freqs() -> &'static [CallingFreq] {
 /// Plain-text calling card (`wcr help calling` twin, wizard printout).
 pub fn calling_card_text() -> String {
     let mut s = String::from(
-        "WeeChat Radio — suggested data/packet calling presets\n\
+        "WeeChat Radio: suggested data/packet calling presets\n\
          Verify your band plan before you transmit. You are the control operator.\n\n",
     );
     for c in calling_freqs() {

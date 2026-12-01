@@ -109,7 +109,7 @@ pub fn resolve(cfg: &TncConfig) -> Result<BtDevice, String> {
     }
     let shown = if wanted.is_empty() { "VR-N76" } else { wanted };
     Err(format!(
-        "{shown} is not paired — put the radio in Pairing mode and press Find radio (or pair it in Bluetooth settings)"
+        "{shown} is not paired. Put the radio in Pairing mode and press Find radio (or pair it in Bluetooth settings)"
     ))
 }
 

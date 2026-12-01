@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Troubleshooting — WeeChat Radio</title>
+  <title>Troubleshooting | WeeChat Radio</title>
   <meta name="description" content="Fixes for a first install: retry a blocked PowerShell install, wait out a slow download, and set the PC clock." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
-  <meta property="og:title" content="Troubleshooting — WeeChat Radio" />
+  <meta property="og:title" content="Troubleshooting | WeeChat Radio" />
   <meta property="og:description" content="Fixes for a first install: retry a blocked PowerShell install, wait out a slow download, and set the PC clock." />
   <meta property="og:url" content="https://weechatradio.com/guides/troubleshooting.html" />
   <meta property="og:image" content="https://weechatradio.com/og.png" />
@@ -76,7 +76,7 @@
           <div id="slow">
             <dt>The installer sits there</dt>
             <dd>
-              <p>Leave the window open. On Windows the installer downloads WeeChat through Cygwin after the program itself. It prints <code>Installing WeeChat via Cygwin (a few minutes)...</code> and then <code>waiting for WeeChat...</code> every few seconds. That step often takes several minutes and can run toward 20. It is finished when the window prints <code>Next, run: wcr setup</code>.</p>
+              <p>Leave the window open. On Windows the installer downloads WeeChat through Cygwin after the program itself. It prints <code>Installing WeeChat via Cygwin (a few minutes)...</code> and then <code>waiting for WeeChat...</code> every few seconds. That step often takes several minutes and can take nearer 20. It is finished when the window prints <code>Next, run: wcr setup</code>.</p>
               <p>On Linux, apt or dnf can sit on a package download, and sudo may ask for your password in that same window. On a Mac the program itself is quicker. The Mac installer skips WeeChat on purpose.</p>
               <p>Run the same install command again if the window was closed early. It continues from what is already on disk.</p>
             </dd>
@@ -139,7 +139,7 @@ irm https://weechatradio.com/install.ps1 | iex</pre>
           <div id="clock">
             <dt>The PC clock is wrong</dt>
             <dd>
-              <p>The status column shows <code>Clock skew — check system time or GPS</code> when a live beacon is more than five minutes off. The hub refuses a post the same way, with <code>replay or clock skew</code>. Chat, the map, and email all use that clock. The warning is about this computer’s clock. A chat line that took a long time on the radio does not raise it.</p>
+              <p>The status column shows <code>Clock skew: check system time or GPS</code> when a live beacon is more than five minutes off. The hub refuses a post the same way, with <code>replay or clock skew</code>. Chat, the map, and email all use that clock. The warning is about this computer’s clock. A chat line that took a long time on the radio does not raise it.</p>
               <p>Set the computer to the correct time, including the time zone.</p>
               <ul>
                 <li><strong>Windows:</strong> Settings → Time &amp; language → Date &amp; time → <strong>Sync now</strong>. If the clock drifts again, or Sync now fails, use <a href="https://www.thinkman.com/dimension4/">Dimension 4</a>. Open it, set the server, and update. Leave it on a schedule so the clock stays inside five minutes. A GPS receiver that sets the PC clock works the same way.</li>

@@ -4,11 +4,11 @@ On the web (with pictures): https://weechatradio.com/guides/radio.html
 
 Four paths. Pick the one that matches your station. All of them work **without the internet**.
 
-Legal note: you are the control operator. Stay in your licence privileges. Suggested calling frequencies are only suggestions — check your band plan before you transmit.
+Legal note: you are the control operator. Stay in your licence privileges. Suggested calling frequencies are only suggestions, so check your band plan before you transmit.
 
 ---
 
-## Path A — Handheld + Digirig (5 minutes)
+## Path A: Handheld + Digirig (5 minutes)
 
 On the web: https://weechatradio.com/guides/handheld.html
 
@@ -36,7 +36,7 @@ The channel state flickers `rx` when they transmit, and SNR is a positive number
 
 ---
 
-## Path B — Any radio with VOX (5 minutes)
+## Path B: Any radio with VOX (5 minutes)
 
 On the web: https://weechatradio.com/guides/vox.html
 
@@ -69,7 +69,7 @@ The VOX lead tone is not quieter than the data: it is a full sine at the same TX
 
 ---
 
-## Path C — HF rig with CAT (5 minutes)
+## Path C: HF rig with CAT (5 minutes)
 
 On the web: https://weechatradio.com/guides/hf.html
 
@@ -94,7 +94,7 @@ CAT means the computer can talk to the radio over USB (change frequency, press t
 
 4. Run `wcr setup` and choose **HF rig with CAT**. Keep the default `127.0.0.1:4532`.
 5. Pick a preset: `hf-good` on a clear band, `hf-poor` for NVIS, `hf-weak` when signals are faint, `hf-deep` as a last-resort MFSK backup. The node will step down automatically on retries if ACKs do not come back.
-6. To change frequency: `/radio qsy 7.045` — this never happens automatically.
+6. To change frequency: `/radio qsy 7.045`. This never happens automatically.
 
 ### How you know it worked
 
@@ -102,7 +102,7 @@ The status bar shows the frequency the radio reports. A decoded frame shows SNR.
 
 ---
 
-## Path D — VR-N76 / UV-PRO / GA-5WB over Bluetooth (3 minutes)
+## Path D: VR-N76 / UV-PRO / GA-5WB over Bluetooth (3 minutes)
 
 On the web: https://weechatradio.com/guides/vr-n76.html · offline: `wcr help vr-n76`
 
@@ -138,9 +138,9 @@ At squelch 0 on FM the hiss is the loudest thing the radio passes, so set the le
 
 **RX gain** (Pi page slider, desktop app **RX GAIN**, `/level rx <dB>`):
 
-- **Digirig or another USB sound card on Linux** (the Pi): wcr sets the card's own capture gain (`Mic` on a Digirig, 0 to +23.8 dB) and turns its automatic gain off. It is saved as `[modem] rx_gain_db` and set again at every start, with no sudo (the station's user is in the `audio` group). If RX gain is at its lowest and the meter still says clipping, turn the radio's volume down.
-- **VR-N76 / UV-PRO Bluetooth audio:** wcr's own gain on the radio's audio, −30 to +12 dB, saved as `[tnc] bt_rx_level_db`. The radio's volume knob does not change this audio.
-- **Elsewhere** (Windows, Mac sound cards): the radio's volume and the computer's input level.
+- Digirig or another USB sound card on Linux (the Pi): wcr sets the card's own capture gain (`Mic` on a Digirig, 0 to +23.8 dB) and turns its automatic gain off. It is saved as `[modem] rx_gain_db` and set again at every start, with no sudo (the station's user is in the `audio` group). If RX gain is at its lowest and the meter still says clipping, turn the radio's volume down.
+- VR-N76 / UV-PRO Bluetooth audio: wcr's own gain on the radio's audio, −30 to +12 dB, saved as `[tnc] bt_rx_level_db`. The radio's volume knob does not change this audio.
+- Elsewhere (Windows, Mac sound cards): the radio's volume and the computer's input level.
 
 **TX level** (Pi page slider, desktop app **TX LVL**, `/level tx <dB>`, `[modem] tx_level_db`): −40 to 0 dB (−26 on Windows), and it only turns down, because modem73 already sends at full scale. Too much audio overdrives the radio's microphone input, and that distortion costs more than a weak signal: in our test, audio 6 dB into clipping cost 20 dB of SNR.
 
@@ -152,8 +152,8 @@ How to set TX without test gear, with someone at the far end:
 
 **Busy test before sending** (`[modem] csma_mode`, default `auto`):
 
-- **VHF/UHF FM:** at squelch 0 an FM radio hisses louder than any signal, so modem73 counts only another station's data signal as busy, not hiss (`sync`). Voice on the channel does not count as busy either, so listen to the frequency before you leave a station running.
-- **HF (below 30 MHz):** the band is shared with SSB voice, FT8 and other data users, so modem73 waits while any audio is above its threshold (`level`). Set the receive audio so the idle band noise sits below that threshold (see the input target below), or the station waits for a quiet moment that never comes.
+- VHF/UHF FM: at squelch 0 an FM radio hisses louder than any signal, so modem73 counts only another station's data signal as busy, not hiss (`sync`). Voice on the channel does not count as busy either, so listen to the frequency before you leave a station running.
+- HF (below 30 MHz): the band is shared with SSB voice, FT8 and other data users, so modem73 waits while any audio is above its threshold (`level`). Set the receive audio so the idle band noise sits below that threshold (see the input target below), or the station waits for a quiet moment that never comes.
 - `csma_mode = "sync"` or `"level"` sets the test by hand. VOX stations always use the level test.
 
 ---

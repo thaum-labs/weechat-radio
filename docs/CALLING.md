@@ -1,6 +1,6 @@
 On the web: https://weechatradio.com/docs/calling.html
 
-WeeChat Radio — suggested data/packet calling presets
+WeeChat Radio: suggested data/packet calling presets
 Verify your band plan before you transmit. You are the control operator.
 
 Mode is the radio setting: USB or LSB on HF, FM or AM elsewhere.

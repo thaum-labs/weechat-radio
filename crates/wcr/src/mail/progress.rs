@@ -41,7 +41,7 @@ pub fn delivery_word(delivery: &str) -> &'static str {
         "bounced" => "bounced",
         "complained" => "marked as spam",
         "failed" => "Resend failed to send it",
-        "canceled" => "canceled",
+        "canceled" => "cancelled",
         "unknown" => "no delivery record",
         _ => "with Resend",
     }
