@@ -208,6 +208,8 @@ impl Chat {
                     .ok_or_else(|| format!("{value} is not a frequency"))?;
                 format!("/freq {}", crate::band::fmt_mhz(khz))
             }
+            // The padlock and the encryption setting (2026-12).
+            "encrypt" => return self.encrypt(value),
             _ => return Err(
                 "only mode, preset, dial, levels, file send, Bluetooth vhf-fast and gateway mode can be changed here"
                     .into(),
@@ -219,6 +221,34 @@ impl Chat {
         for wire in crate::slash::to_wire(&cmd, "#bulletin") {
             let _ = self.out.send(wire);
         }
+        Ok(())
+    }
+
+    /// The padlock and the encryption setting, as the desktop app's
+    /// `/encrypt`: `accept` (the licence warning), `default on|off`, or
+    /// `CALL on|off` for one direct chat. The station answers in that chat.
+    fn encrypt(&self, value: &str) -> Result<(), String> {
+        let words: Vec<String> = value
+            .split_whitespace()
+            .map(|w| w.to_ascii_lowercase())
+            .collect();
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let (line, chat) = match words.as_slice() {
+            ["accept"] => ("accept".to_string(), None),
+            ["default", on @ ("on" | "off")] => (format!("default {on}"), None),
+            [call, on @ ("on" | "off")] if crate::proto::Callsign::parse(call).is_ok() => {
+                let call = call.to_ascii_uppercase();
+                (format!("{call} {on}"), Some(call))
+            }
+            _ => return Err("encrypt takes accept, default on|off, or CALL on|off".into()),
+        };
+        if !self.state.lock().up {
+            return Err("the station is not running".into());
+        }
+        if chat.is_some() {
+            self.state.lock().answer_to = chat;
+        }
+        let _ = self.out.send(format!("RADIO encrypt {line}"));
         Ok(())
     }
 
@@ -578,12 +608,17 @@ impl Chat {
                 None => line.channel.clone(),
             };
             self.push(&conv, line);
+        } else if let Some((peer, text)) = chat_line::parse_peer_notice(raw) {
+            // Key swaps and key changes, filed inside that direct chat.
+            self.push(&peer, ChatLine::sys(text.clone(), &peer));
+            let _ = self.events.send(json!({ "type": "notice", "text": text }));
         } else if let Some(note) = chat_line::parse_notice(raw) {
             tracing::info!("station said: {note}");
             if is_command_answer(&note) {
                 let conv = self.state.lock().answer_to.take();
                 if let Some(conv) = conv {
-                    let text = note.replace("protocol: ", "");
+                    let text = chat_line::encrypt_answer(&note)
+                        .unwrap_or_else(|| note.replace("protocol: ", ""));
                     self.push(&conv, ChatLine::sys(text, &conv));
                 }
             }
@@ -752,9 +787,12 @@ fn is_command_answer(note: &str) -> bool {
         "usage: /file",
         "report request failed",
         "usage: /report",
+        "usage: /encrypt",
+        "Encryption is not switched on",
     ]
     .iter()
     .any(|p| note.starts_with(p))
+        || chat_line::encrypt_answer(note).is_some()
 }
 
 pub fn conv_id(raw: &str) -> String {
@@ -973,6 +1011,45 @@ mod tests {
         assert!(c.send("#bulletin", "/part").is_err());
         c.state.lock().up = false;
         assert!(c.send("#bulletin", "hi").is_err());
+    }
+
+    /// The page's padlock: the same request as `/encrypt`, and the station's
+    /// answer and key-swap notes land in that direct chat.
+    #[test]
+    fn the_padlock_asks_the_station_and_its_notes_land_in_the_chat() {
+        let (out, mut rx) = mpsc::unbounded_channel();
+        let (events, _) = broadcast::channel(16);
+        let c = Chat {
+            state: Mutex::new(State {
+                me: "M7TJF".into(),
+                up: true,
+                next_seq: 1,
+                convs: Vec::new(),
+                joined: vec![BULLETIN.into()],
+                answer_to: None,
+            }),
+            events,
+            out,
+            joined_path: std::env::temp_dir().join("wcr-web-encrypt-unused.json"),
+        };
+        c.radio_setting("encrypt", "accept").unwrap();
+        assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt accept");
+        c.radio_setting("encrypt", "default on").unwrap();
+        assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt default on");
+        c.radio_setting("encrypt", "g4abc on").unwrap();
+        assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt G4ABC on");
+        assert!(c.radio_setting("encrypt", "status; rm").is_err());
+        assert!(c.radio_setting("encrypt", "#net on").is_err());
+        c.handle(":wcr NOTICE M7TJF :encrypt G4ABC on key ABCD EFGH IJKL · \u{1f512} Encryption on for G4ABC.");
+        c.handle(":G4ABC!radio@wcr NOTICE M7TJF :\u{1f512} Keys swapped with G4ABC. Direct messages are now encrypted.");
+        let texts: Vec<String> = lines(&c, "G4ABC").into_iter().map(|l| l.text).collect();
+        assert_eq!(
+            texts,
+            vec![
+                "\u{1f512} Encryption on for G4ABC. Key ABCD EFGH IJKL.".to_string(),
+                "\u{1f512} Keys swapped with G4ABC. Direct messages are now encrypted.".to_string(),
+            ]
+        );
     }
 
     /// The phone's Signal report button: the same request as `/report CALL`.

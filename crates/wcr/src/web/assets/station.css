@@ -222,6 +222,8 @@ main.wide { max-width: 1100px; }
 .conv-head { display: flex; align-items: center; gap: 8px; }
 .conv-head h2 { margin: 0; flex: 1; font-family: var(--mono); }
 .conv-head .back { display: none; }
+button.lock.on { color: var(--green); }
+.m-lock { align-items: center; gap: 8px; }
 .key summary { cursor: pointer; }
 .key .facts { position: absolute; right: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; z-index: 2; font-size: 13px; }
 .lines { list-style: none; margin: 8px 0; padding: 0; flex: 1; overflow-y: auto; overflow-wrap: anywhere; }
@@ -301,6 +303,9 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   .app.in-conv .conv { display: flex; }
   .app.in-conv .convs { display: none; }
   .conv-head .back { display: inline-block; }
+  /* Phones: the padlock shows only its icon, so the chat head stays one row. */
+  .conv-head button { white-space: nowrap; }
+  #conv-lock .label { display: none; }
   .conv { height: calc(100dvh - 160px); }
   /* iPhone Safari zooms the page into any box under 16 px when you tap it. */
   input, textarea, select { font-size: 16px; }

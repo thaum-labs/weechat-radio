@@ -1799,12 +1799,7 @@ impl GuiApp {
                         }
                     } else {
                         // `/encrypt` answers: the words after the state.
-                        let s = match s.split_once(" · ") {
-                            Some((head, words)) if head.starts_with("encrypt ") => {
-                                words.to_string()
-                            }
-                            _ => s,
-                        };
+                        let s = crate::chat_line::encrypt_answer(&s).unwrap_or(s);
                         self.chat
                             .push(ChatLine::sys(s, self.active_channel.clone()));
                     }

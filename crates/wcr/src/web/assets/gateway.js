@@ -539,6 +539,7 @@ function draw(d) {
   drawFileSend(d.file_send, s);
   drawDuty(d.duty, s);
   drawBtFast(d.bt_vhf_fast);
+  drawEnc(d.encrypt);
   drawRadio(running, s);
   drawLists(d);
   drawDiagnostics(d);
@@ -888,6 +889,70 @@ $("btfast-save").addEventListener("click", async () => {
   } finally {
     setTimeout(poll, 500);
   }
+});
+
+// Encryption by default (2026-12). Saved in wcr.toml as [encryption].
+// Switching it on shows the licence warning first, until accepted once.
+let encEdited = false;
+let encState = null;
+
+function drawEnc(g) {
+  encState = g || null;
+  const box = $("enc-box");
+  box.hidden = !g;
+  if (box.hidden) return;
+  if (!encEdited) $("enc-on").checked = !!g.on;
+}
+
+function encWarning(onYes) {
+  const d = document.createElement("dialog");
+  d.className = "ask";
+  d.setAttribute("aria-label", "Encryption and your licence");
+  const h = document.createElement("h2");
+  h.textContent = "Encryption and your licence";
+  const p = document.createElement("p");
+  p.textContent = encState.warning;
+  const row = document.createElement("div");
+  row.className = "row";
+  const yes = document.createElement("button");
+  yes.className = "primary";
+  yes.type = "button";
+  yes.textContent = "I understand, switch on";
+  const no = document.createElement("button");
+  no.className = "quiet";
+  no.type = "button";
+  no.textContent = "Cancel";
+  yes.onclick = () => { d.close(); onYes(); };
+  no.onclick = () => d.close();
+  d.addEventListener("close", () => d.remove());
+  row.append(yes, no);
+  d.append(h, p, row);
+  document.body.append(d);
+  d.showModal();
+}
+
+$("enc-on").addEventListener("change", () => { encEdited = true; });
+$("enc-save").addEventListener("click", () => {
+  const value = $("enc-on").checked ? "on" : "off";
+  const save = async () => {
+    $("action").textContent = "Saving encryption setting…";
+    try {
+      const r = await fetch("/api/station/setting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ what: "encrypt_default", value }),
+      });
+      const d = await r.json().catch(() => ({}));
+      $("action").textContent = r.ok
+        ? `Encryption by default ${value}.`
+        : d.error || "could not save the encryption setting";
+      if (r.ok) encEdited = false;
+    } finally {
+      setTimeout(poll, 500);
+    }
+  };
+  if (value === "on" && encState && !encState.accepted) encWarning(save);
+  else save();
 });
 
 let shown = {};

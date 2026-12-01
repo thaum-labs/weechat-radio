@@ -431,6 +431,9 @@ async fn setting(State(web): State<Web>, Json(b): Json<SettingBody>) -> Response
     if b.what == "bt_vhf_fast" {
         return set_bt_vhf_fast(&web, &b.value);
     }
+    if b.what == "encrypt_default" {
+        return set_encrypt_default(&web, &b.value);
+    }
     if b.what == "freq" {
         return set_dial(&web, &b.value);
     }
@@ -571,6 +574,40 @@ fn set_bt_vhf_fast(web: &Web, value: &str) -> Response {
         .radio_setting("bt_vhf_fast", if on { "on" } else { "off" });
     web.station.note(&format!(
         "experimental vhf-fast over Bluetooth turned {} on the web page",
+        if on { "on" } else { "off" }
+    ));
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// Save the encryption default in wcr.toml and, when the station runs, use
+/// it now. "on" is sent only after the page showed the licence warning, so
+/// it also records the warning as accepted. Saved while stopped too.
+fn set_encrypt_default(web: &Web, value: &str) -> Response {
+    let bad = |e: String| (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+    let on = match crate::config::parse_on_off(value) {
+        Ok(on) => on,
+        Err(e) => return bad(e),
+    };
+    let mut cfg = match Config::load(&web.cfg_path) {
+        Ok(c) => c,
+        Err(e) => return bad(e.to_string()),
+    };
+    cfg.encryption.default_on = on;
+    if on {
+        cfg.encryption.warning_accepted = true;
+    }
+    if let Err(e) = cfg.save(&web.cfg_path) {
+        return bad(e.to_string());
+    }
+    // Not an error while stopped: the saved value is used at the next Start.
+    if on {
+        let _ = web.chat.radio_setting("encrypt", "accept");
+    }
+    let _ = web
+        .chat
+        .radio_setting("encrypt", if on { "default on" } else { "default off" });
+    web.station.note(&format!(
+        "encryption default turned {} on the web page",
         if on { "on" } else { "off" }
     ));
     Json(json!({ "ok": true })).into_response()
@@ -771,7 +808,16 @@ async fn gateway(State(web): State<Web>) -> Json<Value> {
         .as_ref()
         .filter(|c| c.modem.is_bt_audio())
         .map(|c| json!({ "on": c.modem.experimental_bt_vhf_fast, "warning": crate::btaudio::VHF_FAST_WARNING }));
+    // Encryption (2026-12), from wcr.toml so it shows while stopped.
+    let encrypt = cfg.as_ref().map(|c| {
+        json!({
+            "on": c.encryption.default_on,
+            "accepted": c.encryption.warning_accepted,
+            "warning": crate::sealing::words::WARNING,
+        })
+    });
     Json(json!({
+        "encrypt": encrypt,
         "file_send": file_send,
         "duty": duty,
         "bt_vhf_fast": bt_vhf_fast,
@@ -996,6 +1042,11 @@ async fn stations(State(web): State<Web>) -> Json<Value> {
         "mode": status["mode"],
         "preset": status["preset"],
         "heard": heard,
+        "encrypt": {
+            "accepted": status["encrypt_accepted"],
+            "default": status["encrypt_default"],
+            "chats": status["encrypt_chats"],
+        },
         "now": chrono::Utc::now().timestamp(),
     }))
 }
@@ -1084,6 +1135,7 @@ async fn mail_send(State(web): State<Web>, Json(b): Json<Value>) -> Response {
         "subject": b["subject"],
         "body": b["body"],
         "files": b["files"],
+        "sealed": b["sealed"],
     });
     web.local_post("/mail/compose", body).await
 }

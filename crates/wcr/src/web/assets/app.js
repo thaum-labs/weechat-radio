@@ -151,8 +151,115 @@ function onEvent(ev) {
     forget(ev.conv);
   } else if (ev.type === "notice") {
     $("chat-note").textContent = ev.text;
+    // A key swap or padlock change: the padlock may read differently now.
+    if (/\u{1f512}|\u{1f513}|\u{1f511}|ncryption/u.test(ev.text || "")) loadEnc();
   }
 }
+
+// ---------- encryption (2026-12) ----------
+// The padlock in a direct chat and in New mail. The station holds the state
+// (/api/stations "encrypt"); the licence warning is accepted once.
+let enc = { accepted: false, def: false, chats: {}, known: false };
+
+async function loadEnc() {
+  try {
+    const e = (await getJson("/api/stations")).encrypt || {};
+    enc = { accepted: !!e.accepted, def: !!e.default, chats: e.chats || {}, known: e.accepted !== null && e.accepted !== undefined };
+  } catch (_) { /* keep the last */ }
+  drawLock();
+  drawMailLock();
+}
+
+function sealedFor(call) {
+  const c = enc.chats[call.toUpperCase()];
+  return enc.accepted && (c === undefined ? enc.def : !!c);
+}
+
+const ENC_WARNING = "Encryption may be illegal on your band. Amateur licences in the UK, the US and most countries forbid messages that hide their meaning. Only switch this on where your licence and band rules allow it. You are responsible for how you use it.";
+
+// The licence warning; on yes the station records it, then `onYes` runs.
+function askEncrypt(onYes) {
+  const d = el("dialog", "ask");
+  d.setAttribute("aria-label", "Encryption and your licence");
+  d.append(el("h2", "", "Encryption and your licence"), el("p", "", ENC_WARNING));
+  const row = el("div", "row");
+  const yes = el("button", "primary", "I understand, switch on");
+  yes.type = "button";
+  const no = el("button", "quiet", "Cancel");
+  no.type = "button";
+  yes.onclick = async () => {
+    d.close();
+    try {
+      await post("/api/station/setting", { what: "encrypt", value: "accept" });
+      enc.accepted = true;
+      onYes();
+    } catch (err) {
+      $("chat-note").textContent = err.message;
+    }
+  };
+  no.onclick = () => d.close();
+  d.addEventListener("close", () => d.remove());
+  row.append(yes, no);
+  d.append(row);
+  document.body.append(d);
+  d.showModal();
+  no.focus();
+}
+
+function drawLock() {
+  const b = $("conv-lock");
+  const id = chat.active;
+  b.hidden = isGroup(id) || !enc.known;
+  if (b.hidden) return;
+  const on = sealedFor(id);
+  b.replaceChildren(document.createTextNode(on ? "\u{1f512}" : "\u{1f513}"), el("span", "label", on ? " Encrypted" : " Plain"));
+  b.setAttribute("aria-label", on ? "Encrypted" : "Plain");
+  b.classList.toggle("on", on);
+  b.title = on
+    ? "Messages and files to this station are encrypted. Click to send plain text instead."
+    : "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message.";
+}
+
+$("conv-lock").onclick = () => {
+  const id = chat.active;
+  const on = !sealedFor(id);
+  const go = async () => {
+    try {
+      await post("/api/station/setting", { what: "encrypt", value: `${id} ${on ? "on" : "off"}` });
+      enc.chats[id.toUpperCase()] = on;
+      drawLock();
+      setTimeout(loadEnc, 1000);
+    } catch (err) {
+      $("chat-note").textContent = err.message;
+    }
+  };
+  if (on && !enc.accepted) askEncrypt(go);
+  else go();
+};
+
+// New mail: null follows the station's default until the padlock is clicked.
+// Only Radio+ mail goes over the air, so only Radio+ shows it.
+let mailSealed = null;
+function mailSealedNow() {
+  return enc.accepted && (mailSealed === null ? enc.def : mailSealed);
+}
+function drawMailLock() {
+  const row = $("m-lock-row");
+  row.hidden = mailMode !== "radio-plus" || !enc.known;
+  if (row.hidden) return;
+  const on = mailSealedNow();
+  $("m-lock").textContent = on ? "\u{1f512} Encrypted" : "\u{1f513} Plain";
+  $("m-lock").classList.toggle("on", on);
+  $("m-lock-words").textContent = on
+    ? "Encrypted over the radio. Your mail gateway opens it to send it on, like any mail server."
+    : "Goes as plain text over the radio.";
+}
+$("m-lock").onclick = () => {
+  const on = !mailSealedNow();
+  const go = () => { mailSealed = on; drawMailLock(); };
+  if (on && !enc.accepted) askEncrypt(go);
+  else go();
+};
 
 // The "sending NAME to CALL: … [ok] on the file line means …" note goes
 // once that file line shows [ok] or [no] (QA #365 rc11).
@@ -392,6 +499,7 @@ function openConv(id) {
   chat.unread.delete(id);
   $("conv-title").textContent = id;
   drawRemove();
+  drawLock();
   document.body.classList.add("in-conv");
   $("chat-note").textContent = "";
   drawAttach();
@@ -774,7 +882,7 @@ function drawMail(m) {
   openMail = m;
   $("mail-close").textContent = `‹ ${FOLDER_NAMES[$("folder").value] || "Back"}`;
   $("mv-subject").textContent = m.subject || "(no subject)";
-  $("mv-who").textContent = `${m.from_addr} → ${m.to_addr} · ${clock(m.ts)}`;
+  $("mv-who").textContent = `${m.from_addr} → ${m.to_addr} · ${clock(m.ts)}${m.sealed ? " · \u{1f512} encrypted over the radio" : ""}`;
   const st = m.status || {};
   const p = $("mv-status");
   p.replaceChildren();
@@ -860,7 +968,9 @@ function newMail(to, subject) {
   $("m-subject").value = subject || "";
   $("m-body").value = "";
   mailPicks = [];
+  mailSealed = null;
   drawMailFiles();
+  loadEnc();
   (to ? $("m-body") : $("m-to")).focus();
 }
 $("new-mail").onclick = () => newMail("", "");
@@ -993,6 +1103,7 @@ $("mail-form").onsubmit = async (e) => {
       subject: $("m-subject").value,
       body: $("m-body").value,
       files: mailPicks.map((p) => ({ name: p.name, data: p.data })),
+      sealed: mailMode === "radio-plus" ? mailSealed : null,
     };
     await post("/api/mail/send", send);
     mailPane("home");
@@ -1129,6 +1240,7 @@ drawRemove();
 drawAttach();
 connect();
 loadStations();
+loadEnc();
 let first = "chat";
 try { first = localStorage.getItem("wcr-tab") || "chat"; } catch (_) { /* private mode */ }
 if (!TABS.includes(first)) first = "chat";

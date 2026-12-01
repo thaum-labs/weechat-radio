@@ -700,6 +700,18 @@ pub(crate) fn parse_peer_notice(line: &str) -> Option<(String, String)> {
     Some((peer, cmd.split_once(" :")?.1.to_string()))
 }
 
+/// The station's answer to `/encrypt` in a direct chat, as the words to show:
+/// `encrypt G4ABC on key ABCD EFGH IJKL · 🔒 Encryption on for G4ABC.` →
+/// `🔒 Encryption on for G4ABC. Key ABCD EFGH IJKL.` None for other notices.
+pub(crate) fn encrypt_answer(note: &str) -> Option<String> {
+    let (head, words) = note.split_once(" · ")?;
+    let head = head.strip_prefix("encrypt ")?;
+    Some(match head.split_once(" key ") {
+        Some((_, code)) => format!("{words} Key {code}."),
+        None => words.to_string(),
+    })
+}
+
 pub(crate) fn parse_notice(line: &str) -> Option<String> {
     let rest = irc_payload(line).strip_prefix(':')?;
     let (_, cmd) = rest.split_once(' ')?;
