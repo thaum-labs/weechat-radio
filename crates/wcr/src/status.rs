@@ -188,6 +188,16 @@ pub struct StatusSnapshot {
     /// Bluetooth audio radio. Only matters when `ptt` is `bluetooth`.
     #[serde(default)]
     pub bt_vhf_fast: bool,
+    /// `[encryption] warning_accepted`: the user accepted the legal warning.
+    #[serde(default)]
+    pub encrypt_accepted: bool,
+    /// `[encryption] default_on`: new direct chats and mail start sealed.
+    #[serde(default)]
+    pub encrypt_default: bool,
+    /// Direct chats whose padlock the user set, by callsign. A chat not
+    /// listed follows `encrypt_default`.
+    #[serde(default)]
+    pub encrypt_chats: std::collections::BTreeMap<String, bool>,
     /// Frames this process has relayed for another station (not our own sends).
     /// Repeats of the same message each count.
     #[serde(default)]
@@ -359,6 +369,16 @@ impl HeardBrief {
 }
 
 impl StatusSnapshot {
+    /// Whether a direct line to `peer` goes sealed (the padlock is closed).
+    pub fn sealed_for(&self, peer: &str) -> bool {
+        self.encrypt_accepted
+            && self
+                .encrypt_chats
+                .get(&peer.to_ascii_uppercase())
+                .copied()
+                .unwrap_or(self.encrypt_default)
+    }
+
     /// What the preset line says while a changed preset is not yet live
     /// (#365 rc4): "restarting modem…" while the station restarts modem73
     /// itself, "stop and start to apply" only when that restart failed.
@@ -764,6 +784,9 @@ impl Default for StatusSnapshot {
             file_send: String::new(),
             duty: String::new(),
             bt_vhf_fast: false,
+            encrypt_accepted: false,
+            encrypt_default: false,
+            encrypt_chats: std::collections::BTreeMap::new(),
             relayed: 0,
             relayed_unique: 0,
             pid: std::process::id(),

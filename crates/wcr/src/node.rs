@@ -420,6 +420,8 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
         s.file_send = cfg.rf.file_send.clone();
         s.duty = cfg.rf.duty.clone();
         s.bt_vhf_fast = cfg.modem.experimental_bt_vhf_fast;
+        s.encrypt_accepted = cfg.encryption.warning_accepted;
+        s.encrypt_default = cfg.encryption.default_on;
     }
 
     // Bind chat and status before opening the store. A locked SQLite (old
@@ -468,6 +470,7 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
         cfg.store.max_age_hours,
         cfg.store.max_msgs,
     )?);
+    snap.lock().encrypt_chats = store.chat_seals().unwrap_or_default().into_iter().collect();
 
     let (tel_tx, tel_rx) = broadcast::channel::<TelemetryEvent>(64);
     if cfg.reports_telemetry() {
@@ -2226,9 +2229,28 @@ async fn sealed_line_unopened(rt: &Runtime, env: &Envelope) {
     }
 }
 
+/// The padlock settings in the status snapshot, for the apps.
+fn refresh_encrypt_snap(rt: &Runtime) {
+    let (accepted, default_on) = {
+        let c = rt.cfg.lock();
+        (c.encryption.warning_accepted, c.encryption.default_on)
+    };
+    let chats = rt.store.chat_seals().unwrap_or_default();
+    let mut s = rt.snap.lock();
+    s.encrypt_accepted = accepted;
+    s.encrypt_default = default_on;
+    s.encrypt_chats = chats.into_iter().collect();
+}
+
 /// `encrypt …` from a chat window: the padlock on a direct chat, the
 /// station default, or accepting the warning.
 fn encrypt_cmd(rt: &Runtime, args: &[&str]) -> String {
+    let reply = encrypt_cmd_inner(rt, args);
+    refresh_encrypt_snap(rt);
+    reply
+}
+
+fn encrypt_cmd_inner(rt: &Runtime, args: &[&str]) -> String {
     use crate::sealing::words;
     let first = args
         .first()

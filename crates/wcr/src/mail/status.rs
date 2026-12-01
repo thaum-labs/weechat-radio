@@ -365,6 +365,7 @@ mod tests {
         let view = MailView {
             files: Vec::new(),
             keyed: 0,
+            sealed: false,
             row: row("sent", "delivered"),
             status: mail_status(&row("sent", "delivered"), &[], 0, true),
             hops: vec![hop("sent", 7)],

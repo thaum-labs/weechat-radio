@@ -368,6 +368,19 @@ impl Store {
         Ok(on.map(|v| v != 0))
     }
 
+    /// Every direct chat padlock the user set.
+    pub fn chat_seals(&self) -> Result<Vec<(String, bool)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT callsign, sealed FROM chat_seal")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0))
+            })?
+            .filter_map(|r| r.ok())
+            .collect();
+        Ok(rows)
+    }
+
     pub fn set_chat_seal(&self, callsign: &str, on: bool) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
