@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/docs.css?v=6" />
+  <link rel="stylesheet" href="/docs.css?v=7" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -89,33 +89,125 @@
       <section class="article-section" aria-labelledby="swapH">
         <h2 id="swapH">How the keys swap themselves</h2>
         <p>Every station already has its own key pair, made the first time it ran. One half is <strong>private</strong> and never leaves the computer, Pi or phone. The other half is <strong>public</strong>: it is safe for anyone to hear.</p>
-        <svg class="enc-dgm" viewBox="0 0 640 230" style="display:block;width:100%;max-width:640px;height:auto;margin:16px 0" role="img" aria-labelledby="encDgmT">
-          <title id="encDgmT">M7ABC and G4XYZ send each other only their public keys. Each works out the same secret on its own. The secret never goes on the air.</title>
-          <g font-family="Fira Mono, ui-monospace, monospace" font-size="14">
-            <rect x="10" y="20" width="170" height="190" rx="6" fill="none" stroke="#7d9bff" />
-            <text x="95" y="48" text-anchor="middle" fill="#d8d0e8">M7ABC</text>
-            <text x="95" y="86" text-anchor="middle" fill="#857e93" font-size="12">private key (stays)</text>
-            <text x="95" y="108" text-anchor="middle" fill="#ffbf00" font-size="12">public key A</text>
-            <text x="95" y="170" text-anchor="middle" fill="#39ff14" font-size="12">same secret</text>
-            <text x="95" y="188" text-anchor="middle" fill="#39ff14" font-size="18">🔒</text>
-            <rect x="460" y="20" width="170" height="190" rx="6" fill="none" stroke="#7d9bff" />
-            <text x="545" y="48" text-anchor="middle" fill="#d8d0e8">G4XYZ</text>
-            <text x="545" y="86" text-anchor="middle" fill="#857e93" font-size="12">private key (stays)</text>
-            <text x="545" y="108" text-anchor="middle" fill="#c4b5fd" font-size="12">public key B</text>
-            <text x="545" y="170" text-anchor="middle" fill="#39ff14" font-size="12">same secret</text>
-            <text x="545" y="188" text-anchor="middle" fill="#39ff14" font-size="18">🔒</text>
-            <line x1="190" y1="80" x2="448" y2="80" stroke="#ffbf00" stroke-width="2" />
-            <path d="M448 74 L458 80 L448 86" fill="#ffbf00" />
-            <text x="320" y="70" text-anchor="middle" fill="#ffbf00" font-size="12">1. key ask + public key A</text>
-            <line x1="450" y1="122" x2="192" y2="122" stroke="#c4b5fd" stroke-width="2" />
-            <path d="M192 116 L182 122 L192 128" fill="#c4b5fd" />
-            <text x="320" y="112" text-anchor="middle" fill="#c4b5fd" font-size="12">2. answer + public key B</text>
-            <line x1="190" y1="180" x2="448" y2="180" stroke="#39ff14" stroke-width="2" stroke-dasharray="6 5" />
-            <path d="M448 174 L458 180 L448 186" fill="#39ff14" />
-            <text x="320" y="170" text-anchor="middle" fill="#39ff14" font-size="12">3. your message, sealed</text>
-            <text x="320" y="205" text-anchor="middle" fill="#857e93" font-size="11">the secret itself never goes on the air</text>
-          </g>
-        </svg>
+        <figure class="diagram live-dgm enc-dgm" data-live-dgm>
+          <div class="live-dgm__body">
+            <div class="live-dgm__pic">
+              <div class="dgm-wrap">
+<svg class="dgm" viewBox="0 0 440 330" role="img" aria-labelledby="encSwT encSwD">
+<title id="encSwT">How two stations swap keys and send a sealed message</title>
+<desc id="encSwD">M7ABC types a message with the padlock on. It has no key for G4XYZ yet, so the message waits. M7ABC sends a key ask with its public key; G4XYZ keeps that key and answers by itself with its own public key. Each station mixes its own private key with the other's public key and gets the same secret, which never goes on the air. The message then goes out sealed: anyone listening hears both callsigns, both public keys and scrambled bytes, but cannot read it. G4XYZ opens it and shows it with a padlock, and its receipt turns M7ABC's line to [ok].</desc>
+<defs>
+<symbol id="encLock" viewBox="0 0 10 12"><path d="M2.6 5.2 V3.6 a2.4 2.4 0 0 1 4.8 0 V5.2" fill="none" stroke="currentColor" stroke-width="1.4" /><rect x="1" y="5.2" width="8" height="6.3" rx="1.2" fill="currentColor" /></symbol>
+</defs>
+
+<!-- M7ABC: computer, keys, radio -->
+<g data-node="pc-a">
+<rect class="box accent screen" x="22" y="14" width="156" height="86" />
+<path class="laptop-base" d="M10 100 H190 L198 110 H2 Z" />
+<text class="sub" x="32" y="31">M7ABC</text>
+<use class="enc-lock" href="#encLock" x="160" y="21" width="9" height="11" />
+<text class="scr" data-show="a-msg" x="32" y="54">&lt;M7ABC&gt; hut 8?</text>
+<g class="slot"><text class="scr-dim" data-show="a-msg" x="144" y="54">[..]</text><text class="scr ok" data-show="a-ok" x="144" y="54">[ok]</text></g>
+<g class="slot"><text class="scr-dim" data-show="a-swap" x="32" y="72">swapping keys…</text><text class="scr ok" data-show="a-swapped" x="32" y="72">keys swapped</text></g>
+<text class="scr-input" x="32" y="91">&gt; _</text>
+</g>
+<g data-node="keys-a">
+<rect class="box off" x="22" y="120" width="156" height="82" rx="4" />
+<text class="scr-dim" x="32" y="139">private A (stays)</text>
+<text class="scr enc-ka" x="32" y="156">public A</text>
+<text class="scr enc-kb" data-show="a-kb" x="32" y="173">+ public B</text>
+<g data-show="a-sec"><text class="scr enc-sec" x="32" y="191">= secret</text><use class="enc-lock" href="#encLock" x="94" y="181" width="9" height="11" /></g>
+</g>
+<g class="seg seg-sound" data-seg="a-link"><path class="wire" d="M96 204 V236" /><path class="pkt" d="M96 204 V236" /></g>
+<g class="radio" data-node="radio-a">
+<line class="antenna" x1="112" y1="236" x2="112" y2="224" />
+<circle class="antenna-tip" cx="112" cy="222" r="2.5" />
+<rect class="box orange" x="78" y="236" width="40" height="60" rx="5" />
+<circle class="led" cx="108" cy="246" r="3" />
+<path class="grille" d="M86 270 H110 M86 277 H110 M86 284 H110" />
+</g>
+
+<!-- G4XYZ: computer, keys, radio -->
+<g data-node="pc-b">
+<rect class="box accent screen" x="262" y="14" width="156" height="86" />
+<path class="laptop-base" d="M250 100 H430 L438 110 H242 Z" />
+<text class="sub" x="272" y="31">G4XYZ</text>
+<g data-show="b-msg"><use class="enc-lock" href="#encLock" x="272" y="45" width="9" height="11" /><text class="scr" x="285" y="54">&lt;M7ABC&gt; hut 8?</text></g>
+<text class="scr-dim" data-show="b-plain" x="272" y="72">your replies: plain</text>
+<text class="scr-input" x="272" y="91">&gt; _</text>
+</g>
+<g data-node="keys-b">
+<rect class="box off" x="262" y="120" width="156" height="82" rx="4" />
+<text class="scr-dim" x="272" y="139">private B (stays)</text>
+<text class="scr enc-kb" x="272" y="156">public B</text>
+<text class="scr enc-ka" data-show="b-ka" x="272" y="173">+ public A</text>
+<g data-show="b-sec"><text class="scr enc-sec" x="272" y="191">= secret</text><use class="enc-lock" href="#encLock" x="334" y="181" width="9" height="11" /></g>
+</g>
+<g class="seg seg-sound" data-seg="b-link"><path class="wire" d="M344 236 V204" /><path class="pkt" d="M344 236 V204" /></g>
+<g class="radio" data-node="radio-b">
+<line class="antenna" x1="328" y1="236" x2="328" y2="224" />
+<circle class="antenna-tip" cx="328" cy="222" r="2.5" />
+<rect class="box orange" x="322" y="236" width="40" height="60" rx="5" />
+<circle class="led" cx="352" cy="246" r="3" />
+<path class="grille" d="M330 270 H354 M330 277 H354 M330 284 H354" />
+</g>
+
+<!-- on the air -->
+<g class="seg seg-rf" data-seg="rf"><path class="rf" d="M118 222 q6 -5 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0" /><path class="pkt" d="M118 222 q6 -5 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0" /></g>
+<g class="slot">
+<text class="sub enc-ka" data-show="air-ask" x="220" y="212" text-anchor="middle">key ask + public A</text>
+<text class="sub enc-kb" data-show="air-ans" x="220" y="212" text-anchor="middle">answer + public B</text>
+<text class="sub on-rf" data-show="air-msg" x="220" y="212" text-anchor="middle">sealed: 7f 3a 9c e1 0b…</text>
+<text class="sub on-rf" data-show="air-ack" x="220" y="212" text-anchor="middle">receipt</text>
+</g>
+
+<!-- anyone listening -->
+<g data-node="ear">
+<line class="antenna" x1="220" y1="248" x2="220" y2="236" />
+<circle class="antenna-tip" cx="220" cy="234" r="2.5" />
+<rect class="box off" x="146" y="248" width="148" height="58" rx="4" />
+<text class="sub" x="220" y="264" text-anchor="middle">anyone listening</text>
+<g class="slot">
+<text class="scr-dim" data-show="ear-ka" x="220" y="281" text-anchor="middle">public A</text>
+<text class="scr-dim" data-show="ear-kb" x="220" y="281" text-anchor="middle">public A, public B</text>
+<text class="scr-dim" data-show="ear-msg" x="220" y="281" text-anchor="middle">M7ABC → G4XYZ</text>
+</g>
+<text class="scr-dim" data-show="ear-msg" x="220" y="297" text-anchor="middle">7f 3a 9c e1 0b…</text>
+</g>
+<text class="sub" x="220" y="324" text-anchor="middle">the secret itself never goes on the air</text>
+</svg>
+              </div>
+              <div class="live-status">
+                <p class="live-status__text" data-live-status aria-live="polite"></p>
+                <button type="button" class="btn-replay" data-live-replay hidden>Replay</button>
+              </div>
+            </div>
+            <div class="live-dgm__text">
+              <div class="setup-panel">
+                <h3>One swap, then every line sealed</h3>
+                <p>Only the <strong>public</strong> halves go on the air. Each <strong>private</strong> key stays on its own computer, Pi or phone.</p>
+                <p>Mixing your private key with their public key gives exactly the same secret as mixing their private key with yours. A listener hears both public keys but cannot make the secret from them.</p>
+                <p class="setup-note">The swap happens once. After that every direct line between you is sealed straight away, with no extra frames.</p>
+              </div>
+            </div>
+          </div>
+          <script type="application/json" data-live-steps>
+          {
+            "main": {
+              "done": "Keys swapped once. The message went sealed, G4XYZ read it, and M7ABC shows [ok].",
+              "steps": [
+                { "say": "M7ABC types a message with the padlock on. It has no key for G4XYZ yet, so the message waits.", "on": ["pc-a"], "show": ["a-msg", "a-swap"], "ms": 2600 },
+                { "say": "M7ABC sends a key ask with its public key. The private key stays at home.", "segs": ["a-link", "rf"], "chain": true, "on": ["keys-a", "radio-a"], "show": ["air-ask", "ear-ka"], "ms": 2600 },
+                { "say": "G4XYZ keeps that key and answers by itself with its own public key. Nobody needs to be at the keyboard.", "segs": ["b-link", "<rf", "<a-link"], "chain": true, "on": ["keys-b", "radio-b"], "show": ["b-ka", "air-ans", "ear-kb"], "ms": 3400 },
+                { "say": "Each station mixes its own private key with the other's public key. Both get the same secret, without sending it.", "on": ["keys-a", "keys-b"], "show": ["a-kb", "a-sec", "b-sec"], "ms": 3200 },
+                { "say": "Keys swapped. The message goes out sealed. A listener hears the callsigns and scrambled bytes.", "segs": ["a-link", "rf", "b-link"], "chain": true, "on": ["radio-a", "ear"], "show": ["a-swapped", "air-msg", "ear-msg"], "ms": 3400 },
+                { "say": "G4XYZ opens it with the same secret and shows it with a padlock.", "on": ["pc-b", "keys-b"], "show": ["b-msg"], "ms": 2400 },
+                { "say": "Its receipt comes back and M7ABC shows [ok]. G4XYZ's own replies stay plain until its operator switches on the padlock too.", "segs": ["b-link", "<rf", "<a-link"], "chain": true, "on": ["radio-b"], "show": ["air-ack", "a-ok", "b-plain"], "ms": 3400 }
+              ]
+            }
+          }
+          </script>
+        </figure>
         <ol class="steps">
           <li><p class="step-title">You type the first message</p><p>The padlock is closed and your station has never heard the other station's key, so the message waits. The chat says <em>Swapping encryption keys with G4XYZ</em>.</p></li>
           <li><p class="step-title">Your station sends a key ask</p><p>A short frame with your public key in it. It goes out up to three times, spaced like normal retries, until the other station answers.</p></li>
@@ -166,5 +258,6 @@
   <script src="/copy.js?v=1"></script>
   <script src="/shell.js?v=15"></script>
   <script src="/articles.js?v=12"></script>
+  <script src="/live-dgm.js?v=3"></script>
 </body>
 </html>
