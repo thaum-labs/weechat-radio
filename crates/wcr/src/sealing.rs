@@ -228,6 +228,12 @@ pub mod words {
         format!("\u{1f512} A message from {peer} could not be opened. Swapping keys again; it will come through on {peer}'s next try.")
     }
 
+    pub fn file_needs_keys(peer: &str) -> String {
+        format!(
+            "this chat is encrypted and keys with {peer} are not swapped yet: send {peer} a message first, then the file"
+        )
+    }
+
     pub fn padlock(peer: &str, on: bool) -> String {
         if on {
             format!("\u{1f512} Encryption on for {peer}.")

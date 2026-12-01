@@ -2039,11 +2039,10 @@ fn seal_envelope(env: &mut Envelope, key: &crate::proto::seal::PairKey) {
     env.msg_id = MsgId::compute(&env.origin, &env.dest, env.seq, &env.body);
 }
 
-/// A sealed line addressed to us, opened. `None` when we cannot open it.
-fn open_sealed(rt: &Runtime, env: &Envelope) -> Option<String> {
+/// A sealed frame addressed to us, opened. `None` when we cannot open it.
+fn open_sealed_bytes(rt: &Runtime, env: &Envelope) -> Option<Vec<u8>> {
     let key = pair_key_for(rt, env.origin.as_str())?;
-    let plain = key.open(&seal_header(env), &env.body)?;
-    Some(String::from_utf8_lossy(&plain).into_owned())
+    key.open(&seal_header(env), &env.body)
 }
 
 /// Hold a typed line until `peer`'s key arrives. The first ask goes on the
@@ -2359,10 +2358,27 @@ async fn send_file(rt: &Runtime, target: &str, path: &str) -> Result<String> {
     // QA #365: on vhf-fast (or when set) every piece goes in one burst and
     // the far end reports once what it lacks.
     let burst = cfg_g.rf.file_burst(preset);
-    let limit = if burst {
+    let mut limit = if burst {
         crate::proto::file::burst_body_limit(preset)
     } else {
         crate::proto::file::body_limit(preset)
+    };
+    // A file in an encrypted chat is sealed piece by piece. It needs the
+    // keys swapped already; a message with the padlock on does that.
+    let seal_key = if seal_wanted(rt, dest.as_str()) {
+        match pair_key_for(rt, dest.as_str()) {
+            Some(k) => {
+                limit = limit.saturating_sub(crate::proto::seal::SEAL_OVERHEAD);
+                Some(k)
+            }
+            None => {
+                return Err(crate::error::Error::protocol(
+                    crate::sealing::words::file_needs_keys(dest.as_str()),
+                ))
+            }
+        }
+    } else {
+        None
     };
     let pieces = crate::proto::file::split(id, &name, &data, limit)?;
     let mut flags = Flags::new().with(FLAG_REQ_ACK);
@@ -2390,6 +2406,9 @@ async fn send_file(rt: &Runtime, target: &str, path: &str) -> Result<String> {
             flags,
         )?;
         env.kind = MsgType::File;
+        if let Some(k) = &seal_key {
+            seal_envelope(&mut env, k);
+        }
         rt.store.insert(&env, Delivery::Queued)?;
         // Track before the frame goes out, so a fast receipt is counted.
         piece_ids.push(env.msg_id.hex());
@@ -4081,7 +4100,12 @@ fn take_relay_mark(
     want && painted.insert(id)
 }
 
-async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>) -> Result<()> {
+async fn on_envelope(
+    rt: &Runtime,
+    mut env: Envelope,
+    medium: &str,
+    snr: Option<f32>,
+) -> Result<()> {
     // Safety net: mail frames are WCRM and demuxed before decode. A Mail
     // envelope must not enter chat delivery, retry, or the air queue.
     if env.kind == MsgType::Mail {
@@ -4180,9 +4204,17 @@ async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>
     // no receipt. We send our key instead, and the sender's next try opens.
     let for_us_direct =
         !env.flags.group() && env.dest.as_str().eq_ignore_ascii_case(&rt.engine.our_call);
-    let opened = if env.flags.sealed() && for_us_direct && env.kind == MsgType::Msg {
-        match open_sealed(rt, &env) {
-            Some(text) => Some(text),
+    let opened = if env.flags.sealed()
+        && for_us_direct
+        && matches!(env.kind, MsgType::Msg | MsgType::File)
+    {
+        match open_sealed_bytes(rt, &env) {
+            // A file piece is opened in place: the file code reads the body.
+            Some(plain) if env.kind == MsgType::File => {
+                env.body = plain;
+                None
+            }
+            Some(plain) => Some(String::from_utf8_lossy(&plain).into_owned()),
             None => {
                 sealed_line_unopened(rt, &env).await;
                 return Ok(());

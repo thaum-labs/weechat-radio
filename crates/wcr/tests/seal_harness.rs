@@ -471,3 +471,49 @@ async fn the_padlock_off_sends_plain_text() {
     assert!(got, "B never got the plain line{trace}");
     assert_eq!(keys, 0, "no key swap for a plain line{trace}");
 }
+
+/// A file in an encrypted chat goes sealed piece by piece once the keys are
+/// swapped, and arrives with the exact bytes.
+#[tokio::test]
+async fn a_file_in_an_encrypted_chat_goes_sealed() {
+    let _hang = watchdog(TEST_LIMIT);
+    let _suite = suite_lock().lock().await;
+    let mut pair = Pair::start_tweaked(|_, _, _| false, sealed_on).await;
+    // Before any swap the file is refused with a hint.
+    let src = scratch("src").join("notes.txt");
+    let body: Vec<u8> = "grid IO91WM, antenna up 10 m, see you on 145.500\n"
+        .repeat(30)
+        .into_bytes();
+    std::fs::write(&src, &body).unwrap();
+    pair.clients[0]
+        .send(&format!("RADIO file {B} {}", src.display()))
+        .await;
+    let refused = pair.clients[0]
+        .wait_for(10, |lines| {
+            lines
+                .iter()
+                .any(|l| l.contains("send M0BBB a message first"))
+        })
+        .await;
+    pair.clients[0].send(&format!("PRIVMSG {B} :hello")).await;
+    let swapped = pair.clients[1]
+        .wait_for(120, |lines| {
+            lines.iter().any(|l| l.contains("\u{1f512} hello"))
+        })
+        .await;
+    pair.clients[0]
+        .send(&format!("RADIO file {B} {}", src.display()))
+        .await;
+    let got = pair.clients[1]
+        .wait_for(240, |lines| lines.iter().any(|l| l.contains("saved to")))
+        .await;
+    let saved = pair.homes[1].join("files").join(A).join("notes.txt");
+    let trace = pair.trace();
+    let leaked = on_air(&pair, "antenna up");
+    pair.stop();
+    assert!(refused, "the file was not refused before the swap{trace}");
+    assert!(swapped, "the message never arrived{trace}");
+    assert!(got, "B never saved the file{trace}");
+    assert_eq!(std::fs::read(&saved).ok(), Some(body), "saved bytes differ");
+    assert!(!leaked, "file text went on the air in the clear{trace}");
+}
