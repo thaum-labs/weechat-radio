@@ -49,6 +49,12 @@ mail server. The gateway's owner could read it.
    other's public key. The secret never goes on the air.
 5. Your message goes, sealed. The keys are kept: this happens once.
 
+The other operator does not have to switch anything on to read you: their
+station answers the key ask and opens your messages by itself. Their replies
+still go as plain text until they switch on the padlock in that chat
+themselves (each operator decides about their own transmissions). The first
+time, their chat says so.
+
 If the other station never answers (out of range, or older than v1.0.28),
 the message is not sent. It never falls back to plain text by itself: open
 the padlock to send it plain.

@@ -517,3 +517,67 @@ async fn a_file_in_an_encrypted_chat_goes_sealed() {
     assert_eq!(std::fs::read(&saved).ok(), Some(body), "saved bytes differ");
     assert!(!leaked, "file text went on the air in the clear{trace}");
 }
+
+/// Only A has encryption on. B never accepted the warning: its station still
+/// answers the key ask and opens A's line, says once that B's own replies go
+/// plain, and B's reply goes on the air as plain text.
+#[tokio::test]
+async fn the_receiver_without_encryption_is_told_its_replies_go_plain() {
+    let _hang = watchdog(TEST_LIMIT);
+    let _suite = suite_lock().lock().await;
+    let mut pair = Pair::start_tweaked(
+        |_, _, _| false,
+        |cfg: &mut Config| {
+            if cfg.callsign.eq_ignore_ascii_case(A) {
+                sealed_on(cfg);
+            }
+        },
+    )
+    .await;
+    pair.clients[0]
+        .send(&format!("PRIVMSG {B} :{SECRET}"))
+        .await;
+    let told = pair.clients[1]
+        .wait_for(120, |lines| {
+            lines
+                .iter()
+                .any(|l| l.contains(&format!("\u{1f512} {SECRET}")))
+                && lines
+                    .iter()
+                    .any(|l| l.contains("Your replies still go as plain text"))
+        })
+        .await;
+    pair.clients[1]
+        .send(&format!("PRIVMSG {A} :plain reply here"))
+        .await;
+    let back = pair.clients[0]
+        .wait_for(120, |lines| {
+            lines.iter().any(|l| l.contains("plain reply here"))
+        })
+        .await;
+    let trace = pair.trace();
+    let b_lines = pair.clients[1].lines().join("\n");
+    let reply_plain = on_air(&pair, "plain reply here");
+    let leaked = on_air(&pair, "club hut");
+    pair.stop();
+    assert!(
+        told,
+        "B never got the line and the plain-replies note\n{b_lines}{trace}"
+    );
+    assert!(back, "B's reply never reached A{trace}");
+    assert!(
+        reply_plain,
+        "B's reply should go plain: B never switched encryption on{trace}"
+    );
+    assert!(
+        !leaked,
+        "A's sealed text went on the air in the clear{trace}"
+    );
+    assert_eq!(
+        b_lines
+            .matches("Your replies still go as plain text")
+            .count(),
+        1,
+        "the note shows once\n{b_lines}"
+    );
+}

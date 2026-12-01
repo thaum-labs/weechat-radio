@@ -2304,6 +2304,7 @@ fn encrypt_cmd_inner(rt: &Runtime, args: &[&str]) -> String {
                     return words::NEEDS_WARNING.to_string();
                 }
                 let _ = rt.store.set_chat_seal(&call, on);
+                rt.seal.forget_plain(&call);
             }
             let on = seal_wanted(rt, &call);
             let code = rt
@@ -4434,6 +4435,19 @@ async fn on_envelope(
                             snr.filter(|_| medium == "rf"),
                         )
                         .await;
+                    // They encrypt, we do not: say once that our replies go
+                    // plain. Each operator decides for their own transmissions.
+                    if opened.is_some()
+                        && !seal_wanted(rt, env.origin.as_str())
+                        && rt.seal.tell_plain_once(env.origin.as_str())
+                    {
+                        rt.irc
+                            .peer_notice(
+                                env.origin.as_str(),
+                                &crate::sealing::words::replies_plain(env.origin.as_str()),
+                            )
+                            .await;
+                    }
                     if env.kind == MsgType::Msg
                         && !env.flags.group()
                         && env.dest.as_str() == rt.engine.our_call
