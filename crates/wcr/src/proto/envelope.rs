@@ -84,6 +84,9 @@ pub enum MsgType {
     Frag = 10,
     /// Internet mail. Chat ignores this; the mail engine owns the body.
     Mail = 11,
+    /// A station's public key for sealed direct lines: an ask (answer me
+    /// with yours) or an answer. Older stations do not know it and drop it.
+    Key = 12,
 }
 
 impl MsgType {
@@ -101,6 +104,7 @@ impl MsgType {
             9 => Ok(Self::File),
             10 => Ok(Self::Frag),
             11 => Ok(Self::Mail),
+            12 => Ok(Self::Key),
             _ => Err(Error::protocol(format!("unknown message type {v}"))),
         }
     }
@@ -119,6 +123,7 @@ impl MsgType {
             Self::File => "file",
             Self::Frag => "frag",
             Self::Mail => "mail",
+            Self::Key => "key",
         }
     }
 }

@@ -18,6 +18,9 @@ pub const FLAG_COMPRESSED: u16 = 1 << 9;
 /// instead of a receipt per piece. Older receivers ignore it and answer
 /// each piece as before.
 pub const FLAG_BURST: u16 = 1 << 10;
+/// The body is sealed for the destination only (see [`crate::proto::seal`]).
+/// The last flag bit a v2 frame has room for.
+pub const FLAG_SEALED: u16 = 1 << 11;
 pub const FLAG_PRIORITY_SHIFT: u16 = 5;
 pub const FLAG_PRIORITY_MASK: u16 = 0b11 << FLAG_PRIORITY_SHIFT;
 
@@ -143,6 +146,10 @@ impl Flags {
     /// See [`FLAG_BURST`].
     pub fn burst(self) -> bool {
         self.has(FLAG_BURST)
+    }
+
+    pub fn sealed(self) -> bool {
+        self.has(FLAG_SEALED)
     }
 
     pub fn third_party(self) -> bool {

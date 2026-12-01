@@ -9,6 +9,17 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// What storing a station's sealing key changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerKeyChange {
+    /// First key from this station.
+    New,
+    /// The key we already had.
+    Same,
+    /// A different key replaced the one we had.
+    Changed,
+}
+
 const SCHEMA: &str = include_str!("schema.sql");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,6 +353,62 @@ impl Store {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs() as u32)
             .unwrap_or(0)
+    }
+
+    /// The padlock the user set on the direct chat with `callsign`, if any.
+    pub fn chat_seal(&self, callsign: &str) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        let on: Option<i64> = conn
+            .query_row(
+                "SELECT sealed FROM chat_seal WHERE callsign = ?1",
+                params![callsign.to_ascii_uppercase()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(on.map(|v| v != 0))
+    }
+
+    pub fn set_chat_seal(&self, callsign: &str, on: bool) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO chat_seal(callsign, sealed) VALUES(?1, ?2)
+             ON CONFLICT(callsign) DO UPDATE SET sealed = excluded.sealed",
+            params![callsign.to_ascii_uppercase(), on as i64],
+        )?;
+        Ok(())
+    }
+
+    /// The public key `callsign` sent us for sealed direct lines.
+    pub fn peer_key(&self, callsign: &str) -> Result<Option<[u8; 32]>> {
+        let conn = self.conn.lock().unwrap();
+        let key: Option<Vec<u8>> = conn
+            .query_row(
+                "SELECT pubkey FROM peer_keys WHERE callsign = ?1",
+                params![callsign.to_ascii_uppercase()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(key.and_then(|k| k.try_into().ok()))
+    }
+
+    /// Keep the key `callsign` sent us. Says whether it is new, the same as
+    /// before, or a change (a reinstall or a new device).
+    pub fn set_peer_key(&self, callsign: &str, key: &[u8; 32]) -> Result<PeerKeyChange> {
+        let call = callsign.to_ascii_uppercase();
+        let before = self.peer_key(&call)?;
+        let change = match before {
+            None => PeerKeyChange::New,
+            Some(k) if &k == key => return Ok(PeerKeyChange::Same),
+            Some(_) => PeerKeyChange::Changed,
+        };
+        let now = Self::now() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO peer_keys(callsign, pubkey, first_seen, changed_at) VALUES(?1, ?2, ?3, ?3)
+             ON CONFLICT(callsign) DO UPDATE SET pubkey = excluded.pubkey, changed_at = excluded.changed_at",
+            params![call, key.to_vec(), now],
+        )?;
+        Ok(change)
     }
 
     /// Next per-callsign sequence. One statement so two sends cannot be
@@ -1516,6 +1583,26 @@ mod tests {
         assert!(stamp.chars().nth(10) == Some(' '));
         assert!(stamp.chars().nth(13) == Some(':'));
         assert!(stamp.chars().nth(16) == Some(':'));
+    }
+
+    #[test]
+    fn a_peer_key_is_kept_and_a_new_one_reported_as_changed() {
+        let s = Store::open_memory().unwrap();
+        assert_eq!(s.peer_key("G0ABC").unwrap(), None);
+        assert_eq!(
+            s.set_peer_key("g0abc", &[1; 32]).unwrap(),
+            PeerKeyChange::New
+        );
+        assert_eq!(
+            s.set_peer_key("G0ABC", &[1; 32]).unwrap(),
+            PeerKeyChange::Same
+        );
+        assert_eq!(s.peer_key("G0ABC").unwrap(), Some([1; 32]));
+        assert_eq!(
+            s.set_peer_key("G0ABC", &[2; 32]).unwrap(),
+            PeerKeyChange::Changed
+        );
+        assert_eq!(s.peer_key("g0abc").unwrap(), Some([2; 32]));
     }
 
     #[test]

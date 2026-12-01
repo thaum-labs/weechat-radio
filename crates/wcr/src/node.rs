@@ -65,6 +65,8 @@ struct Runtime {
     cfg: Arc<Mutex<Config>>,
     store: Arc<Store>,
     keys: IdentityKeys,
+    /// Sealed direct chats: lines waiting for a key, lines not yet answered.
+    seal: Arc<crate::sealing::SealState>,
     engine: Engine,
     irc: IrcServer,
     txp: Arc<Mutex<Transports>>,
@@ -458,6 +460,9 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
     }
 
     let keys = load_or_create(&cfg.identity_key_path())?;
+    let seal = Arc::new(crate::sealing::SealState::new(
+        crate::proto::seal::SealKeys::from_identity(&keys),
+    ));
     let store = Arc::new(Store::open(
         &cfg.store.path,
         cfg.store.max_age_hours,
@@ -540,6 +545,7 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
         cfg,
         store: store.clone(),
         keys,
+        seal,
         engine,
         irc: irc.clone(),
         txp,
@@ -812,6 +818,7 @@ pub async fn run_node(mut cfg: Config, with_tui: bool) -> Result<()> {
                 }
                 // Lines that found no modem go first once it is back (QA #402).
                 send_waiting_lines(&rt_r, now, &our).await;
+                seal_tick(&rt_r, now).await;
                 refresh_quiet_peers(&rt_r, now, max_age).await;
                 if let Ok(due) = rt_r.store.retry_due(now, &our, max) {
                     let held = relay::startup_hold_s(
@@ -1820,6 +1827,7 @@ async fn send_chat_lines(
     let mut ids = Vec::new();
     let cfg_g = rt.cfg.lock().clone();
     let rf_only = rf_only && cfg_g.mode.uses_radio();
+    let typed = text;
     let had_prefix = Priority::has_prefix(text);
     let (explicit, text) = Priority::parse_prefix(text);
     let origin = Callsign::parse(&cfg_g.callsign)?;
@@ -1859,7 +1867,23 @@ async fn send_chat_lines(
     } else {
         prio.default_ttl()
     };
-    let max = MAX_BODY.min(cfg_g.relay.max_message_bytes.max(1));
+    let mut max = MAX_BODY.min(cfg_g.relay.max_message_bytes.max(1));
+    // A sealed direct line needs the far station's key first. Without it the
+    // line waits while the keys are swapped; it never goes as plain text.
+    let seal_key = if !is_group && seal_wanted(rt, dest.as_str()) {
+        match pair_key_for(rt, dest.as_str()) {
+            Some(k) => {
+                max = max.saturating_sub(crate::proto::seal::SEAL_OVERHEAD).max(1);
+                Some(k)
+            }
+            None => {
+                hold_for_key(rt, dest.as_str(), typed).await;
+                return Ok(ids);
+            }
+        }
+    } else {
+        None
+    };
     // A long line goes as pieces tagged `[i/n] ` so receivers show it as one
     // message (#365, option B); a typed tag is escaped.
     let chunks = crate::chat_parts::split(text, max);
@@ -1878,6 +1902,17 @@ async fn send_chat_lines(
             hops,
             flags,
         )?;
+        if let Some(k) = &seal_key {
+            seal_envelope(&mut env, k);
+            let client = rt.irc.origin_client().unwrap_or(0);
+            rt.seal.sent(
+                env.msg_id,
+                dest.as_str(),
+                typed,
+                client,
+                crate::proto::now_ts(),
+            );
+        }
         if cfg_g.mode.uses_internet() {
             rt.keys.sign_envelope(&mut env)?;
         }
@@ -1955,6 +1990,315 @@ async fn send_chat_lines(
         ids.push(env.msg_id);
     }
     Ok(ids)
+}
+
+// ---- Sealed (encrypted) direct chats ---------------------------------------
+//
+// A direct line is sealed when the user accepted the warning and the chat's
+// padlock (or the station default) is closed. The first sealed line to a
+// station waits while the two stations swap public keys over the air (a Key
+// ask, answered by a Key answer). It never goes as plain text instead.
+
+/// Whether a direct line to `peer` goes sealed.
+fn seal_wanted(rt: &Runtime, peer: &str) -> bool {
+    let (accepted, default_on) = {
+        let c = rt.cfg.lock();
+        (c.encryption.warning_accepted, c.encryption.default_on)
+    };
+    accepted
+        && rt
+            .store
+            .chat_seal(peer)
+            .ok()
+            .flatten()
+            .unwrap_or(default_on)
+}
+
+/// The key we share with `peer`, once it has sent us its own.
+fn pair_key_for(rt: &Runtime, peer: &str) -> Option<crate::proto::seal::PairKey> {
+    let theirs = rt.store.peer_key(peer).ok().flatten()?;
+    rt.seal.keys.pair_key(&theirs)
+}
+
+fn seal_header(env: &Envelope) -> crate::proto::seal::SealHeader<'_> {
+    crate::proto::seal::SealHeader {
+        kind: env.kind as u8,
+        origin: &env.origin,
+        dest: &env.dest,
+        seq: env.seq,
+        ts: env.ts,
+    }
+}
+
+/// Seal a new line in place. Its id follows the sealed body, as any line's
+/// id follows its body.
+fn seal_envelope(env: &mut Envelope, key: &crate::proto::seal::PairKey) {
+    let sealed = key.seal(&seal_header(env), &env.body);
+    env.body = sealed;
+    env.flags.set(crate::proto::flags::FLAG_SEALED, true);
+    env.msg_id = MsgId::compute(&env.origin, &env.dest, env.seq, &env.body);
+}
+
+/// A sealed line addressed to us, opened. `None` when we cannot open it.
+fn open_sealed(rt: &Runtime, env: &Envelope) -> Option<String> {
+    let key = pair_key_for(rt, env.origin.as_str())?;
+    let plain = key.open(&seal_header(env), &env.body)?;
+    Some(String::from_utf8_lossy(&plain).into_owned())
+}
+
+/// Hold a typed line until `peer`'s key arrives. The first ask goes on the
+/// next ARQ tick.
+async fn hold_for_key(rt: &Runtime, peer: &str, text: &str) {
+    let client = rt.irc.origin_client().unwrap_or(0);
+    let first = rt.seal.hold(
+        peer,
+        crate::sealing::WaitingLine {
+            client,
+            text: text.to_string(),
+        },
+    );
+    if first {
+        rt.irc
+            .peer_notice(peer, &crate::sealing::words::swapping(peer))
+            .await;
+    }
+}
+
+/// Send `peer` our public key: an ask (send me yours) or an answer.
+async fn send_key_frame(rt: &Runtime, peer: &str, op: crate::proto::seal::KeyOp) -> Result<()> {
+    let (mode, our) = {
+        let cfg = rt.cfg.lock();
+        (cfg.mode, cfg.callsign.clone())
+    };
+    let origin = Callsign::parse(&our)?;
+    let dest = Callsign::parse(peer)?;
+    let mut flags = Flags::new();
+    apply_mode_flags(&mut flags, mode, origin.is_guest());
+    let seq = rt.store.next_seq(origin.as_str())?;
+    let body = crate::proto::seal::key_frame_body(op, &rt.seal.keys.public());
+    let mut env = Envelope::new_msg(
+        origin,
+        dest,
+        seq,
+        body,
+        Priority::Routine.default_ttl(),
+        flags,
+    )?;
+    env.kind = MsgType::Key;
+    if mode.uses_internet() {
+        rt.keys.sign_envelope(&mut env)?;
+    }
+    tracing::info!("encryption key {op:?} to {peer}");
+    dispatch(rt, &env).await
+}
+
+/// Key asks for lines still waiting, and lines given up after the last ask.
+async fn seal_tick(rt: &Runtime, now: u32) {
+    for (peer, step) in rt.seal.due(now) {
+        match step {
+            crate::sealing::WaitStep::Ask(n) => {
+                let _ = send_key_frame(rt, &peer, crate::proto::seal::KeyOp::Ask).await;
+                let jitter = rt.cfg.lock().rf.retry_jitter;
+                let next = relay::next_retry_hold_jittered(
+                    u32::from(n.saturating_sub(1)),
+                    now,
+                    Priority::Routine,
+                    jitter,
+                );
+                rt.seal.asked(&peer, next);
+            }
+            crate::sealing::WaitStep::GiveUp(lines) => {
+                rt.irc
+                    .peer_notice(&peer, &crate::sealing::words::gave_up(&peer, lines.len()))
+                    .await;
+            }
+        }
+    }
+}
+
+/// A station sent us its key. Keep it, answer an ask with ours, send the
+/// lines that waited for it, and after a key change send unanswered lines
+/// again sealed with the new key.
+async fn on_key_frame(rt: &Runtime, env: &Envelope) {
+    use crate::proto::seal::KeyOp;
+    use crate::store::PeerKeyChange;
+    if env.flags.group() || !env.dest.as_str().eq_ignore_ascii_case(&rt.engine.our_call) {
+        return;
+    }
+    let Some((op, key)) = crate::proto::seal::read_key_frame(&env.body) else {
+        return;
+    };
+    // A key no pair key can be made from is no key.
+    if rt.seal.keys.pair_key(&key).is_none() {
+        return;
+    }
+    let peer = env.origin.as_str().to_ascii_uppercase();
+    let change = rt
+        .store
+        .set_peer_key(&peer, &key)
+        .unwrap_or(PeerKeyChange::Same);
+    let now = crate::proto::now_ts();
+    if op == KeyOp::Ask && rt.seal.may_send_key(&peer, now) {
+        let _ = send_key_frame(rt, &peer, KeyOp::Answer).await;
+    }
+    if change == PeerKeyChange::Changed {
+        rt.irc
+            .peer_notice(&peer, &crate::sealing::words::changed(&peer))
+            .await;
+        resend_with_new_key(rt, &peer).await;
+    }
+    let waiting = rt.seal.release(&peer);
+    if waiting.is_empty() {
+        return;
+    }
+    rt.irc
+        .peer_notice(&peer, &crate::sealing::words::swapped(&peer))
+        .await;
+    for line in waiting {
+        rt.irc.begin_origin(line.client, &peer);
+        let sent = send_chat(rt, &peer, &line.text).await;
+        rt.irc.end_origin();
+        if let Err(e) = sent {
+            rt.irc.notice_all(&e.to_string()).await;
+        }
+    }
+}
+
+/// `peer`'s key changed while some of our sealed lines to it were still
+/// unanswered: they were sealed with the old key and can never be opened.
+/// Mark them not delivered and send each one again with the new key.
+async fn resend_with_new_key(rt: &Runtime, peer: &str) {
+    let our = rt.engine.our_call.clone();
+    let mut told = false;
+    for line in rt.seal.take_unanswered(peer) {
+        let open: Vec<MsgId> = line
+            .ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                !matches!(
+                    rt.store.delivery_of(id).ok().flatten(),
+                    Some(Delivery::Delivered | Delivery::All)
+                )
+            })
+            .collect();
+        if open.is_empty() {
+            continue;
+        }
+        for id in &open {
+            let _ = rt.store.set_delivery(id, Delivery::Failed);
+            if let Some(air) = rt.air() {
+                air.cancel(*id);
+            }
+            rt.irc.tagmsg_delivery(&id.hex(), "failed").await;
+        }
+        if !told {
+            rt.irc
+                .peer_notice(peer, &crate::sealing::words::resent(peer))
+                .await;
+            told = true;
+        }
+        // The new copy shows as a new line of ours, and its marks land on it
+        // as they do on a typed line.
+        rt.irc
+            .broadcast_privmsg(&our, peer, &line.text, None, None)
+            .await;
+        rt.irc.begin_origin(line.client, peer);
+        let sent = send_chat(rt, peer, &line.text).await;
+        rt.irc.end_origin();
+        if let Err(e) = sent {
+            rt.irc.notice_all(&e.to_string()).await;
+        }
+    }
+}
+
+/// A sealed line for us that we could not open: the sender used a key of
+/// ours we no longer have, or we lost theirs. Send ours (an ask, so we get
+/// theirs back) instead of a receipt; the sender's next try opens.
+async fn sealed_line_unopened(rt: &Runtime, env: &Envelope) {
+    let peer = env.origin.as_str().to_ascii_uppercase();
+    let now = crate::proto::now_ts();
+    if rt.seal.may_send_key(&peer, now) {
+        tracing::info!("sealed line from {peer} did not open; sending our key");
+        rt.irc
+            .peer_notice(&peer, &crate::sealing::words::unopened(&peer))
+            .await;
+        let _ = send_key_frame(rt, &peer, crate::proto::seal::KeyOp::Ask).await;
+    }
+}
+
+/// `encrypt …` from a chat window: the padlock on a direct chat, the
+/// station default, or accepting the warning.
+fn encrypt_cmd(rt: &Runtime, args: &[&str]) -> String {
+    use crate::sealing::words;
+    let first = args
+        .first()
+        .copied()
+        .unwrap_or("status")
+        .to_ascii_lowercase();
+    let on_off = |w: Option<&&str>| match w.map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("on") => Some(true),
+        Some("off") => Some(false),
+        _ => None,
+    };
+    let state = |rt: &Runtime| {
+        let c = rt.cfg.lock();
+        format!(
+            "encrypt default {} warning {}",
+            if c.encryption.default_on { "on" } else { "off" },
+            if c.encryption.warning_accepted {
+                "accepted"
+            } else {
+                "not-accepted"
+            }
+        )
+    };
+    match first.as_str() {
+        "status" => state(rt),
+        "warning" => words::WARNING.to_string(),
+        "accept" => {
+            rt.cfg.lock().encryption.warning_accepted = true;
+            persist_cfg(&rt.cfg.lock());
+            state(rt)
+        }
+        "default" => match on_off(args.get(1)) {
+            Some(on) => {
+                if on && !rt.cfg.lock().encryption.warning_accepted {
+                    return words::NEEDS_WARNING.to_string();
+                }
+                rt.cfg.lock().encryption.default_on = on;
+                persist_cfg(&rt.cfg.lock());
+                state(rt)
+            }
+            None => state(rt),
+        },
+        call => {
+            let call = call.to_ascii_uppercase();
+            if Callsign::parse(&call).is_err() {
+                return "usage: /encrypt on|off in a direct chat, /encrypt default on|off, /encrypt accept"
+                    .into();
+            }
+            if let Some(on) = on_off(args.get(1)) {
+                if on && !rt.cfg.lock().encryption.warning_accepted {
+                    return words::NEEDS_WARNING.to_string();
+                }
+                let _ = rt.store.set_chat_seal(&call, on);
+            }
+            let on = seal_wanted(rt, &call);
+            let code = rt
+                .store
+                .peer_key(&call)
+                .ok()
+                .flatten()
+                .map(|k| format!(" key {}", crate::proto::seal::key_code(&k)))
+                .unwrap_or_default();
+            format!(
+                "encrypt {call} {}{code} · {}",
+                if on { "on" } else { "off" },
+                words::padlock(&call, on)
+            )
+        }
+    }
 }
 
 /// Send a small file (at most 4 KB) to one station, on VHF/UHF only. Each
@@ -3832,6 +4176,21 @@ async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>
         }
         return Ok(());
     }
+    // A sealed line for us that will not open is not taken at all: no store,
+    // no receipt. We send our key instead, and the sender's next try opens.
+    let for_us_direct =
+        !env.flags.group() && env.dest.as_str().eq_ignore_ascii_case(&rt.engine.our_call);
+    let opened = if env.flags.sealed() && for_us_direct && env.kind == MsgType::Msg {
+        match open_sealed(rt, &env) {
+            Some(text) => Some(text),
+            None => {
+                sealed_line_unopened(rt, &env).await;
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
     let freq = heard_freq(rt, &env, medium);
     note_heard_grid(rt, &env, medium);
     // `Engine::on_rx` marks the original Delivered as soon as it stores the
@@ -3913,7 +4272,12 @@ async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>
                 } else {
                     env.origin.to_string()
                 };
-                let text = if env.kind == MsgType::Form {
+                let text = if let Some(t) = &opened {
+                    t.clone()
+                } else if env.flags.sealed() {
+                    // Someone else's sealed line, heard in passing.
+                    "\u{1f512} encrypted".to_string()
+                } else if env.kind == MsgType::Form {
                     Form::decode(&env.body_text())
                         .map(|f| f.render_text())
                         .unwrap_or_else(|| env.body_text())
@@ -3992,11 +4356,17 @@ async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>
                             rt.irc.send_invite(env.origin.as_str(), &ch).await;
                         }
                     }
+                    // An opened sealed line shows with a padlock in every app.
+                    let shown = if opened.is_some() {
+                        format!("\u{1f512} {text}")
+                    } else {
+                        text.clone()
+                    };
                     rt.irc
                         .broadcast_privmsg_snr(
                             env.origin.as_str(),
                             &target,
-                            &text,
+                            &shown,
                             Some(&env.msg_id.hex()),
                             Some(medium),
                             snr.filter(|_| medium == "rf"),
@@ -4046,6 +4416,7 @@ async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>
         }
         MsgType::Ack => {
             if let Some(id) = env.acked_id() {
+                rt.seal.done(&id);
                 let orig = rt.store.get(&id).ok().flatten();
                 if !env
                     .origin
@@ -4169,6 +4540,7 @@ async fn on_envelope(rt: &Runtime, env: Envelope, medium: &str, snr: Option<f32>
         MsgType::Ping => {}
         MsgType::Frag => {}
         MsgType::Mail => {}
+        MsgType::Key => on_key_frame(rt, &env).await,
     }
     let band = {
         let s = rt.snap.lock();
@@ -6106,6 +6478,10 @@ async fn radio_cmd(rt: &Runtime, client_id: u64, args: &str) -> String {
                 Ok(id) => format!("form sent {id}"),
                 Err(e) => format!("form failed: {e}"),
             }
+        }
+        "encrypt" => {
+            let args: Vec<&str> = sp.collect();
+            encrypt_cmd(rt, &args)
         }
         "file" => {
             let call = sp.next().unwrap_or("").to_ascii_uppercase();
