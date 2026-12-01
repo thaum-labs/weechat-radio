@@ -557,9 +557,9 @@ class LiveRadio(
     /** Queue a mail; [files] are (name, bytes). The station shrinks pictures and says if it cannot go. */
     fun composeMail(to: String, subject: String, body: String, files: List<Pair<String, ByteArray>>, sealed: Boolean?, done: (Boolean) -> Unit) {
         val j = JSONObject().put("to", to.trim()).put("subject", subject).put("body", body)
+            .put("files", JSONArray(files.map { (name, data) -> JSONObject().put("name", name).put("data", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)) }))
         // null follows the station's default; the padlock sets it for this mail.
         sealed?.let { j.put("sealed", it) }
-            .put("files", JSONArray(files.map { (name, data) -> JSONObject().put("name", name).put("data", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)) }))
         ask("POST", "/mail/compose", j.toString()) { code, text ->
             if (code == 200) { show("Queued. It goes out when the channel is clear."); thread(isDaemon = true) { fetchMail() } } else show(why(code, text))
             done(code == 200)
