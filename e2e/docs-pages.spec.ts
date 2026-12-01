@@ -155,7 +155,7 @@ test("the index cards, page titles and h1s match the shared article list", async
   for (const a of ARTICLES) {
     expect(a.desc.length, `${a.href} description`).toBeLessThanOrEqual(90);
     const html = fs.readFileSync(path.join(WEB, a.href), "utf8");
-    const title = html.match(/<title>(.*?) — WeeChat Radio<\/title>/)?.[1] ?? "";
+    const title = html.match(/<title>(.*?) \| WeeChat Radio<\/title>/)?.[1] ?? "";
     expect(title.replace(/&amp;/g, "&"), `${a.href} <title>`).toBe(a.title);
     await page.goto(a.href);
     const h1 = (await page.locator("h1").first().textContent())!.replace("weechat-radio:$", "").trim();

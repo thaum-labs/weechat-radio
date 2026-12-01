@@ -35,7 +35,7 @@ Command line: `wcr tnc find` does the same and writes `wcr.toml`. `wcr tnc scan 
 - **RADIO** in the station panel reads `VR-N76 linked` (green). Red text tells you what is wrong: not paired, radio off, HT app still connected.
 - Send a line in `#bulletin`: the radio's TX indicator lights for about two seconds.
 - Another station on the frequency shows up in the heard list; **PTT** flickers `RX` when they transmit.
-- Other packet stations see you as `M7TJF>WCR UI` — a normal AX.25 frame.
+- Other packet stations see you as `M7TJF>WCR UI`, a normal AX.25 frame.
 
 ## Settings (wcr.toml)
 
@@ -103,9 +103,9 @@ csma_mode = "auto"     # auto (default) | sync | level
 
 **Quick signal check** (with a second station, such as a [Pi gateway](PI-GATEWAY.md#quick-signal-check-after-setup), on the same frequency and preset):
 
-1. **Receive:** the IN meter moves (not stuck at -80 dB) and reads good, and when the other station sends its callsign shows in the heard list.
-2. **Transmit:** your beacon or a bulletin shows on the other station with a comfortable SNR. Target: 10 dB or more with the radios in the same room. Under 6 dB, try TX level 0, -6, -12 and -18 dB with the far end reading its SNR, and check the far radio's own receive meter.
-3. **Both ways:** a direct message of about 500 characters arrives whole, and you see `[ok rf]`.
+1. Receive: the IN meter moves (not stuck at -80 dB) and reads good, and when the other station sends its callsign shows in the heard list.
+2. Transmit: your beacon or a bulletin shows on the other station with a comfortable SNR. Target: 10 dB or more with the radios in the same room. Under 6 dB, try TX level 0, -6, -12 and -18 dB with the far end reading its SNR, and check the far radio's own receive meter.
+3. Both ways: a direct message of about 500 characters arrives whole, and you see `[ok rf]`.
 
 ## Linux and Raspberry Pi
 

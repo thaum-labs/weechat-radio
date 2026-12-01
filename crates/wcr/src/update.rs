@@ -639,12 +639,12 @@ fn update_success_message(
 ) -> String {
     let mut msg = if restarted {
         format!(
-            "updated to {version} at {} — station restarted so radio audio keeps working",
+            "updated to {version} at {}. The station restarted so radio audio keeps working",
             exe.display()
         )
     } else {
         format!(
-            "updated to {version} at {} — close this window and run wcr --version in a new terminal",
+            "updated to {version} at {}. Close this window and run wcr --version in a new terminal",
             exe.display()
         )
     };
@@ -732,7 +732,7 @@ fn verify_sha256(manifest: &str, asset_name: &str, bytes: &[u8]) -> Result<()> {
         .ok_or_else(|| Error::Msg("checksum file has no hash for this asset".into()))?;
     let got = hex::encode(Sha256::digest(bytes));
     if got != want {
-        return Err(Error::Msg("checksum mismatch — download rejected".into()));
+        return Err(Error::Msg("checksum mismatch, download rejected".into()));
     }
     Ok(())
 }

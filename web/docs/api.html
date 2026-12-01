@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Public API — WeeChat Radio</title>
+  <title>Public API | WeeChat Radio</title>
   <meta name="description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
-  <meta property="og:title" content="Public API — WeeChat Radio" />
+  <meta property="og:title" content="Public API | WeeChat Radio" />
   <meta property="og:description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:url" content="https://weechatradio.com/docs/api.html" />
   <meta property="og:image" content="https://weechatradio.com/og.png" />
@@ -110,13 +110,13 @@
       </div>
 
       <section class="article-section" aria-labelledby="writeH">
-        <h2 id="writeH">Write — POST /api/v1/report</h2>
+        <h2 id="writeH">Write: POST /api/v1/report</h2>
         <p class="section-lead">Sign the raw body with the station’s Ed25519 key, then send it with three headers.</p>
         <p>Headers:</p>
         <ul>
           <li><code>X-Radio-Callsign</code></li>
-          <li><code>X-Radio-Pubkey</code> — hex Ed25519 public key</li>
-          <li><code>X-Radio-Signature</code> — hex signature of the <strong>raw body</strong></li>
+          <li><code>X-Radio-Pubkey</code>: hex Ed25519 public key</li>
+          <li><code>X-Radio-Signature</code>: hex signature of the <strong>raw body</strong></li>
         </ul>
         <p>First time a public key is seen, it is bound to that callsign. Later posts must use the same key.</p>
         <p>Body is JSON metadata only. Never send message text.</p>

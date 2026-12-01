@@ -5375,7 +5375,7 @@ async fn send_group_status(
 
 async fn leave_channel(rt: &Runtime, channel: &str) -> String {
     if crate::slash::is_bulletin(channel) {
-        return "#bulletin is public — you cannot leave it".into();
+        return "#bulletin is public, so you cannot leave it".into();
     }
     let name = crate::slash::group_name(channel);
     if name.is_empty() {
@@ -6334,7 +6334,7 @@ async fn radio_cmd(rt: &Runtime, client_id: u64, args: &str) -> String {
                 return "usage: /prio [routine|priority|emergency]".into();
             }
             if name == "bulletin" {
-                return "#bulletin is always routine — priority is fixed on the public channel"
+                return "#bulletin is always routine. Priority is fixed on the public channel"
                     .into();
             }
             let level = sp.next();
@@ -6781,7 +6781,7 @@ async fn radio_cmd(rt: &Runtime, client_id: u64, args: &str) -> String {
             if c.modem.is_bluetooth() {
                 let s = snap.lock();
                 format!(
-                    "bluetooth kiss tnc {} {} — {}",
+                    "bluetooth kiss tnc {} {}: {}",
                     c.tnc.bt_name,
                     c.tnc.bt_addr,
                     if s.tnc.is_empty() { "starting" } else { &s.tnc }
@@ -6789,7 +6789,7 @@ async fn radio_cmd(rt: &Runtime, client_id: u64, args: &str) -> String {
             } else if c.modem.uses_tnc() {
                 let s = snap.lock();
                 format!(
-                    "serial kiss tnc {} — {}",
+                    "serial kiss tnc {}: {}",
                     c.tnc.serial,
                     if s.tnc.is_empty() { "starting" } else { &s.tnc }
                 )

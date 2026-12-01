@@ -235,7 +235,7 @@ fn manager<F>(
         state.up.store(false, Ordering::SeqCst);
         *state.writer.lock() = None;
         tracing::warn!("tnc: {label} link lost ({reason}); reconnecting");
-        set_status(&snap, format!("{label} link lost — reconnecting…"), false);
+        set_status(&snap, format!("{label} link lost, reconnecting…"), false);
         std::thread::sleep(RETRY_AFTER_DROP);
     }
 }

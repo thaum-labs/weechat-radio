@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "wcr",
     version = crate::update::current_version(),
-    about = "WeeChat Radio — chat over internet and HF/VHF radio",
+    about = "WeeChat Radio: chat over the internet and HF/VHF radio",
     disable_help_subcommand = true
 )]
 pub struct Cli {

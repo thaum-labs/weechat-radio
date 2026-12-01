@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Wire protocol — WeeChat Radio</title>
+  <title>Wire protocol | WeeChat Radio</title>
   <meta name="description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
-  <meta property="og:title" content="Wire protocol — WeeChat Radio" />
+  <meta property="og:title" content="Wire protocol | WeeChat Radio" />
   <meta property="og:description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:url" content="https://weechatradio.com/docs/protocol.html" />
   <meta property="og:image" content="https://weechatradio.com/og.png" />
@@ -150,15 +150,15 @@
         <h2 id="flagsH">Flags</h2>
         <p class="section-lead">Bit number, then the flag. They sit in the low 12 bits of <code>packed</code>.</p>
         <dl class="mark-list">
-          <div><dt>0</dt><dd><code>INET_OK</code> — gateways may forward to the internet</dd></div>
+          <div><dt>0</dt><dd><code>INET_OK</code>: gateways may forward to the internet</dd></div>
           <div><dt>1</dt><dd><code>GROUP</code></dd></div>
           <div><dt>2</dt><dd><code>SIGNED</code></dd></div>
           <div><dt>3</dt><dd><code>REQ_ACK</code></dd></div>
-          <div><dt>4</dt><dd><code>THIRD_PARTY</code> — guest nick origin</dd></div>
+          <div><dt>4</dt><dd><code>THIRD_PARTY</code>: guest nick origin</dd></div>
           <div><dt>5–6</dt><dd>priority: 0 routine, 1 priority, 2 emergency</dd></div>
-          <div><dt>7</dt><dd><code>NO_INET</code> — never forward to the internet (<code>radio</code> mode)</dd></div>
-          <div><dt>8</dt><dd><code>GROUP_IDX</code> — v2 wire only: dest is a 1-byte group index</dd></div>
-          <div><dt>9</dt><dd><code>COMPRESSED</code> — v2 wire only: body is smaz-compressed</dd></div>
+          <div><dt>7</dt><dd><code>NO_INET</code>: never forward to the internet (<code>radio</code> mode)</dd></div>
+          <div><dt>8</dt><dd><code>GROUP_IDX</code>: v2 wire only: dest is a 1-byte group index</dd></div>
+          <div><dt>9</dt><dd><code>COMPRESSED</code>: v2 wire only: body is smaz-compressed</dd></div>
         </dl>
         <p><code>!!</code> at the start of a message is emergency (sent twice). <code>!</code> is priority. Unacked frames are retried and the modem steps down: QPSK 1/2 → RDM-1200S → RDM-600S → RDM-300S → MFSK-32R.</p>
       </section>
@@ -243,7 +243,7 @@
                 <text class="on-accent" x="321" y="246" text-anchor="middle">[all]</text>
                 <text class="sub" x="358" y="239">closed</text>
                 <text class="sub" x="358" y="253">groups</text>
-                <text class="sub" x="34" y="292">step 2 can be missing — their ACK still</text>
+                <text class="sub" x="34" y="292">step 2 can be missing; their ACK still</text>
                 <text class="sub" x="34" y="307">moves the line from [tx] to [ok]</text>
               </svg>
             </div>
@@ -258,7 +258,7 @@
       <section class="article-section" aria-labelledby="ackH">
         <h2 id="ackH">ACK</h2>
         <p>Type ACK. This is step 3 above: it paints <code>[ok]</code> on the sender. Body is the 8-byte <code>msg_id</code> of the original, then the receiver SNR in dB as a signed byte (<code>-128</code> for none), then the hops left on the original when this station heard it. The hops byte may be followed by the sender’s grid square in ASCII (4, 6 or 8 characters), added when it changed or every 10 minutes, so VOX stations, which send no beacons, still get their position out. Older readers stop at the hops byte.</p>
-        <p>Relayed with TTL, and only toward the originator: a station carries a receipt only if it heard the line with more hops left than the receipt's sender did. Next to the sender a carried receipt goes twice at most. Further out it keeps walking home, a retry interval apart, until the next station toward the sender is heard carrying it. It never goes again just because another copy of it was heard.</p>
+        <p>Relayed with TTL, and only towards the originator: a station carries a receipt only if it heard the line with more hops left than the receipt's sender did. Next to the sender a carried receipt goes twice at most. Further out it keeps walking home, a retry interval apart, until the next station towards the sender is heard carrying it. It never goes again just because another copy of it was heard.</p>
         <p>Unacked messages are retransmitted up to <code>rf.max_retries</code> times (default 3). Routine waits before each extra copy are 45s, then 90s, then 180s (priority 20/40/80, emergency 8/16/32). After the last copy the station waits that step twice (routine 360s, then 360s again) and then marks <code>[no]</code> if no ACK arrived. Each wait is multiplied by 0.75–1.25 when retry jitter is on. A busy channel can hold the copy after the timer, so the gap between keys can run longer than that band.</p>
         <p>Group ACKs wait a random whole-frame slot (up to 6 for routine) plus 0–<code>ack_dither_ms</code> (default 800 ms) before keying, so two members on either side of the sender do not land on it together; direct ACKs are not delayed.</p>
       </section>

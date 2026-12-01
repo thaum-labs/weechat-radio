@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Cross-frequency chat — WeeChat Radio</title>
+  <title>Cross-frequency chat | WeeChat Radio</title>
   <meta name="description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
-  <meta property="og:title" content="Cross-frequency chat — WeeChat Radio" />
+  <meta property="og:title" content="Cross-frequency chat | WeeChat Radio" />
   <meta property="og:description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
   <meta property="og:url" content="https://weechatradio.com/docs/bridging.html" />
   <meta property="og:image" content="https://weechatradio.com/og.png" />
@@ -190,7 +190,7 @@
               </div>
               <div class="setup-panel" data-setup-panel="bridge">
                 <h3>Through two gateways and the hub</h3>
-                <p>A station in <code>internet-radio</code> mode is a <strong>gateway</strong>: it has a radio on one dial and a hub link. The hub copies the message from the gateway that heard it to the gateway that has recently heard the destination — or that <em>is</em> the destination.</p>
+                <p>A station in <code>internet-radio</code> mode is a <strong>gateway</strong>: it has a radio on one dial and a hub link. The hub copies the message from the gateway that heard it to the gateway that has recently heard the destination, or that <em>is</em> the destination.</p>
                 <p class="setup-note">The map ticker shows this as <code>2m → 40m</code>. Both gateways keep their own dial: nobody QSYs for you.</p>
               </div>
             </div>
@@ -360,7 +360,7 @@ third_party = "deny"      # guest (~nick) traffic on RF</pre>
           <li><code>#bulletin</code> goes on the air when anyone was heard on that dial over RF in the last 10 minutes. A gateway that has heard nobody stays quiet.</li>
         </ul>
         <p>Same-frequency hops still need no hub. A station in <code>radio</code> mode keeps its <code>#bulletin</code> on the radio. The frame says do not forward, so a gateway that hears it leaves it there. A <code>radio-plus</code> <code>#bulletin</code> may be forwarded. That is the only chat difference between the two modes.</p>
-        <p><strong>Hub routing today:</strong> the hub keeps a <code>serves</code> set per connected station. Your own callsign is always included. RF stations heard on your dial are added from the periodic <code>{&quot;heard&quot;:[...],&quot;freq_khz&quot;:…}</code> JSON your node sends after <code>hub_ok</code> (the WebSocket hello starts with an empty <code>heard</code> list). Private 1:1 and closed-group frames are delivered only to sessions whose <code>serves</code> contains the destination callsign. Internet-only stations with nobody heard on RF therefore rely on the public <code>#bulletin</code> path until a member appears in <code>heard</code> or you are the destination.</p>
+        <p>How the hub routes today: it keeps a <code>serves</code> set per connected station. Your own callsign is always included. RF stations heard on your dial are added from the periodic <code>{&quot;heard&quot;:[...],&quot;freq_khz&quot;:…}</code> JSON your node sends after <code>hub_ok</code> (the WebSocket hello starts with an empty <code>heard</code> list). Private 1:1 and closed-group frames are delivered only to sessions whose <code>serves</code> contains the destination callsign. Internet-only stations with nobody heard on RF therefore rely on the public <code>#bulletin</code> path until a member appears in <code>heard</code> or you are the destination.</p>
       </div>
 
       <div class="warn-box">
@@ -390,7 +390,7 @@ third_party = "deny"      # guest (~nick) traffic on RF</pre>
 
       <div class="note">
         <h2>Mixed PMR, CB, 2m, and internet</h2>
-        <p>Worked example for a closed group with licence-free handhelds, 2m, and an internet-only member: <a href="/docs/mixed-band.html"><strong>One group across PMR, CB, 2m, and internet</strong></a> <span class="article-star" aria-hidden="true">★</span> — settings per station, topology, and a replayable thread demo.</p>
+        <p>Worked example for a closed group with licence-free handhelds, 2m, and an internet-only member: <a href="/docs/mixed-band.html"><strong>One group across PMR, CB, 2m, and internet</strong></a> <span class="article-star" aria-hidden="true">★</span>, with settings for each station, how they connect, and a chat thread you can replay.</p>
       </div>
 
       <div class="ok">

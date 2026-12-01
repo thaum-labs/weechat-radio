@@ -70,11 +70,11 @@ const PRESET_ARGS: &[Arg] = &[
     },
     Arg {
         value: "vox-safe",
-        hint: "VOX audio cable — RDM-600S + long lead",
+        hint: "VOX audio cable: RDM-600S + long lead",
     },
     Arg {
         value: "afsk-1200",
-        hint: "Radio's own KISS TNC (VR-N76, UV-PRO) — fixed",
+        hint: "Radio's own KISS TNC (VR-N76, UV-PRO), fixed",
     },
 ];
 
@@ -154,7 +154,7 @@ const PRIO_ARGS: &[Arg] = &[
     },
     Arg {
         value: "emergency",
-        hint: "Highest — double TX on RF (TTL 5)",
+        hint: "Highest: double TX on RF (TTL 5)",
     },
 ];
 
@@ -996,7 +996,7 @@ pub fn suggestions(draft: &str) -> Vec<Suggestion> {
 fn cmd_suggestion(c: &Cmd) -> Suggestion {
     Suggestion {
         label: format!("/{}", c.name),
-        hint: format!("{} — {}", c.usage, c.summary),
+        hint: format!("{}  ·  {}", c.usage, c.summary),
         insert: if c.send_bare {
             format!("/{}", c.name)
         } else {

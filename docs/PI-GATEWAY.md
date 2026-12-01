@@ -140,8 +140,8 @@ If step 1 fails and step 2 works, it is the transmit side (Speaker level, TX lev
 ## Troubleshooting
 
 - **The Digirig does not show up** (`lsusb` has no `10c4:ea60 Silicon Labs CP210x UART Bridge` and no `0d8c:013c C-Media Electronics, Inc. CM108 Audio Controller`; the IDs are what matters, the names vary): try a USB-C cable that carries data, and the official power supply. `vcgencmd get_throttled` must say `0x0`.
-- **`raspberrypi.local` does not answer:** run `wcr webui` on your laptop, or use the Pi's IP address (see The web page).
-- **Audio in says "not measured":** the modem73 next to `wcr` is an older one. Update from the page's Software card.
+- `raspberrypi.local` does not answer: run `wcr webui` on your laptop, or use the Pi's IP address (see The web page).
+- Audio in says "not measured": the modem73 next to `wcr` is an older one. Update from the page's Software card.
 
 ## Without a monitor
 

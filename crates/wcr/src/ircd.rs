@@ -311,7 +311,7 @@ impl IrcServer {
             self.send_raw(
                 id,
                 &format!(
-                    ":{srv} NOTICE {nick} :Slow down — message rate limited (try again in a moment)"
+                    ":{srv} NOTICE {nick} :Slow down, messages are rate limited (try again in a moment)"
                 ),
             )
             .await;
@@ -1147,14 +1147,14 @@ impl IrcServer {
     async fn reply_help(&self, id: u64) {
         let lines = [
             "WeeChat Radio commands:",
-            "/join #name — closed group. #bulletin is the public channel.",
-            "/invite CALL — add them and send an over-air notice.",
-            "/part — leave the current closed group.",
-            "/mode #chan — 324 reply. +i means a closed group.",
-            "/msg CALL text — direct message.",
-            "/radio help — mode, preset, status, group, prio.",
+            "/join #name: join a closed group. #bulletin is the public channel.",
+            "/invite CALL: add them and send an over-air notice.",
+            "/part: leave the current closed group.",
+            "/mode #chan: 324 reply. +i means a closed group.",
+            "/msg CALL text: send a direct message.",
+            "/radio help: mode, preset, status, group, prio.",
             "Marks: [tx] sent, [rl] heard own frame on RF, [gw] a gateway accepted it onto the hub, [ok] delivered, [all] every closed-group member, [no] one wait after the last copy, [xN] radio copies.",
-            "/radio flush — mark this station's unacked outbound [no] and drop relay holds.",
+            "/radio flush: mark this station's unacked outbound [no] and drop relay holds.",
             "#bulletin stops at [ok]. It has no member list, so it never shows [all].",
         ];
         self.send_numeric(id, 704, ":wcr HELP").await;

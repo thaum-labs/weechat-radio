@@ -62,10 +62,10 @@ Internet → RF only when the gateway has `rf_egress = true` and the destination
 
 ## Example `#field` thread
 
-1. `~pmr1`: “Car park set.” — RF 446 MHz → M0PMR (radio-plus upload) → hub (TLS) → ~sarah; other gateways key CB / 2m only if `~cb19` / `G4ABC` were heard there.
-2. `~sarah`: “Copy, raining here.” — hub (TLS) to all `#field` members on the hub.
-3. `G4ABC`: “Convoy moving.” — RF 144.950 → M0GWY → hub.
-4. `~cb19`: “Roger.” — RF 27.185 → M0CB → hub.
+1. `~pmr1`: “Car park set.” Path: RF 446 MHz → M0PMR (radio-plus upload) → hub (TLS) → ~sarah; other gateways key CB / 2m only if `~cb19` / `G4ABC` were heard there.
+2. `~sarah`: “Copy, raining here.” Path: hub (TLS) to all `#field` members on the hub.
+3. `G4ABC`: “Convoy moving.” Path: RF 144.950 → M0GWY → hub.
+4. `~cb19`: “Roger.” Path: RF 27.185 → M0CB → hub.
 5. Receipt to `G4ABC`: hub → M0GWY → RF 144.950 when egress rules pass.
 
 PMR cannot relay onto CB or 2m on RF. CB cannot skip to PMR without a gateway on each band and the hub between them.
