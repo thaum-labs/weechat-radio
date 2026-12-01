@@ -135,6 +135,10 @@ class SimulatedRadio(
         note = null
     }
 
+    override fun encrypt(value: String) {
+        status = status.withEncrypt(value)
+    }
+
     /** One timer step: move the waterfall, key the next piece, hand out receipts. */
     private fun advance() {
         tick++

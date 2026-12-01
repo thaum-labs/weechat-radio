@@ -66,6 +66,7 @@ class ScreenshotTest(private val look: String) {
     @Test fun chat() = shot("02-chat", Start(page = Page.Conversation("#bulletin")))
     @Test fun chatOnAir() = shot("02b-chat-tx", Start(page = Page.Conversation("#bulletin")), onAir = true)
     @Test fun chatDirect() = shot("03-chat-direct", Start(page = Page.Conversation("XX0BBB")))
+    @Test fun chatDirectEncrypted() = shot("03b-chat-direct-encrypted", Start(page = Page.Conversation("XX0BBB")), usb.copy(encryptAccepted = true, encryptDefault = true))
     @Test fun newChat() = shot("04-new-chat", Start(sheet = SheetKind.NewChat))
     @Test fun mailList() = shot("05-mail-list", Start(HomeTab.Mail))
     @Test fun mailOpen() = shot("06-mail-open", Start(HomeTab.Mail, Page.MailOpen(3)))

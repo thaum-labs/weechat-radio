@@ -196,7 +196,13 @@ data class Status(
     val radioNote: String = "",
     /** True when the real station runs (Phase 0); false on the simulated radio. */
     val real: Boolean = false,
+    /** Encryption (2026-12): the licence warning accepted, the default, and each direct chat's padlock. */
+    val encryptAccepted: Boolean = false,
+    val encryptDefault: Boolean = false,
+    val encryptChats: Map<String, Boolean> = emptyMap(),
 ) {
+    /** Whether a direct line to [call] goes encrypted (the padlock is closed). */
+    fun sealedFor(call: String): Boolean = encryptAccepted && (encryptChats[call.uppercase()] ?: encryptDefault)
     val mailAddress: String get() = "$call@mail.weechatradio.com"
     val linked: Boolean get() = link != Link.InternetOnly
 }
