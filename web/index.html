@@ -25,7 +25,7 @@
     if (/[?&]api=/.test(location.search)) location.replace("/map.html" + location.search + location.hash);
   </script>
   <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/home.css?v=5" />
+  <link rel="stylesheet" href="/home.css?v=7" />
 </head>
 <body class="page-home">
   <div id="scan"></div>
@@ -403,16 +403,21 @@
               <div class="home-install__tabs" role="group" aria-label="Choose your operating system">
                 <button type="button" class="home-install__tab" data-os="unix" aria-pressed="true">linux / macos</button>
                 <button type="button" class="home-install__tab" data-os="win" aria-pressed="false">windows (powershell)</button>
+                <button type="button" class="home-install__tab" data-os="android" aria-pressed="false">android</button>
                 <span class="home-install__beta"><span class="home-beta">beta</span></span>
               </div>
-              <div class="home-install__row">
+              <div class="home-install__row" id="install-cmd-row">
                 <code class="home-install__cmd" id="install-cmd">curl -fsSL https://weechatradio.com/install.sh | sh</code>
                 <button type="button" class="home-install__copybtn" id="install-copy">copy</button>
+              </div>
+              <div class="home-install__row" id="install-apk-row" hidden>
+                <span class="home-install__apk">Android 8.0 or newer, 64-bit phones</span>
+                <a class="home-install__copybtn home-install__apkbtn" href="/downloads/weechat-radio-android-beta.apk" download>download apk</a>
               </div>
             </div>
             <p class="home-install__next" data-os="unix">Then run <code>wcr setup</code> and <code>wcr gui</code>.</p>
             <p class="home-install__next" data-os="win" hidden>Open PowerShell (no administrator needed), paste the line, and leave the window open. WeeChat takes several minutes. Then open WeeChat Radio from the Start menu.</p>
-            <p class="home-install__android">Android is in beta: <a href="/downloads.html#android">download the APK</a>.</p>
+            <p class="home-install__next" data-os="android" hidden>Open the downloaded file on your phone to install it. Android may ask you to allow installs from your browser first. More on the <a href="/downloads.html#android">downloads page</a>.</p>
             <div class="home-actions">
               <a class="home-btn home-btn--ghost home-btn--small" href="/downloads.html">other ways to install</a>
               <a class="home-btn home-btn--ghost home-btn--small" href="/guides/start.html">getting started guide</a>
@@ -434,14 +439,14 @@
             <a href="/downloads.html">download</a>
             <a href="/privacy.html">privacy</a>
           </nav>
-          <span class="home-footer__credit">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source</span>
+          <p class="home-footer__credit">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source</p>
+          <p class="home-footer__legal">WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
         </div>
-        <p class="home-footer__legal">WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
       </div>
     </footer>
   </div>
   <script src="/copy.js?v=1"></script>
-  <script src="/home.js?v=2"></script>
+  <script src="/home.js?v=3"></script>
   <script src="/shell.js?v=15"></script>
 </body>
 </html>

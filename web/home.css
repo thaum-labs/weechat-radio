@@ -192,12 +192,16 @@ body.page-home .topbar { position: sticky; top: 0; z-index: 20; }
   cursor: pointer;
 }
 .home-install__copybtn:hover { border-color: var(--orange); color: var(--orange); }
-.home-install__next, .home-install__android { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
-.home-footer__bar { display: flex; flex-wrap: wrap; gap: 12px 32px; padding-top: 28px; border-top: 1px solid rgba(125, 155, 255, 0.18); font-size: 13px; color: var(--muted); }
-.home .home-footer__nav { gap: 0 20px; }
+.home-install__next { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.home-install__row[hidden] { display: none; }
+.home-install__apk { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); }
+.home-install__apkbtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
+/* footer: links row, then credit and legal lines, all left-aligned on one edge */
+.home-footer__bar { display: flex; flex-direction: column; gap: 6px; padding-top: 16px; border-top: 1px solid rgba(125, 155, 255, 0.18); font-size: 13px; color: var(--muted); }
+.home .home-footer__nav { gap: 0 20px; margin: 0 -4px 6px; }
 .home .home-footer__nav a { font-size: 13px; padding: 12px 4px; text-decoration: none; }
-.home-footer__credit { margin-left: auto; padding: 12px 0; }
-.home-footer__legal { margin: -40px 0 0; font-size: 12px; color: var(--faint); }
+.home-footer__credit, .home-footer__legal { margin: 0; line-height: 1.6; }
+.home-footer__legal { font-size: 12px; color: var(--faint); }
 
 @media (max-width: 720px) {
   .home-hide-sm { display: none !important; }
