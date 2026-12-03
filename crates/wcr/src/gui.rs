@@ -158,6 +158,24 @@ fn with_opacity(c: Color32, a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a * 255.0) as u8)
 }
 
+/// Room around rows that hold inputs (pick lists, radio buttons, text
+/// boxes) in the native looks: taller controls and a gap between rows, as
+/// in macOS, elementary and Windows settings (Tobias, rc3). Buttons get
+/// each platform's own room around their words: Windows 11 the most, as
+/// its buttons are 32 px tall with 12 px sides (Tobias 2026-12-03).
+/// modem73 keeps its own tight rows.
+fn native_spacing(s: &mut egui::style::Spacing, look: look::Look) {
+    s.item_spacing = egui::vec2(8.0, 7.0);
+    s.icon_spacing = 6.0;
+    let (pad, height) = match look {
+        look::Look::Windows => (egui::vec2(12.0, 5.0), 28.0),
+        look::Look::Elementary => (egui::vec2(10.0, 4.0), 26.0),
+        _ => (egui::vec2(9.0, 3.0), 24.0),
+    };
+    s.button_padding = pad;
+    s.interact_size.y = height;
+}
+
 /// The native layout's visuals in `look`, light or dark: its palette, its
 /// corner radii, and fields and buttons the way that platform draws them.
 fn native_visuals(look: look::Look, dark: bool) -> egui::Visuals {
@@ -280,6 +298,8 @@ impl GuiApp {
         if !native {
             look::set_look(look::Look::Classic);
             look::set_dark(true);
+            // Back to egui's own tight rows after a native look's spacing.
+            ctx.all_styles_mut(|s| s.spacing = egui::style::Spacing::default());
             modem73::apply_visuals(ctx);
             return;
         }
@@ -289,6 +309,7 @@ impl GuiApp {
             s.interaction.selectable_labels = false;
             s.interaction.tooltip_delay = 0.0;
             s.interaction.show_tooltips_only_when_still = false;
+            native_spacing(&mut s.spacing, self.look);
             s
         };
         for (theme, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
@@ -2219,19 +2240,6 @@ impl GuiApp {
                     });
                 }
             }
-            let ptt_label = if s.ptt_on {
-                "TX".to_string()
-            } else if s.deferred {
-                "WAIT".to_string()
-            } else {
-                s.channel.to_uppercase()
-            };
-            kv(
-                ui,
-                "PTT",
-                &ptt_label,
-                if s.ptt_on { pal().orange } else { pal().dim },
-            );
             if let Some(c) = freq_pick(
                 ui,
                 display_khz,
@@ -2278,6 +2286,20 @@ impl GuiApp {
             if !s.builtin_tnc() && !s.modem73.is_empty() {
                 kv(ui, "MODEM", &format!("modem73 v{}", s.modem73), pal().dim);
             }
+            inspector_group(ui, "Signal");
+            let ptt_label = if s.ptt_on {
+                "TX".to_string()
+            } else if s.deferred {
+                "WAIT".to_string()
+            } else {
+                s.channel.to_uppercase()
+            };
+            kv(
+                ui,
+                "PTT",
+                &ptt_label,
+                if s.ptt_on { pal().orange } else { pal().dim },
+            );
             // The level hint lives in IN's hover tip: as a line
             // here its changing length moved every row below
             // (Tobias 2026-11-06). The meter's colour shows the word.
@@ -2338,7 +2360,6 @@ impl GuiApp {
                 },
                 look::value(),
             );
-            kv(ui, "RETRY", &format!("{}", s.retries), look::value());
             kv_tip(
                 ui,
                 "OCC",
@@ -2348,6 +2369,8 @@ impl GuiApp {
                     "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
                 ),
             );
+            inspector_group(ui, "Traffic");
+            kv(ui, "RETRY", &format!("{}", s.retries), look::value());
             kv_tip(
                 ui,
                 "QUEUE",
@@ -2392,6 +2415,7 @@ impl GuiApp {
                 hold_color,
                 "Next store-and-forward relay or your own unacked retry. The ring empties as the hold timer runs out.",
             );
+            inspector_group(ui, "Internet");
             let (hub_text, hub_color) = hub_row(s.mode, s.hub_ok);
             kv(ui, "HUB", hub_text, hub_color);
             if s.mode == Mode::RadioPlus && !s.mail_gateway.is_empty() {
@@ -2542,15 +2566,14 @@ impl GuiApp {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         // Two columns when there is room: who you are and the
-                        // chosen radio's settings left, the radio list right (#232).
+                        // look left, the radio pickers and their settings right (#232).
                         if ui.available_width() >= SETUP_TWO_COLUMNS_PX {
                             ui.columns(2, |cols| {
                                 self.setup_identity_ui(&mut cols[0]);
                                 cols[0].add_space(8.0);
-                                self.setup_details_ui(&mut cols[0]);
-                                cols[0].add_space(8.0);
                                 self.setup_appearance_ui(&mut cols[0]);
                                 self.setup_radio_list_ui(&mut cols[1]);
+                                self.setup_details_ui(&mut cols[1]);
                             });
                         } else {
                             self.setup_identity_ui(ui);
@@ -3264,16 +3287,70 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
 /// Window width from which setup shows two columns.
 const SETUP_TWO_COLUMNS_PX: f32 = 900.0;
 
-fn setup_group_label(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.add_space(20.0);
-        ui.label(
-            RichText::new(text)
-                .color(pal().dim)
-                .font(FontId::monospace(11.0)),
-        );
-    });
+/// A quiet heading over one group of the station panel, with a line above
+/// it, so the long list reads as Station, Signal, Traffic and Internet.
+fn inspector_group(ui: &mut egui::Ui, title: &str) {
+    ui.add_space(8.0);
+    ui.separator();
+    ui.label(RichText::new(title).color(pal().dim).size(12.0).strong());
+    ui.add_space(2.0);
+}
+
+/// The setups that work with any radio, under "Any other radio" in Setup:
+/// (setup path, label).
+const GENERIC_SETUPS: [(usize, &str); 4] = [
+    (1, "Handheld + Digirig"),
+    (2, "Audio cable (VOX)"),
+    (3, "HF rig through rigctld (any Hamlib radio)"),
+    (5, "KISS TNC on a serial port"),
+];
+const OTHER_RADIO: &str = "Any other radio";
+
+/// Room inside a one-line text box: in the native looks the box is as
+/// tall as a button beside it; modem73 keeps egui's tight box.
+fn field_margin(ui: &egui::Ui) -> egui::Margin {
+    if look::look() == look::Look::Classic {
+        return egui::Margin::symmetric(4.0, 2.0);
+    }
+    let text = ui.text_style_height(&egui::TextStyle::Body);
+    let y = ((ui.spacing().interact_size.y - text) / 2.0).max(2.0);
+    egui::Margin::symmetric(6.0, y)
+}
+
+/// Setup's device rows (CAT, Serial, Port, Radio, In, Out): one key
+/// width, one picker width and one box width, so the rows line up.
+const SETUP_PICK_W: f32 = 220.0;
+
+/// A device row's text box: 160 wide, narrower only when the column is.
+fn setup_box_w(ui: &egui::Ui) -> f32 {
+    (ui.available_width() - 8.0).clamp(80.0, 160.0)
+}
+
+/// Where Setup's notes start: under the fields, not under the labels.
+fn setup_note_indent(ui: &egui::Ui) -> f32 {
+    20.0 + setup_key_w() + ui.spacing().item_spacing.x
+}
+
+fn setup_key_w() -> f32 {
+    if look::look() == look::Look::Classic {
+        112.0
+    } else {
+        96.0
+    }
+}
+
+/// The label column every Setup row shares (Callsign, Mail gateway, Grid,
+/// GPS, Look, Maker, Model, CAT, In, Out...), so fields start together.
+fn setup_key(ui: &mut egui::Ui, k: &str) {
+    let size = egui::vec2(setup_key_w(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_size(size);
+            ui.label(RichText::new(k).color(pal().dim));
+        },
+    );
 }
 
 fn audio_device_row(
@@ -3286,7 +3363,7 @@ fn audio_device_row(
 ) {
     ui.horizontal(|ui| {
         ui.add_space(20.0);
-        ui.label(RichText::new(label).color(pal().dim));
+        setup_key(ui, label);
         if !devices.is_empty() {
             let shown = if value.is_empty() {
                 "(system default)".to_string()
@@ -3295,7 +3372,7 @@ fn audio_device_row(
             };
             egui::ComboBox::from_id_salt(salt)
                 .selected_text(shown)
-                .width(280.0)
+                .width(SETUP_PICK_W)
                 .show_ui(ui, |ui| {
                     if ui
                         .selectable_label(value.is_empty(), "(system default)")
@@ -3310,7 +3387,8 @@ fn audio_device_row(
         }
         ui.add(
             egui::TextEdit::singleline(value)
-                .desired_width(200.0)
+                .margin(field_margin(ui))
+                .desired_width(setup_box_w(ui))
                 .hint_text(placeholder(hint)),
         );
     });
@@ -3756,7 +3834,7 @@ fn freq_pick(
                 ui.set_max_width(w);
                 ui.add(
                     egui::Button::new(
-                        RichText::new(format!("{current_label}  ▾"))
+                        RichText::new(format!("{current_label}  "))
                             .color(if current_khz == 0 {
                                 pal().dim
                             } else {
@@ -3769,6 +3847,23 @@ fn freq_pick(
                 )
             })
             .inner;
+        // The same arrow, in the same place, as the MODE and PRESET pickers.
+        let r = button.rect;
+        let sp = ui.spacing();
+        let c = egui::pos2(
+            r.right() - sp.button_padding.x - sp.icon_width / 2.0,
+            r.center().y,
+        );
+        let (hw, hh) = (sp.icon_width * 0.35, sp.icon_width * 0.225);
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                egui::pos2(c.x - hw, c.y - hh),
+                egui::pos2(c.x + hw, c.y - hh),
+                egui::pos2(c.x, c.y + hh),
+            ],
+            ui.visuals().widgets.inactive.fg_stroke.color,
+            Stroke::NONE,
+        ));
         if button.clicked() {
             ui.memory_mut(|m| m.toggle_popup(popup_id));
         }
@@ -3788,6 +3883,7 @@ fn freq_pick(
                             ui.data_mut(|d| d.get_temp::<String>(filter_id).unwrap_or_default());
                         ui.add(
                             egui::TextEdit::singleline(&mut filter)
+                                .margin(field_margin(ui))
                                 .hint_text(placeholder("filter band, USB, UK…"))
                                 .font(FontId::monospace(12.0))
                                 .desired_width(f32::INFINITY),
@@ -5477,6 +5573,7 @@ impl GuiApp {
         ui.label(RichText::new("To").color(pal().dim).monospace());
         ui.add(
             egui::TextEdit::singleline(&mut self.mail_to)
+                .margin(field_margin(ui))
                 .desired_width(f32::INFINITY)
                 .hint_text(placeholder("name@example.com"))
                 .font(FontId::monospace(13.0)),
@@ -5484,18 +5581,24 @@ impl GuiApp {
         ui.label(RichText::new("Subject").color(pal().dim).monospace());
         ui.add(
             egui::TextEdit::singleline(&mut self.mail_subject)
+                .margin(field_margin(ui))
                 .desired_width(f32::INFINITY)
                 .font(FontId::monospace(13.0)),
         );
         ui.label(RichText::new("Message").color(pal().dim).monospace());
-        // The message box takes the room the rest leaves.
-        let rows = ((ui.available_height() - 120.0) / 18.0).clamp(5.0, 30.0) as usize;
+        // The message box takes all the room the rest leaves: the lines
+        // under it are measured each frame, so no gap is left at the
+        // bottom (Tobias 2026-12-03: no wasted whitespace).
+        let below_id = egui::Id::new("mail_compose_below_h");
+        let below = ui.data(|d| d.get_temp::<f32>(below_id)).unwrap_or(110.0);
+        let box_h = (ui.available_height() - below).max(120.0);
         ui.add(
             egui::TextEdit::multiline(&mut self.mail_body)
                 .desired_width(f32::INFINITY)
-                .desired_rows(rows)
+                .min_size(egui::vec2(0.0, box_h))
                 .font(FontId::monospace(13.0)),
         );
+        let box_bottom = ui.min_rect().bottom();
         let limit = self.mail_attach_limit();
         if let Some(n) = paint_attach_lines(ui, &self.mail_picks, limit) {
             if !self.mail_hold {
@@ -5582,7 +5685,7 @@ impl GuiApp {
                 } else {
                     "Goes over the radio as plain text.".to_string()
                 };
-                ui.add(egui::Label::new(RichText::new(words).color(pal().dim).small()).wrap());
+                ui.add(egui::Label::new(RichText::new(words).color(pal().dim).monospace()).wrap());
             });
         }
         // Breathing room between the message box and the Send row.
@@ -5612,6 +5715,11 @@ impl GuiApp {
                 }
             });
         });
+        let below = ui.min_rect().bottom() - box_bottom + ui.spacing().item_spacing.y;
+        if (below - ui.data(|d| d.get_temp::<f32>(below_id)).unwrap_or(0.0)).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(below_id, below));
+            ui.ctx().request_repaint();
+        }
     }
 
     /// Copy-to and the mail gateway, under the gear, out of the main view.
@@ -5670,6 +5778,7 @@ impl GuiApp {
                         ui.horizontal(|ui| {
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.copy_addr)
+                                    .margin(field_margin(ui))
                                     .desired_width(200.0)
                                     .hint_text(placeholder("address, empty = off"))
                                     .font(FontId::monospace(13.0)),
@@ -5682,6 +5791,7 @@ impl GuiApp {
                             }
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.copy_code)
+                                    .margin(field_margin(ui))
                                     .desired_width(70.0)
                                     .hint_text(placeholder("code"))
                                     .font(FontId::monospace(13.0)),
@@ -6498,7 +6608,7 @@ impl GuiApp {
         let mut appearance = self.appearance;
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Look").color(pal().dim));
+            setup_key(ui, "Look");
             for (value, label) in [
                 (modem73::Layout::Native, self.look.label()),
                 (modem73::Layout::Modem73, "modem73"),
@@ -6509,7 +6619,7 @@ impl GuiApp {
         if layout == modem73::Layout::Native {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Light or dark").color(pal().dim));
+                setup_key(ui, "Light or dark");
                 for value in [
                     look::Appearance::System,
                     look::Appearance::Light,
@@ -6567,8 +6677,9 @@ impl GuiApp {
     fn setup_identity_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Callsign").color(pal().dim));
+            setup_key(ui, "Callsign");
             let edit = egui::TextEdit::singleline(&mut self.callsign)
+                .margin(field_margin(ui))
                 .desired_width(160.0)
                 .hint_text(placeholder("M7TJF or ~NICK"));
             if ui.add(edit).changed() {
@@ -6580,9 +6691,10 @@ impl GuiApp {
         }
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Grid    ").color(pal().dim));
+            setup_key(ui, "Grid");
             ui.add(
                 egui::TextEdit::singleline(&mut self.grid)
+                    .margin(field_margin(ui))
                     .desired_width(160.0)
                     .hint_text(placeholder("IO81UF")),
             );
@@ -6601,32 +6713,39 @@ impl GuiApp {
         });
         if !self.grid_note.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(
-                    RichText::new(&self.grid_note)
-                        .color(pal().dim)
-                        .font(FontId::monospace(11.0)),
+                ui.add_space(setup_note_indent(ui));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&self.grid_note)
+                            .color(pal().dim)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("GPS     ").color(pal().dim));
+            setup_key(ui, "GPS");
             if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                 port_combo_ui(ui, ports, &mut self.gps_port, "gps_port");
             }
             ui.add(
                 egui::TextEdit::singleline(&mut self.gps_port)
+                    .margin(field_margin(ui))
                     .desired_width(160.0)
                     .hint_text(placeholder("empty = no GPS")),
             );
         });
         ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            ui.label(
-                RichText::new("On the move? A USB GPS keeps your grid and map pin current.")
-                    .color(pal().dim)
-                    .font(FontId::monospace(11.0)),
+            ui.add_space(setup_note_indent(ui));
+            ui.add(
+                egui::Label::new(
+                    RichText::new("On the move? A USB GPS keeps your grid and map pin current.")
+                        .color(pal().dim)
+                        .font(FontId::monospace(11.0)),
+                )
+                .wrap(),
             );
         });
     }
@@ -6645,7 +6764,7 @@ impl GuiApp {
     fn setup_mail_gateway_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Mail gateway").color(pal().dim));
+            setup_key(ui, "Mail gateway");
             if ui.radio(self.mail_auto, "Auto").clicked() {
                 self.mail_auto = true;
             }
@@ -6655,6 +6774,7 @@ impl GuiApp {
             let edit = ui.add_enabled(
                 !self.mail_auto,
                 egui::TextEdit::singleline(&mut self.mail_gateway)
+                    .margin(field_margin(ui))
                     .desired_width(110.0)
                     .hint_text(placeholder("e.g. TF101")),
             );
@@ -6671,11 +6791,14 @@ impl GuiApp {
             },
         ] {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(
-                    RichText::new(line)
-                        .color(pal().dim)
-                        .font(FontId::monospace(11.0)),
+                ui.add_space(setup_note_indent(ui));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(line)
+                            .color(pal().dim)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
@@ -6686,11 +6809,14 @@ impl GuiApp {
             .unwrap_or_default();
         if !now.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(
-                    RichText::new(format!("Now: {now}"))
-                        .color(look::value())
-                        .font(FontId::monospace(11.0)),
+                ui.add_space(setup_note_indent(ui));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("Now: {now}"))
+                            .color(look::value())
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
@@ -6714,30 +6840,102 @@ impl GuiApp {
         }
     }
 
-    /// Setup: "How you get on the air", the radio list and the other setups.
+    /// Setup: "Operator mode" as a maker picker and a model picker.
     fn setup_radio_list_ui(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
+        // Two pickers, maker then model, so the page stays short however
+        // many radios the list grows to (Tobias 2026-12-03).
+        const INTERNET: &str = "Internet only";
+        let maker = if let Some(i) = self.radio {
+            RADIOS[i].brand
+        } else if GENERIC_SETUPS.iter().any(|(id, _)| *id == self.path) {
+            OTHER_RADIO
+        } else {
+            INTERNET
+        };
+        let width = (ui.available_width() - 140.0).clamp(160.0, 380.0);
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("How you get on the air").color(pal().dim));
+            ui.label(RichText::new("Operator mode").color(pal().dim));
         });
+        let mut pick_maker = None;
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            if ui.radio(self.path == 0, "Internet only").clicked() {
+            setup_key(ui, "Maker");
+            egui::ComboBox::from_id_salt("setup_maker")
+                .height(420.0)
+                .selected_text(maker)
+                .width(width)
+                .show_ui(ui, |ui| {
+                    let makers = std::iter::once(INTERNET)
+                        .chain(crate::radios::brands())
+                        .chain(std::iter::once(OTHER_RADIO));
+                    for m in makers {
+                        if ui.selectable_label(m == maker, m).clicked() && m != maker {
+                            pick_maker = Some(m);
+                        }
+                    }
+                });
+        });
+        if let Some(m) = pick_maker {
+            if m == INTERNET {
                 self.path = 0;
                 self.radio = None;
+            } else if m == OTHER_RADIO {
+                self.radio = None;
+                self.path = GENERIC_SETUPS[0].0;
+            } else if let Some(i) = RADIOS.iter().position(|r| r.brand == m) {
+                self.choose_radio(i);
             }
+            return;
+        }
+        if maker == INTERNET {
+            return;
+        }
+        let model = match self.radio {
+            Some(i) => RADIOS[i].name,
+            None => GENERIC_SETUPS
+                .iter()
+                .find(|(id, _)| *id == self.path)
+                .map_or("", |(_, label)| *label),
+        };
+        let mut pick_radio = None;
+        let mut pick_path = None;
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            setup_key(ui, "Model");
+            egui::ComboBox::from_id_salt("setup_model")
+                .height(420.0)
+                .selected_text(model)
+                .width(width)
+                .show_ui(ui, |ui| {
+                    if maker == OTHER_RADIO {
+                        for (id, label) in GENERIC_SETUPS {
+                            if ui.selectable_label(self.path == id, label).clicked() {
+                                pick_path = Some(id);
+                            }
+                        }
+                    } else {
+                        for (i, r) in RADIOS.iter().enumerate() {
+                            if r.brand == maker
+                                && ui.selectable_label(self.radio == Some(i), r.name).clicked()
+                            {
+                                pick_radio = Some(i);
+                            }
+                        }
+                    }
+                });
         });
-        setup_group_label(ui, "Supported radios");
-        for (i, r) in RADIOS.iter().enumerate() {
-            let mut clicked = false;
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                clicked = ui.radio(self.radio == Some(i), r.name).clicked();
-            });
+        if let Some(i) = pick_radio {
+            self.choose_radio(i);
+        }
+        if let Some(id) = pick_path {
+            self.radio = None;
+            self.path = id;
+        }
+        if let Some(r) = self.radio.map(|i| &RADIOS[i]) {
             if !r.note.is_empty() {
                 ui.horizontal(|ui| {
-                    ui.add_space(44.0);
+                    ui.add_space(setup_note_indent(ui));
                     ui.add(
                         egui::Label::new(
                             RichText::new(r.note)
@@ -6748,43 +6946,15 @@ impl GuiApp {
                     );
                 });
             }
-            if clicked {
-                self.choose_radio(i);
-            }
         }
-        // The generic setups fold away so the radio list fits a laptop screen (#232).
-        // The modem73 layout always starts with them open (Tobias, rc8).
-        let other_open = self.layout == modem73::Layout::Modem73
-            || (self.radio.is_none() && matches!(self.path, 1 | 2 | 3 | 5));
-        egui::CollapsingHeader::new(RichText::new("Other setups").color(pal().dim).monospace())
-            .id_salt("setup_other")
-            .default_open(other_open)
-            .show(ui, |ui| {
-                for (id, label) in [
-                    (1, "Handheld + Digirig"),
-                    (2, "Audio cable (VOX)"),
-                    (3, "HF rig through rigctld (any Hamlib radio)"),
-                    (5, "KISS TNC on a serial port"),
-                ] {
-                    ui.horizontal(|ui| {
-                        ui.add_space(20.0);
-                        if ui
-                            .radio(self.radio.is_none() && self.path == id, label)
-                            .clicked()
-                        {
-                            self.path = id;
-                            self.radio = None;
-                        }
-                    });
-                }
-            });
+        ui.add_space(6.0);
     }
 
     /// Setup: what the chosen radio or setup needs (ports, Bluetooth, audio).
     fn setup_details_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(r) = self.radio.map(|i| &RADIOS[i]) {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(setup_note_indent(ui));
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!("On the radio: {}", r.radio_side))
@@ -6796,11 +6966,14 @@ impl GuiApp {
             });
             if !r.cable.is_empty() {
                 ui.horizontal(|ui| {
-                    ui.add_space(20.0);
-                    ui.label(
-                        RichText::new("Cable:")
-                            .color(pal().dim)
-                            .font(FontId::monospace(11.0)),
+                    ui.add_space(setup_note_indent(ui));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new("Cable:")
+                                .color(pal().dim)
+                                .font(FontId::monospace(11.0)),
+                        )
+                        .wrap(),
                     );
                     // "Name: https://…" opens in the browser.
                     match r.cable.split_once(": https://") {
@@ -6811,10 +6984,13 @@ impl GuiApp {
                             );
                         }
                         None => {
-                            ui.label(
-                                RichText::new(r.cable)
-                                    .color(pal().dim)
-                                    .font(FontId::monospace(11.0)),
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(r.cable)
+                                        .color(pal().dim)
+                                        .font(FontId::monospace(11.0)),
+                                )
+                                .wrap(),
                             );
                         }
                     }
@@ -6824,13 +7000,14 @@ impl GuiApp {
         if self.path == SUPPORTED_CAT {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("CAT    ").color(pal().dim));
+                setup_key(ui, "CAT");
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.cat_port, "cat_port");
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.cat_port)
-                        .desired_width(120.0)
+                        .margin(field_margin(ui))
+                        .desired_width(setup_box_w(ui))
                         .hint_text(placeholder("COM5")),
                 );
             });
@@ -6838,13 +7015,14 @@ impl GuiApp {
         if self.path == 1 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Serial").color(pal().dim));
+                setup_key(ui, "Serial");
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.com_port, "digirig_port");
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.com_port)
-                        .desired_width(120.0)
+                        .margin(field_margin(ui))
+                        .desired_width(setup_box_w(ui))
                         .hint_text(placeholder("COM5")),
                 );
             });
@@ -6852,12 +7030,12 @@ impl GuiApp {
         if self.path == 3 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("CAT    ").color(pal().dim));
+                setup_key(ui, "CAT");
                 if let Some(hw) = &self.hw {
                     if !hw.rigctld.is_empty() {
                         egui::ComboBox::from_id_salt("rigctl_pick")
                             .selected_text(self.rigctl.as_str())
-                            .width(200.0)
+                            .width(SETUP_PICK_W)
                             .show_ui(ui, |ui| {
                                 for h in &hw.rigctld {
                                     ui.selectable_value(&mut self.rigctl, h.clone(), h);
@@ -6867,7 +7045,8 @@ impl GuiApp {
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.rigctl)
-                        .desired_width(160.0)
+                        .margin(field_margin(ui))
+                        .desired_width(setup_box_w(ui))
                         .hint_text(placeholder("127.0.0.1:4532")),
                 );
             });
@@ -6877,7 +7056,7 @@ impl GuiApp {
         }
         if self.path == BT_AUDIO {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(setup_note_indent(ui));
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::setup::bt_audio_sound_note())
@@ -6890,7 +7069,7 @@ impl GuiApp {
         }
         if self.path == 2 {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(setup_note_indent(ui));
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::setup::vox_radio_note().replace('\n', " "))
@@ -6904,25 +7083,26 @@ impl GuiApp {
         if self.path == 5 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Port  ").color(pal().dim));
+                setup_key(ui, "Port");
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.serial_path, "tnc_port");
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.serial_path)
-                        .desired_width(160.0)
+                        .margin(field_margin(ui))
+                        .desired_width(setup_box_w(ui))
                         .hint_text(placeholder("COM7 or /dev/rfcomm0")),
                 );
             });
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(
+                ui.add_space(setup_note_indent(ui));
+                ui.add(egui::Label::new(
                     RichText::new(
                         "Any KISS TNC: Mobilinkd, a Bluetooth COM port, or rfcomm bind on Linux.",
                     )
                     .color(pal().dim)
                     .font(FontId::monospace(11.0)),
-                );
+                ).wrap());
             });
         }
         if matches!(self.path, 1 | 2 | 3 | SUPPORTED_CAT) {
@@ -6933,7 +7113,7 @@ impl GuiApp {
                 .unwrap_or((&[], &[]));
             audio_device_row(
                 ui,
-                "In     ",
+                "In",
                 "decode (radio speaker)",
                 &mut self.audio_input,
                 ins,
@@ -6941,7 +7121,7 @@ impl GuiApp {
             );
             audio_device_row(
                 ui,
-                "Out    ",
+                "Out",
                 "transmit (radio mic)",
                 &mut self.audio_output,
                 outs,
@@ -7009,7 +7189,7 @@ fn port_combo_ui(
     };
     egui::ComboBox::from_id_salt(id)
         .selected_text(current)
-        .width(220.0)
+        .width(SETUP_PICK_W)
         .show_ui(ui, |ui| {
             for p in ports {
                 ui.selectable_value(value, p.name.clone(), &p.label);
@@ -7099,9 +7279,10 @@ impl GuiApp {
     fn bluetooth_setup_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Radio ").color(pal().dim));
+            setup_key(ui, "Radio");
             ui.add(
                 egui::TextEdit::singleline(&mut self.bt_name)
+                    .margin(field_margin(ui))
                     .desired_width(120.0)
                     .hint_text(placeholder("VR-N76")),
             );
@@ -7136,17 +7317,20 @@ impl GuiApp {
         });
         if let Some(dev) = &self.bt_found {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(
-                    RichText::new(format!("● {}", dev.label()))
-                        .color(pal().green)
-                        .font(FontId::monospace(11.0)),
+                ui.add_space(setup_note_indent(ui));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("● {}", dev.label()))
+                            .color(pal().green)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
         if !self.bt_note.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(setup_note_indent(ui));
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.bt_note)
@@ -7162,7 +7346,7 @@ impl GuiApp {
             return;
         }
         ui.horizontal(|ui| {
-            ui.add_space(20.0);
+            ui.add_space(setup_note_indent(ui));
             ui.add(
                 egui::Label::new(
                     RichText::new(if self.path == BT_AUDIO {
@@ -7845,7 +8029,8 @@ pub(crate) fn chat_input(
 ) -> egui::Response {
     let id = egui::Id::new("chat_input");
     let row_h = ui.fonts(|f| f.row_height(&font));
-    let max_h = row_h * INPUT_MAX_ROWS as f32 + 2.0 * INPUT_MARGIN.top + 2.0;
+    let margin = input_margin(ui, &font);
+    let max_h = row_h * INPUT_MAX_ROWS as f32 + 2.0 * margin.top + 2.0;
     let tall = chat_input_rows(ui, draft, width, &font) > INPUT_MAX_ROWS;
     let edit = egui::TextEdit::multiline(draft)
         .id(id)
@@ -7856,7 +8041,7 @@ pub(crate) fn chat_input(
             egui::Key::Enter,
         ))
         .hint_text(hint)
-        .margin(INPUT_MARGIN)
+        .margin(margin)
         .frame(frame)
         .font(font);
     // Past INPUT_MAX_ROWS the box stops growing and scrolls inside.
@@ -7895,12 +8080,22 @@ pub(crate) fn chat_input(
 /// with the text to [`INPUT_MAX_ROWS`].
 pub(crate) fn chat_input_height(ui: &egui::Ui, draft: &str, width: f32, font: &FontId) -> f32 {
     let rows = chat_input_rows(ui, draft, width, font).min(INPUT_MAX_ROWS);
-    rows as f32 * ui.fonts(|f| f.row_height(font)) + 2.0 * INPUT_MARGIN.top + 4.0
+    rows as f32 * ui.fonts(|f| f.row_height(font)) + 2.0 * input_margin(ui, font).top + 4.0
+}
+
+/// Room inside the chat box: in the native looks one line is as tall as
+/// the Send button beside it (28 pt); modem73 keeps its tight box.
+fn input_margin(ui: &egui::Ui, font: &FontId) -> egui::Margin {
+    if look::look() == look::Look::Classic {
+        return INPUT_MARGIN;
+    }
+    let row = ui.fonts(|f| f.row_height(font));
+    egui::Margin::symmetric(6.0, ((28.0 - row) / 2.0).max(2.0))
 }
 
 /// Wrapped rows of `draft` in the chat input at `width`.
 fn chat_input_rows(ui: &egui::Ui, draft: &str, width: f32, font: &FontId) -> usize {
-    let wrap = (width - 2.0 * INPUT_MARGIN.left).max(40.0);
+    let wrap = (width - 2.0 * input_margin(ui, font).left).max(40.0);
     ui.fonts(|f| {
         f.layout(draft.to_string(), font.clone(), Color32::WHITE, wrap)
             .rows
