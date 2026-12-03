@@ -40,6 +40,7 @@ const STYLE: &str = include_str!("assets/station.css");
 const GATEWAY_JS: &str = include_str!("assets/gateway.js");
 const APP_PAGE: &str = include_str!("assets/app.html");
 const APP_JS: &str = include_str!("assets/app.js");
+const LOOK_JS: &str = include_str!("assets/look.js");
 /// The website's wordmark font (web/fonts, SIL OFL 1.1, see NOTICE), served
 /// from wcr itself so the page needs no internet and CSP stays 'self' (#254).
 const FIRA_MONO: &[u8] = include_bytes!("assets/fira-mono-400.woff2");
@@ -263,6 +264,10 @@ fn router(web: Web) -> Router {
     Router::new()
         .route("/login", get(|| async { login_page("") }).post(login))
         .route("/station.css", get(|| async { asset("text/css", STYLE) }))
+        .route(
+            "/look.js",
+            get(|| async { asset("text/javascript", LOOK_JS) }),
+        )
         .route(
             "/fonts/fira-mono-400.woff2",
             get(|| async { ([(header::CONTENT_TYPE, "font/woff2")], FIRA_MONO).into_response() }),
