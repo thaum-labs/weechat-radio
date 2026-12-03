@@ -75,7 +75,7 @@ const BT_AUDIO_RADIO_SIDE: &str = "Squelch 0, KISS TNC and Digital Mode off, the
 const G90_CABLE: &str =
     "Xiegu DE-19, or the Digirig Xiegu G90 Cables Set: https://digirig.net/product/xiegu-g90-cables/";
 
-/// Each brand once, in list order: the Setup maker picker.
+/// Each brand once, in list order: the Setup Make picker.
 pub fn brands() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for r in RADIOS {

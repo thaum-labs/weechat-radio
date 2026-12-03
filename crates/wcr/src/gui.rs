@@ -3326,6 +3326,23 @@ fn setup_box_w(ui: &egui::Ui) -> f32 {
     (ui.available_width() - 8.0).clamp(80.0, 160.0)
 }
 
+/// A Setup note under the fields: indented like them, and only as tall as
+/// its words (a row would be as tall as a button, leaving gaps).
+fn setup_note<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let left = setup_note_indent(ui);
+    egui::Frame::none()
+        .inner_margin(egui::Margin {
+            left,
+            ..Default::default()
+        })
+        .show(ui, |ui| {
+            // Left-aligned, not justified like the column it sits in.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), add)
+                .inner
+        })
+        .inner
+}
+
 /// Where Setup's notes start: under the fields, not under the labels.
 fn setup_note_indent(ui: &egui::Ui) -> f32 {
     20.0 + setup_key_w() + ui.spacing().item_spacing.x
@@ -3335,12 +3352,12 @@ fn setup_key_w() -> f32 {
     if look::look() == look::Look::Classic {
         112.0
     } else {
-        96.0
+        104.0
     }
 }
 
 /// The label column every Setup row shares (Callsign, Mail gateway, Grid,
-/// GPS, Look, Maker, Model, CAT, In, Out...), so fields start together.
+/// GPS, Look, Operator mode, Make, Model, CAT, In, Out...), so fields start together.
 fn setup_key(ui: &mut egui::Ui, k: &str) {
     let size = egui::vec2(setup_key_w(), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(
@@ -6628,15 +6645,6 @@ impl GuiApp {
                     ui.radio_value(&mut appearance, value, value.label());
                 }
             });
-        } else {
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(
-                    RichText::new("modem73 is always dark.")
-                        .color(pal().dim)
-                        .small(),
-                );
-            });
         }
         if layout != self.layout || appearance != self.appearance {
             self.layout = layout;
@@ -6712,8 +6720,7 @@ impl GuiApp {
             }
         });
         if !self.grid_note.is_empty() {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.grid_note)
@@ -6737,8 +6744,7 @@ impl GuiApp {
                     .hint_text(placeholder("empty = no GPS")),
             );
         });
-        ui.horizontal(|ui| {
-            ui.add_space(setup_note_indent(ui));
+        setup_note(ui, |ui| {
             ui.add(
                 egui::Label::new(
                     RichText::new("On the move? A USB GPS keeps your grid and map pin current.")
@@ -6790,8 +6796,7 @@ impl GuiApp {
                 MAIL_GATEWAY_PIN_HELP
             },
         ] {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(line)
@@ -6808,8 +6813,7 @@ impl GuiApp {
             .map(|s| s.mail_gateway.clone())
             .unwrap_or_default();
         if !now.is_empty() {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!("Now: {now}"))
@@ -6840,34 +6844,63 @@ impl GuiApp {
         }
     }
 
-    /// Setup: "Operator mode" as a maker picker and a model picker.
+    /// Setup: Operator mode, then the radio's make and model.
     fn setup_radio_list_ui(&mut self, ui: &mut egui::Ui) {
-        // Two pickers, maker then model, so the page stays short however
-        // many radios the list grows to (Tobias 2026-12-03).
+        // Operator mode (Internet only or Radio), then make and model, so
+        // the page stays short however many radios the list grows to
+        // (Tobias 2026-12-03).
         const INTERNET: &str = "Internet only";
+        const RADIO: &str = "Radio";
         let maker = if let Some(i) = self.radio {
-            RADIOS[i].brand
+            Some(RADIOS[i].brand)
         } else if GENERIC_SETUPS.iter().any(|(id, _)| *id == self.path) {
-            OTHER_RADIO
+            Some(OTHER_RADIO)
         } else {
-            INTERNET
+            None
         };
         let width = (ui.available_width() - 140.0).clamp(160.0, 380.0);
+        let mode = if maker.is_some() { RADIO } else { INTERNET };
+        let mut pick_mode = None;
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Operator mode").color(pal().dim));
+            setup_key(ui, "Operator mode");
+            egui::ComboBox::from_id_salt("setup_operator_mode")
+                .selected_text(mode)
+                .width(width)
+                .show_ui(ui, |ui| {
+                    for m in [INTERNET, RADIO] {
+                        if ui.selectable_label(m == mode, m).clicked() && m != mode {
+                            pick_mode = Some(m);
+                        }
+                    }
+                });
         });
+        match pick_mode {
+            Some(INTERNET) => {
+                self.path = 0;
+                self.radio = None;
+                return;
+            }
+            Some(_) => {
+                self.choose_radio(0);
+                return;
+            }
+            None => {}
+        }
+        let Some(maker) = maker else {
+            return;
+        };
         let mut pick_maker = None;
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            setup_key(ui, "Maker");
+            setup_key(ui, "Make");
             egui::ComboBox::from_id_salt("setup_maker")
                 .height(420.0)
                 .selected_text(maker)
                 .width(width)
                 .show_ui(ui, |ui| {
-                    let makers = std::iter::once(INTERNET)
-                        .chain(crate::radios::brands())
+                    let makers = crate::radios::brands()
+                        .into_iter()
                         .chain(std::iter::once(OTHER_RADIO));
                     for m in makers {
                         if ui.selectable_label(m == maker, m).clicked() && m != maker {
@@ -6877,18 +6910,12 @@ impl GuiApp {
                 });
         });
         if let Some(m) = pick_maker {
-            if m == INTERNET {
-                self.path = 0;
-                self.radio = None;
-            } else if m == OTHER_RADIO {
+            if m == OTHER_RADIO {
                 self.radio = None;
                 self.path = GENERIC_SETUPS[0].0;
             } else if let Some(i) = RADIOS.iter().position(|r| r.brand == m) {
                 self.choose_radio(i);
             }
-            return;
-        }
-        if maker == INTERNET {
             return;
         }
         let model = match self.radio {
@@ -6934,8 +6961,7 @@ impl GuiApp {
         }
         if let Some(r) = self.radio.map(|i| &RADIOS[i]) {
             if !r.note.is_empty() {
-                ui.horizontal(|ui| {
-                    ui.add_space(setup_note_indent(ui));
+                setup_note(ui, |ui| {
                     ui.add(
                         egui::Label::new(
                             RichText::new(r.note)
@@ -6953,8 +6979,7 @@ impl GuiApp {
     /// Setup: what the chosen radio or setup needs (ports, Bluetooth, audio).
     fn setup_details_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(r) = self.radio.map(|i| &RADIOS[i]) {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!("On the radio: {}", r.radio_side))
@@ -7055,8 +7080,7 @@ impl GuiApp {
             self.bluetooth_setup_ui(ui);
         }
         if self.path == BT_AUDIO {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::setup::bt_audio_sound_note())
@@ -7068,8 +7092,7 @@ impl GuiApp {
             });
         }
         if self.path == 2 {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::setup::vox_radio_note().replace('\n', " "))
@@ -7094,15 +7117,17 @@ impl GuiApp {
                         .hint_text(placeholder("COM7 or /dev/rfcomm0")),
                 );
             });
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
-                ui.add(egui::Label::new(
-                    RichText::new(
-                        "Any KISS TNC: Mobilinkd, a Bluetooth COM port, or rfcomm bind on Linux.",
+            setup_note(ui, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "Any KISS TNC: Mobilinkd, a Bluetooth COM port, or rfcomm bind on Linux.",
+                        )
+                        .color(pal().dim)
+                        .font(FontId::monospace(11.0)),
                     )
-                    .color(pal().dim)
-                    .font(FontId::monospace(11.0)),
-                ).wrap());
+                    .wrap(),
+                );
             });
         }
         if matches!(self.path, 1 | 2 | 3 | SUPPORTED_CAT) {
@@ -7316,8 +7341,7 @@ impl GuiApp {
             }
         });
         if let Some(dev) = &self.bt_found {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!("● {}", dev.label()))
@@ -7329,8 +7353,7 @@ impl GuiApp {
             });
         }
         if !self.bt_note.is_empty() {
-            ui.horizontal(|ui| {
-                ui.add_space(setup_note_indent(ui));
+            setup_note(ui, |ui| {
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.bt_note)
@@ -7345,8 +7368,7 @@ impl GuiApp {
         if self.radio.is_some() {
             return;
         }
-        ui.horizontal(|ui| {
-            ui.add_space(setup_note_indent(ui));
+        setup_note(ui, |ui| {
             ui.add(
                 egui::Label::new(
                     RichText::new(if self.path == BT_AUDIO {
