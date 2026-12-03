@@ -6714,10 +6714,13 @@ impl GuiApp {
         if !self.grid_note.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(setup_note_indent(ui));
-                ui.label(
-                    RichText::new(&self.grid_note)
-                        .color(pal().dim)
-                        .font(FontId::monospace(11.0)),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&self.grid_note)
+                            .color(pal().dim)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
@@ -6736,10 +6739,13 @@ impl GuiApp {
         });
         ui.horizontal(|ui| {
             ui.add_space(setup_note_indent(ui));
-            ui.label(
-                RichText::new("On the move? A USB GPS keeps your grid and map pin current.")
-                    .color(pal().dim)
-                    .font(FontId::monospace(11.0)),
+            ui.add(
+                egui::Label::new(
+                    RichText::new("On the move? A USB GPS keeps your grid and map pin current.")
+                        .color(pal().dim)
+                        .font(FontId::monospace(11.0)),
+                )
+                .wrap(),
             );
         });
     }
@@ -6786,10 +6792,13 @@ impl GuiApp {
         ] {
             ui.horizontal(|ui| {
                 ui.add_space(setup_note_indent(ui));
-                ui.label(
-                    RichText::new(line)
-                        .color(pal().dim)
-                        .font(FontId::monospace(11.0)),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(line)
+                            .color(pal().dim)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
@@ -6801,10 +6810,13 @@ impl GuiApp {
         if !now.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(setup_note_indent(ui));
-                ui.label(
-                    RichText::new(format!("Now: {now}"))
-                        .color(look::value())
-                        .font(FontId::monospace(11.0)),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("Now: {now}"))
+                            .color(look::value())
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
@@ -6828,7 +6840,7 @@ impl GuiApp {
         }
     }
 
-    /// Setup: "How you get on the air" as a maker picker and a model picker.
+    /// Setup: "Operator mode" as a maker picker and a model picker.
     fn setup_radio_list_ui(&mut self, ui: &mut egui::Ui) {
         // Two pickers, maker then model, so the page stays short however
         // many radios the list grows to (Tobias 2026-12-03).
@@ -6841,10 +6853,9 @@ impl GuiApp {
             INTERNET
         };
         let width = (ui.available_width() - 140.0).clamp(160.0, 380.0);
-        ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("How you get on the air").color(pal().dim));
+            ui.label(RichText::new("Operator mode").color(pal().dim));
         });
         let mut pick_maker = None;
         ui.horizontal(|ui| {
@@ -6956,10 +6967,13 @@ impl GuiApp {
             if !r.cable.is_empty() {
                 ui.horizontal(|ui| {
                     ui.add_space(setup_note_indent(ui));
-                    ui.label(
-                        RichText::new("Cable:")
-                            .color(pal().dim)
-                            .font(FontId::monospace(11.0)),
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new("Cable:")
+                                .color(pal().dim)
+                                .font(FontId::monospace(11.0)),
+                        )
+                        .wrap(),
                     );
                     // "Name: https://…" opens in the browser.
                     match r.cable.split_once(": https://") {
@@ -6970,10 +6984,13 @@ impl GuiApp {
                             );
                         }
                         None => {
-                            ui.label(
-                                RichText::new(r.cable)
-                                    .color(pal().dim)
-                                    .font(FontId::monospace(11.0)),
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(r.cable)
+                                        .color(pal().dim)
+                                        .font(FontId::monospace(11.0)),
+                                )
+                                .wrap(),
                             );
                         }
                     }
@@ -7079,13 +7096,13 @@ impl GuiApp {
             });
             ui.horizontal(|ui| {
                 ui.add_space(setup_note_indent(ui));
-                ui.label(
+                ui.add(egui::Label::new(
                     RichText::new(
                         "Any KISS TNC: Mobilinkd, a Bluetooth COM port, or rfcomm bind on Linux.",
                     )
                     .color(pal().dim)
                     .font(FontId::monospace(11.0)),
-                );
+                ).wrap());
             });
         }
         if matches!(self.path, 1 | 2 | 3 | SUPPORTED_CAT) {
@@ -7301,10 +7318,13 @@ impl GuiApp {
         if let Some(dev) = &self.bt_found {
             ui.horizontal(|ui| {
                 ui.add_space(setup_note_indent(ui));
-                ui.label(
-                    RichText::new(format!("● {}", dev.label()))
-                        .color(pal().green)
-                        .font(FontId::monospace(11.0)),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("● {}", dev.label()))
+                            .color(pal().green)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
                 );
             });
         }
