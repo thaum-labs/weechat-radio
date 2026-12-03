@@ -160,6 +160,17 @@ fn with_opacity(c: Color32, a: f32) -> Color32 {
 
 /// The native layout's visuals in `look`, light or dark: its palette, its
 /// corner radii, and fields and buttons the way that platform draws them.
+/// Room around rows that hold inputs (pick lists, radio buttons, text
+/// boxes) in the native looks: taller controls and a gap between rows, as
+/// in macOS, elementary and Windows settings (Tobias, rc3). modem73 keeps
+/// its own tight rows.
+fn native_spacing(s: &mut egui::style::Spacing) {
+    s.item_spacing = egui::vec2(8.0, 7.0);
+    s.interact_size.y = 24.0;
+    s.button_padding = egui::vec2(8.0, 3.0);
+    s.icon_spacing = 6.0;
+}
+
 fn native_visuals(look: look::Look, dark: bool) -> egui::Visuals {
     let p = look.palette(dark);
     let mut v = if dark {
@@ -280,6 +291,8 @@ impl GuiApp {
         if !native {
             look::set_look(look::Look::Classic);
             look::set_dark(true);
+            // Back to egui's own tight rows after a native look's spacing.
+            ctx.all_styles_mut(|s| s.spacing = egui::style::Spacing::default());
             modem73::apply_visuals(ctx);
             return;
         }
@@ -289,6 +302,7 @@ impl GuiApp {
             s.interaction.selectable_labels = false;
             s.interaction.tooltip_delay = 0.0;
             s.interaction.show_tooltips_only_when_still = false;
+            native_spacing(&mut s.spacing);
             s
         };
         for (theme, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
@@ -2219,19 +2233,6 @@ impl GuiApp {
                     });
                 }
             }
-            let ptt_label = if s.ptt_on {
-                "TX".to_string()
-            } else if s.deferred {
-                "WAIT".to_string()
-            } else {
-                s.channel.to_uppercase()
-            };
-            kv(
-                ui,
-                "PTT",
-                &ptt_label,
-                if s.ptt_on { pal().orange } else { pal().dim },
-            );
             if let Some(c) = freq_pick(
                 ui,
                 display_khz,
@@ -2278,6 +2279,20 @@ impl GuiApp {
             if !s.builtin_tnc() && !s.modem73.is_empty() {
                 kv(ui, "MODEM", &format!("modem73 v{}", s.modem73), pal().dim);
             }
+            inspector_group(ui, "Signal");
+            let ptt_label = if s.ptt_on {
+                "TX".to_string()
+            } else if s.deferred {
+                "WAIT".to_string()
+            } else {
+                s.channel.to_uppercase()
+            };
+            kv(
+                ui,
+                "PTT",
+                &ptt_label,
+                if s.ptt_on { pal().orange } else { pal().dim },
+            );
             // The level hint lives in IN's hover tip: as a line
             // here its changing length moved every row below
             // (Tobias 2026-11-06). The meter's colour shows the word.
@@ -2338,7 +2353,6 @@ impl GuiApp {
                 },
                 look::value(),
             );
-            kv(ui, "RETRY", &format!("{}", s.retries), look::value());
             kv_tip(
                 ui,
                 "OCC",
@@ -2348,6 +2362,8 @@ impl GuiApp {
                     "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
                 ),
             );
+            inspector_group(ui, "Traffic");
+            kv(ui, "RETRY", &format!("{}", s.retries), look::value());
             kv_tip(
                 ui,
                 "QUEUE",
@@ -2392,6 +2408,7 @@ impl GuiApp {
                 hold_color,
                 "Next store-and-forward relay or your own unacked retry. The ring empties as the hold timer runs out.",
             );
+            inspector_group(ui, "Internet");
             let (hub_text, hub_color) = hub_row(s.mode, s.hub_ok);
             kv(ui, "HUB", hub_text, hub_color);
             if s.mode == Mode::RadioPlus && !s.mail_gateway.is_empty() {
@@ -3264,8 +3281,21 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
 /// Window width from which setup shows two columns.
 const SETUP_TWO_COLUMNS_PX: f32 = 900.0;
 
+/// A quiet heading over one group of the station panel, with a line above
+/// it, so the long list reads as Station, Signal, Traffic and Internet.
+fn inspector_group(ui: &mut egui::Ui, title: &str) {
+    ui.add_space(8.0);
+    ui.separator();
+    ui.label(RichText::new(title).color(pal().dim).size(12.0).strong());
+    ui.add_space(2.0);
+}
+
 fn setup_group_label(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(4.0);
+    ui.add_space(if look::look() == look::Look::Classic {
+        4.0
+    } else {
+        10.0
+    });
     ui.horizontal(|ui| {
         ui.add_space(20.0);
         ui.label(
@@ -6714,7 +6744,7 @@ impl GuiApp {
         }
     }
 
-    /// Setup: "How you get on the air", the radio list and the other setups.
+    /// Setup: "How you get on the air", then every radio and setup.
     fn setup_radio_list_ui(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -6728,8 +6758,14 @@ impl GuiApp {
                 self.radio = None;
             }
         });
-        setup_group_label(ui, "Supported radios");
+        // Every setup shows, grouped by brand, with the generic ones last
+        // under "Any other radio" (Tobias, rc3: no fold-away list).
+        let mut brand = "";
         for (i, r) in RADIOS.iter().enumerate() {
+            if r.brand != brand {
+                brand = r.brand;
+                setup_group_label(ui, brand);
+            }
             let mut clicked = false;
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
@@ -6752,32 +6788,24 @@ impl GuiApp {
                 self.choose_radio(i);
             }
         }
-        // The generic setups fold away so the radio list fits a laptop screen (#232).
-        // The modem73 layout always starts with them open (Tobias, rc8).
-        let other_open = self.layout == modem73::Layout::Modem73
-            || (self.radio.is_none() && matches!(self.path, 1 | 2 | 3 | 5));
-        egui::CollapsingHeader::new(RichText::new("Other setups").color(pal().dim).monospace())
-            .id_salt("setup_other")
-            .default_open(other_open)
-            .show(ui, |ui| {
-                for (id, label) in [
-                    (1, "Handheld + Digirig"),
-                    (2, "Audio cable (VOX)"),
-                    (3, "HF rig through rigctld (any Hamlib radio)"),
-                    (5, "KISS TNC on a serial port"),
-                ] {
-                    ui.horizontal(|ui| {
-                        ui.add_space(20.0);
-                        if ui
-                            .radio(self.radio.is_none() && self.path == id, label)
-                            .clicked()
-                        {
-                            self.path = id;
-                            self.radio = None;
-                        }
-                    });
+        setup_group_label(ui, "Any other radio");
+        for (id, label) in [
+            (1, "Handheld + Digirig"),
+            (2, "Audio cable (VOX)"),
+            (3, "HF rig through rigctld (any Hamlib radio)"),
+            (5, "KISS TNC on a serial port"),
+        ] {
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                if ui
+                    .radio(self.radio.is_none() && self.path == id, label)
+                    .clicked()
+                {
+                    self.path = id;
+                    self.radio = None;
                 }
             });
+        }
     }
 
     /// Setup: what the chosen radio or setup needs (ports, Bluetooth, audio).

@@ -90,7 +90,7 @@ const M_PLUS: Color32 = Color32::from_rgb(0xff, 0x4d, 0xff);
 /// Other stations' callsigns in the chat log.
 const M_PEER: Color32 = Color32::from_rgb(0xc8, 0xb4, 0xf0);
 
-const STRIP_H: f32 = 214.0;
+const STRIP_H: f32 = 236.0;
 const DELIVERY_W: f32 = 300.0;
 /// Fewest cells a SIGNAL meter shows, on a narrow window.
 const METER_W: usize = 18;
@@ -897,7 +897,8 @@ impl GuiApp {
 
     /// STATION: who and where, with classic's MODE, FREQ and PRESET pickers.
     fn m73_station(&mut self, ui: &mut egui::Ui) {
-        ui.spacing_mut().item_spacing.y = 1.0;
+        // A small gap so each picker keeps its own border (Tobias 2026-12-03).
+        ui.spacing_mut().item_spacing.y = 4.0;
         ui.label(label("STATION"));
         ui.add_space(6.0);
         let Some(s) = self.status.clone() else {

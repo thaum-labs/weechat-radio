@@ -27,6 +27,9 @@ pub enum Link {
 pub struct Radio {
     /// Shown in setup.
     pub name: &'static str,
+    /// The heading setup groups it under. Radios of one brand sit together
+    /// in [`RADIOS`].
+    pub brand: &'static str,
     pub link: Link,
     /// Words in a serial port label that mark the CAT port (lowercase).
     pub port_hints: &'static [&'static str],
@@ -75,6 +78,7 @@ const G90_CABLE: &str =
 pub const RADIOS: &[Radio] = &[
     Radio {
         name: "VR-N76 / UV-PRO / GA-5WB (Bluetooth)",
+        brand: "Vero, BTECH, Radioddity",
         link: Link::BluetoothTnc { bt_name: "VR-N76" },
         port_hints: &[],
         audio_hints: &[],
@@ -87,6 +91,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "VR-N7600 (Bluetooth)",
+        brand: "Vero, BTECH, Radioddity",
         link: Link::BluetoothTnc {
             bt_name: "VR-N7600",
         },
@@ -101,6 +106,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "VR-N76 / UV-PRO / GA-5WB (Bluetooth audio, modem73)",
+        brand: "Vero, BTECH, Radioddity",
         link: Link::BluetoothAudio { bt_name: "VR-N76" },
         port_hints: &[],
         audio_hints: &[],
@@ -113,6 +119,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "VR-N7600 (Bluetooth audio, modem73)",
+        brand: "Vero, BTECH, Radioddity",
         link: Link::BluetoothAudio {
             bt_name: "VR-N7600",
         },
@@ -127,6 +134,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Xiegu X6100 (USB cable)",
+        brand: "Xiegu",
         link: Link::Cat {
             hamlib_model: HAMLIB_X6100,
             baud: 19200,
@@ -143,6 +151,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Xiegu G90 (DE-19 or Digirig)",
+        brand: "Xiegu",
         link: Link::Cat {
             hamlib_model: HAMLIB_G90,
             baud: 19200,
@@ -160,6 +169,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Xiegu X6200 (USB cable)",
+        brand: "Xiegu",
         link: Link::Cat {
             hamlib_model: HAMLIB_X6200,
             baud: 19200,
@@ -175,6 +185,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Xiegu G106 (DE-19 or Digirig)",
+        brand: "Xiegu",
         // The G106 answers the G90's CI-V commands.
         link: Link::Cat {
             hamlib_model: HAMLIB_G90,
@@ -191,6 +202,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Xiegu X5105 (DE-19 or Digirig)",
+        brand: "Xiegu",
         link: Link::Cat {
             hamlib_model: HAMLIB_X5105,
             baud: 19200,
@@ -206,6 +218,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Yaesu FT-710 (USB cable)",
+        brand: "Yaesu",
         link: Link::Cat {
             hamlib_model: HAMLIB_FT710,
             baud: 38400,
@@ -222,6 +235,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "QRP Labs QDX (USB cable)",
+        brand: "QRP Labs",
         link: Link::Cat {
             hamlib_model: HAMLIB_QDX,
             baud: 9600,
@@ -238,6 +252,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "uSDX / (tr)uSDX (CAT + sound card)",
+        brand: "uSDX kits",
         link: Link::Cat {
             hamlib_model: HAMLIB_TRUSDX,
             baud: 38400,
@@ -254,6 +269,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "AnyTone AT-5555N (Digirig, 10 m)",
+        brand: "AnyTone",
         link: Link::Digirig,
         port_hints: &["digirig", "cp210"],
         audio_hints: &["usb pnp sound", "usb audio device"],
@@ -267,6 +283,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "Retevis RT95 (Digirig)",
+        brand: "Retevis",
         link: Link::Digirig,
         port_hints: &["digirig", "cp210"],
         audio_hints: &["usb pnp sound", "usb audio device"],
@@ -280,6 +297,7 @@ pub const RADIOS: &[Radio] = &[
     },
     Radio {
         name: "IC-980 Pro (audio cable, VOX)",
+        brand: "Generic mobiles",
         link: Link::Vox,
         port_hints: &[],
         audio_hints: &[],
@@ -434,6 +452,18 @@ mod tests {
         let g90 = radio("Xiegu G90 (DE-19 or Digirig)");
         assert_eq!(g90.dial_for(14105).0, 14105);
         assert_eq!(g90.dial_for(144950).0, 7045);
+    }
+
+    #[test]
+    fn each_brand_sits_together_for_setup() {
+        let mut seen: Vec<&str> = Vec::new();
+        for r in RADIOS {
+            assert!(!r.brand.is_empty(), "{}", r.name);
+            if seen.last() != Some(&r.brand) {
+                assert!(!seen.contains(&r.brand), "{} is split up", r.brand);
+                seen.push(r.brand);
+            }
+        }
     }
 
     #[test]
