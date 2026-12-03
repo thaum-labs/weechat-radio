@@ -246,6 +246,7 @@ function mailSealedNow() {
 function drawMailLock() {
   const row = $("m-lock-row");
   row.hidden = mailMode !== "radio-plus" || !enc.known;
+  $("m-lock-words").hidden = row.hidden;
   if (row.hidden) return;
   const on = mailSealedNow();
   $("m-lock").textContent = on ? "\u{1f512} Encrypted" : "\u{1f513} Plain";
@@ -777,6 +778,48 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) connect(); });
 let mailMode = "";
 let mailRows = [];
 let openMail = null;
+let mailFolder = "inbox";
+try { mailFolder = localStorage.getItem("wcr-mail-folder") || "inbox"; } catch (_) { /* private mode */ }
+if (!["inbox", "outbox", "sent"].includes(mailFolder)) mailFolder = "inbox";
+
+// A short time for the list, as mail clients show it: the time today, the
+// weekday this week, the date before that.
+function shortWhen(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  if (now - d < 6 * 86400 * 1000 && now > d) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+// The whole date and time, for an open mail.
+function longWhen(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  const day = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  return `${day}, ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+}
+
+// The first words of a mail, on one line, for the list.
+function snippet(body) {
+  return (body || "").replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
+// A small line icon (the clip in the list).
+function clipIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "ic clip");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9");
+  svg.append(path);
+  return svg;
+}
 
 function chip(st) {
   const c = el("span", `chip ${st.key || "queued"}`, st.label || "?");
@@ -840,7 +883,8 @@ function drawGet(get, rows) {
 }
 
 async function loadMail() {
-  const folder = $("folder").value;
+  const folder = mailFolder;
+  drawFolders();
   $("check-mail").hidden = !(folder === "inbox" && mailMode === "radio-plus");
   let d;
   try {
@@ -864,49 +908,68 @@ async function loadMail() {
   const rx = d.receiving;
   const rxLine = rx ? `Receiving mail from ${rx.from}: chunk ${rx.have} of ${rx.total}` : "";
   note.textContent = d.block || [d.gateway_line ? `Mail gateway: ${d.gateway_line}` : "", rxLine].filter(Boolean).join(" · ");
-  note.className = d.block ? "small warn" : "small dim";
+  note.className = d.block ? "small warn mail-note" : "small dim mail-note";
+  const unread = Number(d.unread) || 0;
+  $("count-inbox").textContent = unread ? String(unread) : "";
+  $("count-inbox").title = unread ? `${unread} unread` : "";
   note.hidden = !note.textContent;
   drawGet(folder === "inbox" ? d.get : null, mailRows);
   const ul = $("mail-list");
   ul.replaceChildren();
+  mailRowIds = new Map();
+  // Radio+ headers waiting at the gateway: only the header came over the
+  // radio, Get pulls the mail itself in.
   for (const w of d.waiting || []) {
-    const li = el("li", "waiting");
-    const what = el("span", "what");
-    what.append(el("span", "subject", w.subject || "(no subject)"), el("span", "who", `${w.from_addr} · waiting at the gateway`));
-    const get = el("button", "quiet", "Get");
+    const li = el("li", "waiting unread");
+    const get = el("button", "quiet get", "Get");
     get.type = "button";
+    get.title = "Pull this mail in over the radio through the gateway";
     get.onclick = async () => {
       get.disabled = true;
       try { await post("/api/mail/get", { ids: [w.id] }); } catch (err) { alert(err.message); }
       loadMail();
     };
-    li.append(el("span", "chip waiting", "Waiting"), what, get);
+    li.append(
+      el("span", "m-from", w.from_addr || ""),
+      get,
+      el("span", "m-subj", w.subject || "(no subject)"),
+      el("span", "chip waiting", "Waiting"),
+      el("span", "m-snip", `Header only${w.bytes ? `, ${kb(w.bytes)}` : ""}, waiting at the gateway`),
+    );
     ul.append(li);
   }
   if (!mailRows.length && !(d.waiting || []).length) {
-    ul.append(el("li", "empty", folder === "inbox" ? "No mail." : "Empty."));
+    ul.append(el("li", "empty", folder === "inbox" ? "No mail yet." : `Nothing in ${FOLDER_NAMES[folder]}.`));
   }
   for (const m of mailRows) {
-    const li = el("li", m.unread ? "unread" : "");
-    const what = el("span", "what");
+    const cls = [m.unread ? "unread" : "", openMail && openMail.id === m.id ? "active" : ""].filter(Boolean).join(" ");
+    const li = el("li", cls);
     const via = (m.via || []).at(-1);
-    const who = folder === "inbox" ? m.from_addr : `${m.to_addr}${via ? ` · via ${via.gateway}` : ""}`;
-    const subject = el("span", "subject", m.subject || "(no subject)");
+    const who = folder === "inbox" ? m.from_addr : `To ${m.to_addr}`;
+    const subj = el("span", "m-subj", m.subject || "(no subject)");
     if ((m.files || []).length) {
-      const clip = el("span", "clip", "📎");
-      clip.title = (m.files || []).map((f) => f.name).join(", ");
-      subject.append(clip);
+      const clip = clipIcon();
+      const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
+      t.textContent = (m.files || []).map((f) => f.name).join(", ");
+      clip.append(t);
+      subj.append(clip);
     }
-    what.append(subject, el("span", "who", who));
-    const bar = sendBar(m);
-    if (bar) what.append(bar);
-    li.append(el("span", "when", clock(m.ts)));
+    li.append(el("span", "m-from", who), el("span", "m-when", shortWhen(m.ts)), subj);
     // A received mail needs no chip: it says nothing the Inbox does not.
     if (!quietChip(m.status)) li.append(chip(m.status || {}));
-    li.append(what);
+    const snip = [folder !== "inbox" && via ? `via ${via.gateway}` : "", snippet(m.body)].filter(Boolean).join(" · ");
+    if (snip) li.append(el("span", "m-snip", snip));
+    const bar = sendBar(m);
+    if (bar) {
+      bar.classList.add("m-bar");
+      if (m.state === "tx") bar.classList.add("tx");
+      li.append(bar);
+    }
+    mailRowIds.set(m.id, li);
     li.tabIndex = 0;
+    li.setAttribute("role", "button");
     li.onclick = () => showMail(m.id);
-    li.onkeydown = (e) => { if (e.key === "Enter") showMail(m.id); };
+    li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showMail(m.id); } };
     ul.append(li);
   }
   if (openMail) {
@@ -915,14 +978,36 @@ async function loadMail() {
   }
 }
 
-// The Mail tab shows one thing at a time: the list, a mail, or the form.
+// The reading pane shows nothing picked, a mail, or the New mail form.
+// Phones show one pane at a time: the list, or the pane (body.in-mail).
 function mailPane(which) {
-  $("mail-home").hidden = which !== "home";
+  $("mail-empty").hidden = which !== "home";
   $("mail-view").hidden = which !== "view";
   $("mail-form").hidden = which !== "form";
-  if (which === "home") openMail = null;
+  document.body.classList.toggle("in-mail", which !== "home");
+  if (which !== "view") {
+    openMail = null;
+    for (const li of $("mail-list").children) li.classList.remove("active");
+  }
   window.scrollTo(0, 0);
 }
+
+// The folder list: the open folder marked, its name over the list.
+function drawFolders() {
+  for (const b of document.querySelectorAll(".folders [data-folder]")) {
+    if (b.dataset.folder === mailFolder) b.setAttribute("aria-current", "true");
+    else b.removeAttribute("aria-current");
+  }
+  $("folder-title").textContent = FOLDER_NAMES[mailFolder];
+}
+
+function openFolder(folder) {
+  mailFolder = folder;
+  try { localStorage.setItem("wcr-mail-folder", folder); } catch (_) { /* private mode */ }
+  mailPane("home");
+  loadMail();
+}
+for (const b of document.querySelectorAll(".folders [data-folder]")) b.onclick = () => openFolder(b.dataset.folder);
 
 const quietChip = (st) => !st || st.key === "received";
 const FOLDER_NAMES = { inbox: "Inbox", outbox: "Outbox", sent: "Sent" };
@@ -931,9 +1016,16 @@ const STAGES = { locate: "finding a mail gateway", air: "on air", gateway: "at t
 
 function drawMail(m) {
   openMail = m;
-  $("mail-close").textContent = `‹ ${FOLDER_NAMES[$("folder").value] || "Back"}`;
+  $("mail-close").textContent = `‹ ${FOLDER_NAMES[mailFolder] || "Back"}`;
   $("mv-subject").textContent = m.subject || "(no subject)";
-  $("mv-who").textContent = `${m.from_addr} → ${m.to_addr} · ${clock(m.ts)}${m.sealed ? " · \u{1f512} encrypted over the radio" : ""}`;
+  const av = avatar((m.from_addr || "?").split("@")[0], m.folder !== "inbox");
+  $("mv-av").className = av.className;
+  $("mv-av").textContent = av.textContent;
+  $("mv-from").textContent = m.from_addr || "";
+  $("mv-when").textContent = longWhen(m.ts);
+  $("mv-to").textContent = m.to_addr || "";
+  $("mv-sealed").textContent = m.sealed ? " · \u{1f512} encrypted over the radio" : "";
+  for (const li of $("mail-list").children) li.classList.toggle("active", li === mailRowFor(m.id));
   const st = m.status || {};
   const p = $("mv-status");
   p.replaceChildren();
@@ -942,6 +1034,7 @@ function drawMail(m) {
   const bar = sendBar(m);
   if (bar) {
     bar.classList.add("block");
+    if (m.state === "tx") bar.classList.add("tx");
     p.append(bar);
   }
   const steps = (m.hops || []).map((h) => ({ ts: h.ts, text: STAGES[h.stage] || h.stage }))
@@ -952,23 +1045,31 @@ function drawMail(m) {
   const files = m.files || [];
   $("mv-files").hidden = !files.length;
   $("mv-files").replaceChildren(...files.map((f) => {
-    const li = el("li");
-    const label = `📎 ${f.name} (${kb(f.size)})`;
+    const li = el("li", "file-card");
+    li.append(el("span", "file-ic", (f.name.split(".").pop() || "").slice(0, 4).toUpperCase()));
+    const what = el("span", "file-what");
+    what.append(el("span", "file-name", f.name), el("span", "file-size dim small", kb(f.size)));
+    li.append(what);
     if (f.path) {
       const a = document.createElement("a");
       a.href = `/api/chat/received?path=${encodeURIComponent(f.path)}`;
-      a.textContent = label;
+      a.className = "file-get";
+      a.textContent = "Download";
       a.title = "Download this file from the station";
       a.setAttribute("download", "");
       li.append(a);
-    } else {
-      li.textContent = label;
     }
     return li;
   }));
   $("mail-retry").hidden = !st.retry;
   $("mail-stop").hidden = !cancellable(m);
   $("mail-reply").hidden = m.folder !== "inbox";
+}
+
+// The list row of mail `id`, to mark it as the open one.
+let mailRowIds = new Map();
+function mailRowFor(id) {
+  return mailRowIds.get(id) || null;
 }
 
 async function showMail(id) {
@@ -1004,7 +1105,6 @@ $("mail-reply").onclick = () => {
   const subj = openMail.subject || "";
   newMail(openMail.from_addr, /^re:/i.test(subj) ? subj : `Re: ${subj}`);
 };
-$("folder").onchange = () => { mailPane("home"); loadMail(); };
 $("check-mail").onclick = async () => {
   $("check-mail").disabled = true;
   try { await post("/api/mail/check"); } catch (err) { alert(err.message); }
@@ -1102,7 +1202,7 @@ function drawMailFiles() {
   const refused = mailPicks.some((p) => !p.data);
   $("m-limit").textContent = attach.line || "";
   $("m-limit").hidden = refused || !attach.line;
-  $("m-attach").textContent = mailPicks.length ? "Attach more" : "Attach files";
+  $("m-attach").querySelector(".label").textContent = mailPicks.length ? "Attach more" : "Attach files";
   updateMailSend();
 }
 
@@ -1139,7 +1239,6 @@ $("m-attach-file").onchange = async () => {
   drawMailFiles();
 };
 $("m-cancel").onclick = () => mailPane("home");
-$("m-back").onclick = () => mailPane("home");
 $("mail-form").onsubmit = async (e) => {
   e.preventDefault();
   const why = mailMissing();
@@ -1157,9 +1256,7 @@ $("mail-form").onsubmit = async (e) => {
       sealed: mailMode === "radio-plus" ? mailSealed : null,
     };
     await post("/api/mail/send", send);
-    mailPane("home");
-    $("folder").value = "outbox";
-    loadMail();
+    openFolder("outbox");
   } catch (err) {
     $("m-note").className = "small note warn";
     $("m-note").textContent = err.message;
@@ -1177,6 +1274,7 @@ async function loadStations() {
   }
   mailMode = d.mode || "";
   chatPreset = d.preset || "";
+  $("check-mail").hidden = !(mailFolder === "inbox" && mailMode === "radio-plus");
   const ul = $("heard");
   ul.replaceChildren();
   if (!d.heard.length) ul.append(el("li", "empty", d.me ? "Nobody heard yet." : "Station stopped."));
