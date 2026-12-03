@@ -423,9 +423,14 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .mail button:has(.ic) { display: inline-flex; align-items: center; }
 
 /* Folders */
+/* Each pane starts with one 64 px band (New mail, the folder name, the
+   mail's buttons) so their centres line up across the three. */
 .mail-side { padding: 12px; }
-.new-mail { width: 100%; justify-content: center; margin-bottom: 12px; min-height: 42px; }
+.new-mail { width: 100%; justify-content: center; margin-bottom: 12px; min-height: 40px; height: 40px; }
 .folders { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* A line under New mail at 64 px, level with the lines under the list's
+   and the pane's top bands. */
+.mail-side .folders { margin: 0 -12px; padding: 12px 12px 0; border-top: 1px solid var(--line); }
 .folders button { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; color: var(--fg);
   font-weight: 500; padding: 6px 10px; min-height: 38px; border-radius: 6px; text-align: left; }
 .folders .ic { color: var(--dim); }
@@ -436,10 +441,11 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* The list */
 .mail-index { padding: 0; display: flex; flex-direction: column; }
-.index-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line);
+.index-head { display: flex; align-items: center; gap: 8px; height: 64px; flex: none; padding: 0 14px 0 28px; border-bottom: 1px solid var(--line);
   position: sticky; top: 0; background: var(--card); z-index: 1; }
+.index-head #check-mail { min-height: 32px; }
 .index-head h2 { margin: 0; flex: 1; }
-.mail-note, .mail-get { margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.mail-note, .mail-get { margin: 0; padding: 8px 14px 8px 28px; border-bottom: 1px solid var(--line); }
 .mail-get button { margin-left: 6px; }
 .mail-list { list-style: none; margin: 0; padding: 0; }
 .mail-list li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
@@ -447,11 +453,11 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .mail-list li:hover { background: var(--raised); }
 .mail-list li.active { background: var(--select); }
 .mail-list li:focus-visible { outline-offset: -2px; }
-.mail-list li.empty { display: block; color: var(--dim); cursor: default; padding-left: 14px; }
+.mail-list li.empty { display: block; color: var(--dim); cursor: default; }
 .mail-list li.empty:hover { background: none; }
 .mail-list .m-from, .mail-list .m-subj, .mail-list .m-snip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-list .m-from { font-weight: 600; }
-.mail-list .m-when { color: var(--dim); font-size: 12px; font-family: var(--mono); justify-self: end; }
+.mail-list .m-when { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; justify-self: end; white-space: nowrap; }
 .mail-list .m-subj { font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .mail-list .m-subj .clip { width: 14px; height: 14px; color: var(--dim); }
 .mail-list .chip { justify-self: end; }
@@ -461,14 +467,16 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .mail-list li.unread::before { content: ""; position: absolute; left: 11px; top: 17px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .mail-list li.waiting { cursor: default; }
 .mail-list li.waiting:hover { background: none; }
-.mail-list .get { justify-self: end; min-height: 28px; padding: 2px 12px; color: var(--accent); font-weight: 600; }
+.mail-list .get { justify-self: end; min-height: 0; height: 22px; line-height: 20px; padding: 0 12px; font-size: 12px; border-radius: 999px; color: var(--accent); font-weight: 600; }
 
 /* The reading pane */
-.mail-pane { padding: 16px 20px; }
-.mail-empty { height: 100%; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dim); }
+.mail-pane { padding: 0 20px 20px; }
+.mail-empty { height: 100%; min-height: 240px; padding-top: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dim); }
 .mail-empty svg { width: 56px; height: 56px; fill: none; stroke: currentColor; stroke-width: 1.2; opacity: .6; }
 .mail-empty p { margin: 8px 0 0; }
-.pane-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.pane-bar { display: flex; align-items: center; gap: 8px; height: 64px; margin: 0 -20px 18px; padding: 0 20px;
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); z-index: 1; }
+.pane-bar button { min-height: 32px; }
 .pane-bar h2 { margin: 0; flex: 1; }
 .pane-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .pane-bar .back { display: none; }
@@ -482,8 +490,9 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .mv-status .block { flex-basis: 100%; margin: 0; }
 .hops { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 0; margin: 8px 0 0; padding: 0; }
 .hops:empty { display: none; }
-.hops li + li::before { content: "›"; margin: 0 8px; }
-.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--line);
+.hops li { white-space: nowrap; }
+.hops li:not(:last-child)::after { content: "›"; margin: 0 8px; }
+.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 18px 0 0; padding-top: 18px; border-top: 1px solid var(--line);
   font-family: var(--sans); font-size: 15px; line-height: 1.6; }
 .mv-files { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 0; padding: 0; }
 .file-card { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--raised); max-width: 100%; }
@@ -506,6 +515,8 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .mail-form #m-limit { margin: 8px 0 0; }
 .m-send-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .m-send-row .primary { padding: 8px 20px; }
+/* Send, Attach files and the padlock: one height, side by side. */
+.m-send-row button, .mail-form #m-lock { min-height: 40px; }
 
 /* Mail chips in the status guide's colours (#428): grey not sent yet,
    orange on the air, amber waiting, purple passed on, green done, red
@@ -527,8 +538,10 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   .mail { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .mail-side { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px; overflow: visible; }
   .new-mail { order: 2; width: auto; margin: 0 0 0 auto; }
-  .folders { display: flex; gap: 4px; }
-  .folders button { width: auto; min-height: 36px; }
+  .mail-side .folders { display: flex; gap: 4px; margin: 0; padding: 0; border: 0; }
+  .folders button { width: auto; min-height: 40px; }
+  .folders .name { flex: none; }
+  .new-mail { height: 40px; }
 }
 
 /* Phones: the list, or the open mail or New mail, never both. New mail
@@ -543,17 +556,15 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
   .new-mail { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 3;
     border-radius: 16px; min-height: 52px; padding: 0 20px; box-shadow: 0 4px 14px rgb(0 0 0 / .25); margin: 0; }
   .mail-list { padding-bottom: 72px; }
-  .mail-pane { display: none; padding: 12px 14px; }
+  .mail-pane { display: none; padding: 0 14px 16px; }
   .in-mail .mail-side, .in-mail .mail-index, .in-mail .new-mail { display: none; }
   .in-mail .mail-pane { display: block; }
   .pane-bar .back { display: inline-flex; }
   .pane-acts .label { display: none; }
   .pane-acts .ic + .label { margin: 0; }
   .mv-subject { font-size: 18px; }
-  /* The folder bar already names the folder: the head stays only for Check mail. */
-  .index-head h2 { display: none; }
-  .index-head:has(#check-mail[hidden]) { display: none; }
-  .index-head #check-mail { margin-left: auto; }
+  .index-head { height: 56px; position: static; }
+  .pane-bar { height: 56px; margin: 0 -14px 14px; padding: 0 14px; position: static; }
 }
 @media (max-width: 380px) {
   .folders .ic { display: none; }
