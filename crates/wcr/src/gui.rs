@@ -2559,15 +2559,14 @@ impl GuiApp {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         // Two columns when there is room: who you are and the
-                        // chosen radio's settings left, the radio list right (#232).
+                        // look left, the radio pickers and their settings right (#232).
                         if ui.available_width() >= SETUP_TWO_COLUMNS_PX {
                             ui.columns(2, |cols| {
                                 self.setup_identity_ui(&mut cols[0]);
                                 cols[0].add_space(8.0);
-                                self.setup_details_ui(&mut cols[0]);
-                                cols[0].add_space(8.0);
                                 self.setup_appearance_ui(&mut cols[0]);
                                 self.setup_radio_list_ui(&mut cols[1]);
+                                self.setup_details_ui(&mut cols[1]);
                             });
                         } else {
                             self.setup_identity_ui(ui);
@@ -3290,21 +3289,15 @@ fn inspector_group(ui: &mut egui::Ui, title: &str) {
     ui.add_space(2.0);
 }
 
-fn setup_group_label(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(if look::look() == look::Look::Classic {
-        4.0
-    } else {
-        10.0
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(20.0);
-        ui.label(
-            RichText::new(text)
-                .color(pal().dim)
-                .font(FontId::monospace(11.0)),
-        );
-    });
-}
+/// The setups that work with any radio, under "Any other radio" in Setup:
+/// (setup path, label).
+const GENERIC_SETUPS: [(usize, &str); 4] = [
+    (1, "Handheld + Digirig"),
+    (2, "Audio cable (VOX)"),
+    (3, "HF rig through rigctld (any Hamlib radio)"),
+    (5, "KISS TNC on a serial port"),
+];
+const OTHER_RADIO: &str = "Any other radio";
 
 fn audio_device_row(
     ui: &mut egui::Ui,
@@ -6744,36 +6737,101 @@ impl GuiApp {
         }
     }
 
-    /// Setup: "How you get on the air", then every radio and setup.
+    /// Setup: "How you get on the air" as a maker picker and a model picker.
     fn setup_radio_list_ui(&mut self, ui: &mut egui::Ui) {
+        // Two pickers, maker then model, so the page stays short however
+        // many radios the list grows to (Tobias 2026-12-03).
+        const INTERNET: &str = "Internet only";
+        let maker = if let Some(i) = self.radio {
+            RADIOS[i].brand
+        } else if GENERIC_SETUPS.iter().any(|(id, _)| *id == self.path) {
+            OTHER_RADIO
+        } else {
+            INTERNET
+        };
+        let width = ui.available_width().min(380.0) - 20.0;
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_space(20.0);
             ui.label(RichText::new("How you get on the air").color(pal().dim));
         });
+        let mut pick_maker = None;
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            if ui.radio(self.path == 0, "Internet only").clicked() {
+            egui::ComboBox::from_id_salt("setup_maker")
+                .height(420.0)
+                .selected_text(maker)
+                .width(width)
+                .show_ui(ui, |ui| {
+                    let makers = std::iter::once(INTERNET)
+                        .chain(crate::radios::brands())
+                        .chain(std::iter::once(OTHER_RADIO));
+                    for m in makers {
+                        if ui.selectable_label(m == maker, m).clicked() && m != maker {
+                            pick_maker = Some(m);
+                        }
+                    }
+                });
+        });
+        if let Some(m) = pick_maker {
+            if m == INTERNET {
                 self.path = 0;
                 self.radio = None;
+            } else if m == OTHER_RADIO {
+                self.radio = None;
+                self.path = GENERIC_SETUPS[0].0;
+            } else if let Some(i) = RADIOS.iter().position(|r| r.brand == m) {
+                self.choose_radio(i);
             }
+            return;
+        }
+        if maker == INTERNET {
+            return;
+        }
+        let model = match self.radio {
+            Some(i) => RADIOS[i].name,
+            None => GENERIC_SETUPS
+                .iter()
+                .find(|(id, _)| *id == self.path)
+                .map_or("", |(_, label)| *label),
+        };
+        let mut pick_radio = None;
+        let mut pick_path = None;
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            egui::ComboBox::from_id_salt("setup_model")
+                .height(420.0)
+                .selected_text(model)
+                .width(width)
+                .show_ui(ui, |ui| {
+                    if maker == OTHER_RADIO {
+                        for (id, label) in GENERIC_SETUPS {
+                            if ui.selectable_label(self.path == id, label).clicked() {
+                                pick_path = Some(id);
+                            }
+                        }
+                    } else {
+                        for (i, r) in RADIOS.iter().enumerate() {
+                            if r.brand == maker
+                                && ui.selectable_label(self.radio == Some(i), r.name).clicked()
+                            {
+                                pick_radio = Some(i);
+                            }
+                        }
+                    }
+                });
         });
-        // Every setup shows, grouped by brand, with the generic ones last
-        // under "Any other radio" (Tobias, rc3: no fold-away list).
-        let mut brand = "";
-        for (i, r) in RADIOS.iter().enumerate() {
-            if r.brand != brand {
-                brand = r.brand;
-                setup_group_label(ui, brand);
-            }
-            let mut clicked = false;
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                clicked = ui.radio(self.radio == Some(i), r.name).clicked();
-            });
+        if let Some(i) = pick_radio {
+            self.choose_radio(i);
+        }
+        if let Some(id) = pick_path {
+            self.radio = None;
+            self.path = id;
+        }
+        if let Some(r) = self.radio.map(|i| &RADIOS[i]) {
             if !r.note.is_empty() {
                 ui.horizontal(|ui| {
-                    ui.add_space(44.0);
+                    ui.add_space(20.0);
                     ui.add(
                         egui::Label::new(
                             RichText::new(r.note)
@@ -6784,28 +6842,8 @@ impl GuiApp {
                     );
                 });
             }
-            if clicked {
-                self.choose_radio(i);
-            }
         }
-        setup_group_label(ui, "Any other radio");
-        for (id, label) in [
-            (1, "Handheld + Digirig"),
-            (2, "Audio cable (VOX)"),
-            (3, "HF rig through rigctld (any Hamlib radio)"),
-            (5, "KISS TNC on a serial port"),
-        ] {
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                if ui
-                    .radio(self.radio.is_none() && self.path == id, label)
-                    .clicked()
-                {
-                    self.path = id;
-                    self.radio = None;
-                }
-            });
-        }
+        ui.add_space(6.0);
     }
 
     /// Setup: what the chosen radio or setup needs (ports, Bluetooth, audio).

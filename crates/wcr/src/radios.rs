@@ -75,6 +75,17 @@ const BT_AUDIO_RADIO_SIDE: &str = "Squelch 0, KISS TNC and Digital Mode off, the
 const G90_CABLE: &str =
     "Xiegu DE-19, or the Digirig Xiegu G90 Cables Set: https://digirig.net/product/xiegu-g90-cables/";
 
+/// Each brand once, in list order: the Setup maker picker.
+pub fn brands() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for r in RADIOS {
+        if !out.contains(&r.brand) {
+            out.push(r.brand);
+        }
+    }
+    out
+}
+
 pub const RADIOS: &[Radio] = &[
     Radio {
         name: "VR-N76 / UV-PRO / GA-5WB (Bluetooth)",
@@ -452,6 +463,17 @@ mod tests {
         let g90 = radio("Xiegu G90 (DE-19 or Digirig)");
         assert_eq!(g90.dial_for(14105).0, 14105);
         assert_eq!(g90.dial_for(144950).0, 7045);
+    }
+
+    #[test]
+    fn brands_list_each_maker_once() {
+        let b = brands();
+        assert_eq!(b.first(), Some(&"Vero, BTECH, Radioddity"));
+        assert!(b.contains(&"Xiegu"));
+        let mut sorted = b.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), b.len());
     }
 
     #[test]

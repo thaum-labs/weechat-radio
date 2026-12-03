@@ -50,6 +50,13 @@ fn badge(ui: &egui::Ui, right_center: egui::Pos2, n: u64, color: Color32) {
 }
 
 /// A section heading in the sidebar or inspector.
+/// The sidebar's New room and Callsign boxes, and the one size both
+/// their buttons (Create, Open) share so the two rows line up.
+const SIDE_BOX_W: f32 = SIDEBAR_W - 104.0;
+fn side_button_size(ui: &egui::Ui) -> egui::Vec2 {
+    egui::vec2(64.0, ui.spacing().interact_size.y)
+}
+
 fn heading(ui: &mut egui::Ui, t: &str) {
     ui.add_space(10.0);
     ui.label(words(t, pal().dim).size(11.5).strong());
@@ -600,11 +607,11 @@ impl GuiApp {
         ui.horizontal(|ui| {
             let typed = ui.add(
                 egui::TextEdit::singleline(&mut self.chan_new)
-                    .desired_width(SIDEBAR_W - 96.0)
+                    .desired_width(SIDE_BOX_W)
                     .hint_text(words("New room", p.dim)),
             );
             if ui
-                .add(button("Create", p.fg))
+                .add_sized(side_button_size(ui), button("Create", p.fg))
                 .on_hover_text("Make a closed room of up to 8 letters and invite people to it.")
                 .clicked()
                 || (enter && typed.has_focus())
@@ -628,12 +635,12 @@ impl GuiApp {
         ui.horizontal(|ui| {
             let typed = ui.add(
                 egui::TextEdit::singleline(&mut self.direct_new)
-                    .desired_width(SIDEBAR_W - 96.0)
+                    .desired_width(SIDE_BOX_W)
                     .hint_text(words("Callsign", p.dim)),
             );
             let enter = enter && typed.has_focus();
             if ui
-                .add(button("Open", p.fg))
+                .add_sized(side_button_size(ui), button("Open", p.fg))
                 .on_hover_text("Start a direct chat with this callsign.")
                 .clicked()
                 || enter

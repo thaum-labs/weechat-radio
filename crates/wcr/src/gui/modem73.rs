@@ -1538,7 +1538,9 @@ impl GuiApp {
         ui.horizontal_wrapped(|ui| {
             ui.label(text("room", M_DIM).size(12.0));
             field(ui, &mut self.chan_new, "8 letters");
-            if ui.add(flat_btn("create", M_FG)).clicked() {
+            // create and open share one width (Tobias 2026-12-03).
+            let btn = egui::vec2(56.0, ui.spacing().interact_size.y);
+            if ui.add_sized(btn, flat_btn("create", M_FG)).clicked() {
                 self.create_channel();
             }
             ui.add_space(10.0);
@@ -1546,7 +1548,7 @@ impl GuiApp {
             let typed = field(ui, &mut self.direct_new, "M0ABC");
             let enter_typed = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if ui
-                .add(flat_btn("open", M_FG))
+                .add_sized(btn, flat_btn("open", M_FG))
                 .on_hover_text("Start a direct chat with this callsign.")
                 .clicked()
                 || enter_typed
