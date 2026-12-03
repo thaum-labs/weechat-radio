@@ -123,13 +123,12 @@
           <input id="m-subject" autocomplete="off"></div>
         <textarea id="m-body" rows="10" placeholder="Write your message" aria-label="Message"></textarea>
         <ul id="m-files" class="m-files"></ul>
-        <p id="m-limit" class="small dim"></p>
-        <div class="row m-lock" id="m-lock-row" hidden><button type="button" id="m-lock" class="quiet lock"></button>
-          <span id="m-lock-words" class="small dim"></span></div>
+        <p class="small dim m-hints"><span id="m-limit"></span><span id="m-lock-words"></span></p>
         <div class="m-send-row">
           <button type="submit" id="m-send" class="primary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg><span class="label">Send</span></button>
           <button type="button" id="m-attach" class="quiet"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg><span class="label">Attach files</span></button>
           <input id="m-attach-file" type="file" multiple hidden>
+          <div class="m-lock" id="m-lock-row" hidden><button type="button" id="m-lock" class="quiet lock"></button></div>
         </div>
         <p id="m-note" class="small note hint" role="status"></p>
       </form>

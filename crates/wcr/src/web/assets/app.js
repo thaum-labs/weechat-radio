@@ -246,6 +246,7 @@ function mailSealedNow() {
 function drawMailLock() {
   const row = $("m-lock-row");
   row.hidden = mailMode !== "radio-plus" || !enc.known;
+  $("m-lock-words").hidden = row.hidden;
   if (row.hidden) return;
   const on = mailSealedNow();
   $("m-lock").textContent = on ? "\u{1f512} Encrypted" : "\u{1f513} Plain";
