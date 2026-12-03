@@ -66,52 +66,74 @@
     </div>
   </section>
 
-  <section id="mail" role="tabpanel" aria-labelledby="tab-mail" hidden>
-    <div class="card" id="mail-home">
-      <div class="row mail-bar">
-        <select id="folder" aria-label="Folder">
-          <option value="inbox">Inbox</option>
-          <option value="outbox">Outbox</option>
-          <option value="sent">Sent</option>
-        </select>
-        <button type="button" id="new-mail">New mail</button>
-        <button type="button" id="check-mail" class="quiet" hidden>Check mail</button>
+  <!-- Mail, laid out like a web mail client: folders, the list, and a
+       reading pane that also holds New mail. Narrower screens fold the
+       folders into a bar; phones show one pane at a time. -->
+  <section id="mail" role="tabpanel" aria-labelledby="tab-mail" class="mail" hidden>
+    <nav class="card mail-side" aria-label="Mail folders">
+      <button type="button" id="new-mail" class="primary new-mail"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="label">New mail</span></button>
+      <ul class="folders">
+        <li><button type="button" data-folder="inbox" aria-current="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="name">Inbox</span><span class="count" id="count-inbox"></span></button></li>
+        <li><button type="button" data-folder="outbox"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="name">Outbox</span></button></li>
+        <li><button type="button" data-folder="sent"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg><span class="name">Sent</span></button></li>
+      </ul>
+    </nav>
+    <div class="card mail-index">
+      <div class="index-head">
+        <h2 id="folder-title">Inbox</h2>
+        <button type="button" id="check-mail" class="quiet" hidden title="Ask the mail gateway which mail is waiting for you. Only the headers come over the radio; Get pulls a mail in."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg><span class="label">Check mail</span></button>
       </div>
-      <p id="mail-note" class="small dim" role="status" hidden></p>
+      <p id="mail-note" class="small dim mail-note" role="status" hidden></p>
       <p id="mail-get" class="small mail-get" role="status" hidden></p>
-      <ul id="mail-list" class="list mail-list"></ul>
+      <ul id="mail-list" class="mail-list" aria-label="Mail"></ul>
     </div>
-    <div class="card" id="mail-view" hidden>
-      <div class="row mail-head"><button type="button" id="mail-close" class="quiet">‹ Back</button>
-        <span class="row mail-acts"><button type="button" id="mail-reply" class="quiet">Reply</button>
-        <button type="button" id="mail-retry" class="quiet" hidden>Retry</button>
-        <button type="button" id="mail-stop" class="quiet danger" hidden>Cancel send</button>
-        <button type="button" id="mail-delete" class="quiet danger">Delete</button></span></div>
-      <h2 id="mv-subject"></h2>
-      <p class="dim small" id="mv-who"></p>
-      <p id="mv-status"></p>
-      <ol id="mv-hops" class="hops dim small"></ol>
-      <pre id="mv-body" class="mail-body"></pre>
-      <ul id="mv-files" class="m-files" hidden></ul>
+    <div class="card mail-pane">
+      <div id="mail-empty" class="mail-empty"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></svg><p>Pick a mail to read it.</p></div>
+      <article id="mail-view" class="mail-view" hidden>
+        <div class="pane-bar">
+          <button type="button" id="mail-close" class="quiet back">‹ Inbox</button>
+          <span class="pane-acts">
+            <button type="button" id="mail-reply" class="quiet" aria-label="Reply"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></svg><span class="label">Reply</span></button>
+            <button type="button" id="mail-retry" class="quiet" hidden>Retry</button>
+            <button type="button" id="mail-stop" class="quiet danger" hidden>Cancel send</button>
+            <button type="button" id="mail-delete" class="quiet danger" aria-label="Delete"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg><span class="label">Delete</span></button>
+          </span>
+        </div>
+        <h2 id="mv-subject" class="mv-subject"></h2>
+        <div class="mv-head">
+          <span id="mv-av" class="av"></span>
+          <div class="mv-who">
+            <div class="mv-from"><b id="mv-from"></b><span id="mv-when" class="dim small"></span></div>
+            <div class="dim small">to <span id="mv-to"></span><span id="mv-sealed"></span></div>
+          </div>
+        </div>
+        <p id="mv-status" class="mv-status"></p>
+        <ol id="mv-hops" class="hops dim small"></ol>
+        <pre id="mv-body" class="mail-body"></pre>
+        <ul id="mv-files" class="mv-files" hidden></ul>
+      </article>
+      <form id="mail-form" class="mail-form" hidden>
+        <div class="pane-bar">
+          <h2 id="m-title">New mail</h2>
+          <button type="button" id="m-cancel" class="quiet">Discard</button>
+        </div>
+        <div class="m-field"><label for="m-to">To</label>
+          <input id="m-to" type="email" autocomplete="off" spellcheck="false" placeholder="name@example.com" required></div>
+        <div class="m-field"><label for="m-subject">Subject</label>
+          <input id="m-subject" autocomplete="off"></div>
+        <textarea id="m-body" rows="10" placeholder="Write your message" aria-label="Message"></textarea>
+        <ul id="m-files" class="m-files"></ul>
+        <p id="m-limit" class="small dim"></p>
+        <div class="row m-lock" id="m-lock-row" hidden><button type="button" id="m-lock" class="quiet lock"></button>
+          <span id="m-lock-words" class="small dim"></span></div>
+        <div class="m-send-row">
+          <button type="submit" id="m-send" class="primary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg><span class="label">Send</span></button>
+          <button type="button" id="m-attach" class="quiet"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg><span class="label">Attach files</span></button>
+          <input id="m-attach-file" type="file" multiple hidden>
+        </div>
+        <p id="m-note" class="small note hint" role="status"></p>
+      </form>
     </div>
-    <form class="card" id="mail-form" hidden>
-      <div class="row"><button type="button" id="m-back" class="quiet">‹ Back</button></div>
-      <h2 id="m-title">New mail</h2>
-      <label class="small dim" for="m-to">To (email address)</label>
-      <input id="m-to" type="email" autocomplete="off" spellcheck="false" required>
-      <label class="small dim" for="m-subject">Subject</label>
-      <input id="m-subject" autocomplete="off">
-      <label class="small dim" for="m-body">Message</label>
-      <textarea id="m-body" rows="6"></textarea>
-      <div class="row"><button type="button" id="m-attach" class="quiet">Attach files</button>
-        <input id="m-attach-file" type="file" multiple hidden></div>
-      <ul id="m-files" class="m-files"></ul>
-      <div class="row m-lock" id="m-lock-row" hidden><button type="button" id="m-lock" class="quiet lock"></button>
-        <span id="m-lock-words" class="small dim"></span></div>
-      <p id="m-limit" class="small dim"></p>
-      <div class="row"><button type="submit" id="m-send" class="primary">Send</button><button type="button" id="m-cancel" class="quiet">Cancel</button></div>
-      <p id="m-note" class="small note hint" role="status"></p>
-    </form>
   </section>
 
   <section id="stations" role="tabpanel" aria-labelledby="tab-stations" hidden>

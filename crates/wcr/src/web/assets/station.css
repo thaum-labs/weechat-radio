@@ -308,30 +308,14 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .compose #attach { display: inline-flex; align-items: center; gap: 6px; }
 .compose #attach .clip { width: 18px; height: 18px; flex: none; }
 .compose #send .arrow, .compose #attach .plus { display: none; }
-.mail-bar select { min-height: 40px; }
-.mail-list { margin-top: 8px; }
-.mail-list li { cursor: pointer; }
-.mail-list li.unread .subject { color: var(--fg); font-weight: 700; }
-/* Unread: a dot before the subject. Has files: a clip after it. */
-.mail-list li.unread .subject::before { content: "● "; color: var(--accent); }
-.mail-list .clip { margin-left: 6px; }
-.mail-head { justify-content: space-between; }
-.mail-acts { gap: 8px; margin: 0; }
-#mv-files a { display: inline-block; border: 1px solid color-mix(in srgb, var(--green) 55%, var(--line));
-  color: var(--green); border-radius: 8px; padding: 6px 10px; text-decoration: none; }
-.mail-list li.waiting { cursor: default; }
-.mail-list .bar, #mv-status .bar, .mail-get .bar { color: var(--green); font-family: var(--mono); font-size: 12px; white-space: nowrap; }
-.list .what .bar { display: block; }
 /* Solid progress bar (#365): no block characters, which dithered. */
 .pbar { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; font-family: var(--mono); font-size: 12px; color: var(--green); white-space: nowrap; }
-.pbar .track { display: inline-block; width: 120px; height: 8px; border: 1px solid var(--green); border-radius: 2px; overflow: hidden; }
-.pbar .fill { display: block; height: 100%; width: 0; background: var(--green); }
+.pbar .track { display: inline-block; width: 120px; height: 8px; border: 1px solid currentColor; border-radius: 2px; overflow: hidden; }
+.pbar .fill { display: block; height: 100%; width: 0; background: currentColor; }
 .lines .pbar { margin-left: 6px; }
-.pbar.block, .list .what .pbar { display: flex; margin-top: 2px; }
+.pbar.block { display: flex; margin-top: 2px; }
 .mail-get { margin: 6px 0 0; }
 .mail-get button { margin-left: 6px; }
-.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; font-family: var(--sans); }
-.hops { margin: 6px 0; padding-left: 18px; }
 .block { display: block; margin-top: 4px; }
 .login main { max-width: 380px; padding-top: 12vh; }
 .login h1 { margin-bottom: 8px; }
@@ -418,12 +402,159 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 :root:not([data-look="modem73"]) .lines li:not(.sys) { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
 :root:not([data-look="modem73"]) .lines .body { flex: 1; min-width: 0; }
 :root:not([data-look="modem73"]) .lines .head { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 8px; }
-.lines .av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+.av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   font-size: 11px; font-weight: 700; color: #fff; background: var(--purple); }
 .lines .mine .av { background: var(--accent); }
-.lines .av.c1 { background: var(--cyan); } .lines .av.c2 { background: var(--green); } .lines .av.c3 { background: var(--orange); } .lines .av.c4 { background: var(--amber); }
+.av.c1 { background: var(--cyan); } .av.c2 { background: var(--green); } .av.c3 { background: var(--orange); } .av.c4 { background: var(--amber); }
 :root:not([data-look="modem73"]) .lines .nick { color: var(--fg); font-family: var(--sans); font-weight: 600; }
 :root:not([data-look="modem73"]) .lines .mine .nick { color: var(--fg); }
 :root:not([data-look="modem73"]) .lines .sys { text-align: center; font-style: normal; font-size: 12px; }
 /* The bracket-mark key only helps where the marks show. */
 :root:not([data-look="modem73"]) .conv-head .key { display: none; }
+
+/* Mail, like a web mail client: folders, the list and a reading pane side
+   by side, each scrolling on its own. Under 1000 px the folders fold into
+   a bar over the list; on phones one pane shows at a time. */
+.mail { display: grid; grid-template-columns: 200px minmax(280px, 380px) minmax(0, 1fr); gap: 14px;
+  height: calc(100vh - 140px); height: calc(100dvh - 140px); min-height: 420px; }
+.mail > .card { margin: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mail button .ic + .label { margin-left: 6px; }
+.mail button:has(.ic) { display: inline-flex; align-items: center; }
+
+/* Folders */
+.mail-side { padding: 12px; }
+.new-mail { width: 100%; justify-content: center; margin-bottom: 12px; min-height: 42px; }
+.folders { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.folders button { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; color: var(--fg);
+  font-weight: 500; padding: 6px 10px; min-height: 38px; border-radius: 6px; text-align: left; }
+.folders .ic { color: var(--dim); }
+.folders .name { flex: 1; }
+.folders .count { font-size: 12px; font-weight: 700; color: var(--accent); }
+.folders button[aria-current="true"] { background: var(--select); font-weight: 600; }
+.folders button[aria-current="true"] .ic { color: var(--accent); }
+
+/* The list */
+.mail-index { padding: 0; display: flex; flex-direction: column; }
+.index-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--card); z-index: 1; }
+.index-head h2 { margin: 0; flex: 1; }
+.mail-note, .mail-get { margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.mail-get button { margin-left: 6px; }
+.mail-list { list-style: none; margin: 0; padding: 0; }
+.mail-list li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  column-gap: 10px; row-gap: 1px; padding: 10px 14px 10px 28px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.mail-list li:hover { background: var(--raised); }
+.mail-list li.active { background: var(--select); }
+.mail-list li:focus-visible { outline-offset: -2px; }
+.mail-list li.empty { display: block; color: var(--dim); cursor: default; padding-left: 14px; }
+.mail-list li.empty:hover { background: none; }
+.mail-list .m-from, .mail-list .m-subj, .mail-list .m-snip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-list .m-from { font-weight: 600; }
+.mail-list .m-when { color: var(--dim); font-size: 12px; font-family: var(--mono); justify-self: end; }
+.mail-list .m-subj { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.mail-list .m-subj .clip { width: 14px; height: 14px; color: var(--dim); }
+.mail-list .chip { justify-self: end; }
+.mail-list .m-snip { grid-column: 1 / -1; color: var(--dim); font-size: 13px; }
+.mail-list .m-bar { grid-column: 1 / -1; display: flex; margin-top: 4px; }
+.mail-list li.unread .m-from, .mail-list li.unread .m-subj { font-weight: 700; }
+.mail-list li.unread::before { content: ""; position: absolute; left: 11px; top: 17px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.mail-list li.waiting { cursor: default; }
+.mail-list li.waiting:hover { background: none; }
+.mail-list .get { justify-self: end; min-height: 28px; padding: 2px 12px; color: var(--accent); font-weight: 600; }
+
+/* The reading pane */
+.mail-pane { padding: 16px 20px; }
+.mail-empty { height: 100%; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dim); }
+.mail-empty svg { width: 56px; height: 56px; fill: none; stroke: currentColor; stroke-width: 1.2; opacity: .6; }
+.mail-empty p { margin: 8px 0 0; }
+.pane-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.pane-bar h2 { margin: 0; flex: 1; }
+.pane-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.pane-bar .back { display: none; }
+.mv-subject { font-size: 20px; line-height: 1.3; margin: 0 0 14px; overflow-wrap: anywhere; }
+.mv-head { display: flex; gap: 12px; align-items: center; }
+.mv-head .av { width: 40px; height: 40px; font-size: 14px; }
+.mv-who { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.mv-from { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.mv-status { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mv-status:empty { display: none; }
+.mv-status .block { flex-basis: 100%; margin: 0; }
+.hops { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 0; margin: 8px 0 0; padding: 0; }
+.hops:empty { display: none; }
+.hops li + li::before { content: "›"; margin: 0 8px; }
+.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--line);
+  font-family: var(--sans); font-size: 15px; line-height: 1.6; }
+.mv-files { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 0; padding: 0; }
+.file-card { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--raised); max-width: 100%; }
+.file-ic { flex: none; width: 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--on-accent); background: var(--accent); font-family: var(--mono); }
+.file-what { display: flex; flex-direction: column; min-width: 0; }
+.file-name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.file-get { color: var(--accent); font-weight: 600; font-size: 14px; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: var(--card); }
+.file-get:hover { background: var(--select); }
+
+/* New mail: To and Subject as lines with their label in front, then the
+   message, then Send and Attach under it. */
+.mail-form .m-field { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.mail-form .m-field label { width: 4.5em; flex: none; color: var(--dim); font-size: 14px; }
+.mail-form .m-field input { border: 0; background: transparent; margin: 0; padding: 10px 0; border-radius: 0; }
+.mail-form .m-field input:focus-visible { outline: none; }
+.mail-form .m-field:focus-within { border-bottom-color: var(--accent); }
+.mail-form textarea { border: 0; background: transparent; padding: 14px 0; margin: 0; border-radius: 0; min-height: 12em; resize: vertical; line-height: 1.6; }
+.mail-form textarea:focus-visible { outline: none; }
+.mail-form .m-files { border-top: 1px solid var(--line); padding-top: 8px; }
+.mail-form #m-limit { margin: 8px 0 0; }
+.m-send-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.m-send-row .primary { padding: 8px 20px; }
+
+/* Mail chips in the status guide's colours (#428): grey not sent yet,
+   orange on the air, amber waiting, purple passed on, green done, red
+   needs you. Tinted pills here; modem73 keeps its boxed marks. */
+:root:not([data-look="modem73"]) .mail .chip { border-color: transparent; font-weight: 600;
+  background: color-mix(in srgb, currentColor 13%, transparent); }
+:root:not([data-look="modem73"]) .mail .chip.queued, :root:not([data-look="modem73"]) .mail .chip.locating,
+:root:not([data-look="modem73"]) .mail .chip.no_record { color: var(--dim); }
+:root:not([data-look="modem73"]) .mail .chip.keyed, :root:not([data-look="modem73"]) .mail .chip.waiting { color: var(--amber); }
+:root:not([data-look="modem73"]) .mail .chip.sent { color: var(--purple); }
+:root:not([data-look="modem73"]) .mail .pbar.tx { color: var(--orange); }
+:root[data-look="modem73"] .mail .chip { border-radius: 2px; border-color: currentColor; background: transparent; }
+:root[data-look="modem73"] .mail .av { display: none; }
+:root[data-look="modem73"] .mail-list li.unread::before { border-radius: 0; }
+:root[data-look="modem73"] .file-ic { border-radius: 2px; }
+
+/* Under 1000 px: the folders become a bar over the list and pane. */
+@media (max-width: 1000px) {
+  .mail { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .mail-side { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px; overflow: visible; }
+  .new-mail { order: 2; width: auto; margin: 0 0 0 auto; }
+  .folders { display: flex; gap: 4px; }
+  .folders button { width: auto; min-height: 36px; }
+}
+
+/* Phones: the list, or the open mail or New mail, never both. New mail
+   floats at the bottom right as in phone mail apps. */
+@media (max-width: 700px) {
+  .mail { display: block; height: auto; min-height: 0; }
+  .mail > .card { overflow: visible; margin-bottom: 12px; }
+  .mail-side { padding: 4px; }
+  .folders { flex: 1; }
+  .folders li { flex: 1; }
+  .folders button { width: 100%; justify-content: center; gap: 6px; padding: 6px 8px; }
+  .new-mail { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 3;
+    border-radius: 16px; min-height: 52px; padding: 0 20px; box-shadow: 0 4px 14px rgb(0 0 0 / .25); margin: 0; }
+  .mail-list { padding-bottom: 72px; }
+  .mail-pane { display: none; padding: 12px 14px; }
+  .in-mail .mail-side, .in-mail .mail-index, .in-mail .new-mail { display: none; }
+  .in-mail .mail-pane { display: block; }
+  .pane-bar .back { display: inline-flex; }
+  .pane-acts .label { display: none; }
+  .pane-acts .ic + .label { margin: 0; }
+  .mv-subject { font-size: 18px; }
+  /* The folder bar already names the folder: the head stays only for Check mail. */
+  .index-head h2 { display: none; }
+  .index-head:has(#check-mail[hidden]) { display: none; }
+  .index-head #check-mail { margin-left: auto; }
+}
+@media (max-width: 380px) {
+  .folders .ic { display: none; }
+}
