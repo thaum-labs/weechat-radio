@@ -604,6 +604,9 @@ impl GuiApp {
                 switch_to = Some(ch);
             }
         }
+        // A gap between the list and its box, so the box does not sit
+        // on the last row (Tobias 2026-12-03).
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
             let typed = ui.add(
                 egui::TextEdit::singleline(&mut self.chan_new)
@@ -633,6 +636,9 @@ impl GuiApp {
                 open_direct = Some(peer);
             }
         }
+        // A gap between the list and its box, so the box does not sit
+        // on the last row (Tobias 2026-12-03).
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
             let typed = ui.add(
                 egui::TextEdit::singleline(&mut self.direct_new)
