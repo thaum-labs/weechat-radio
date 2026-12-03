@@ -3299,6 +3299,24 @@ const GENERIC_SETUPS: [(usize, &str); 4] = [
 ];
 const OTHER_RADIO: &str = "Any other radio";
 
+/// Setup's device rows (CAT, Serial, Port, Radio, In, Out): one key
+/// width, one picker width and one box width, so the rows line up.
+const SETUP_KEY_W: f32 = 52.0;
+const SETUP_PICK_W: f32 = 220.0;
+const SETUP_BOX_W: f32 = 160.0;
+
+fn setup_key(ui: &mut egui::Ui, k: &str) {
+    let size = egui::vec2(SETUP_KEY_W, ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_size(size);
+            ui.label(RichText::new(k).color(pal().dim));
+        },
+    );
+}
+
 fn audio_device_row(
     ui: &mut egui::Ui,
     label: &str,
@@ -3309,7 +3327,7 @@ fn audio_device_row(
 ) {
     ui.horizontal(|ui| {
         ui.add_space(20.0);
-        ui.label(RichText::new(label).color(pal().dim));
+        setup_key(ui, label);
         if !devices.is_empty() {
             let shown = if value.is_empty() {
                 "(system default)".to_string()
@@ -3318,7 +3336,7 @@ fn audio_device_row(
             };
             egui::ComboBox::from_id_salt(salt)
                 .selected_text(shown)
-                .width(280.0)
+                .width(SETUP_PICK_W)
                 .show_ui(ui, |ui| {
                     if ui
                         .selectable_label(value.is_empty(), "(system default)")
@@ -3333,7 +3351,7 @@ fn audio_device_row(
         }
         ui.add(
             egui::TextEdit::singleline(value)
-                .desired_width(200.0)
+                .desired_width(SETUP_BOX_W)
                 .hint_text(placeholder(hint)),
         );
     });
@@ -6890,13 +6908,13 @@ impl GuiApp {
         if self.path == SUPPORTED_CAT {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("CAT    ").color(pal().dim));
+                setup_key(ui, "CAT");
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.cat_port, "cat_port");
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.cat_port)
-                        .desired_width(120.0)
+                        .desired_width(SETUP_BOX_W)
                         .hint_text(placeholder("COM5")),
                 );
             });
@@ -6904,13 +6922,13 @@ impl GuiApp {
         if self.path == 1 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Serial").color(pal().dim));
+                setup_key(ui, "Serial");
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.com_port, "digirig_port");
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.com_port)
-                        .desired_width(120.0)
+                        .desired_width(SETUP_BOX_W)
                         .hint_text(placeholder("COM5")),
                 );
             });
@@ -6918,12 +6936,12 @@ impl GuiApp {
         if self.path == 3 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("CAT    ").color(pal().dim));
+                setup_key(ui, "CAT");
                 if let Some(hw) = &self.hw {
                     if !hw.rigctld.is_empty() {
                         egui::ComboBox::from_id_salt("rigctl_pick")
                             .selected_text(self.rigctl.as_str())
-                            .width(200.0)
+                            .width(SETUP_PICK_W)
                             .show_ui(ui, |ui| {
                                 for h in &hw.rigctld {
                                     ui.selectable_value(&mut self.rigctl, h.clone(), h);
@@ -6933,7 +6951,7 @@ impl GuiApp {
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.rigctl)
-                        .desired_width(160.0)
+                        .desired_width(SETUP_BOX_W)
                         .hint_text(placeholder("127.0.0.1:4532")),
                 );
             });
@@ -6970,13 +6988,13 @@ impl GuiApp {
         if self.path == 5 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Port  ").color(pal().dim));
+                setup_key(ui, "Port");
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.serial_path, "tnc_port");
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.serial_path)
-                        .desired_width(160.0)
+                        .desired_width(SETUP_BOX_W)
                         .hint_text(placeholder("COM7 or /dev/rfcomm0")),
                 );
             });
@@ -6999,7 +7017,7 @@ impl GuiApp {
                 .unwrap_or((&[], &[]));
             audio_device_row(
                 ui,
-                "In     ",
+                "In",
                 "decode (radio speaker)",
                 &mut self.audio_input,
                 ins,
@@ -7007,7 +7025,7 @@ impl GuiApp {
             );
             audio_device_row(
                 ui,
-                "Out    ",
+                "Out",
                 "transmit (radio mic)",
                 &mut self.audio_output,
                 outs,
@@ -7075,7 +7093,7 @@ fn port_combo_ui(
     };
     egui::ComboBox::from_id_salt(id)
         .selected_text(current)
-        .width(220.0)
+        .width(SETUP_PICK_W)
         .show_ui(ui, |ui| {
             for p in ports {
                 ui.selectable_value(value, p.name.clone(), &p.label);
@@ -7165,7 +7183,7 @@ impl GuiApp {
     fn bluetooth_setup_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Radio ").color(pal().dim));
+            setup_key(ui, "Radio");
             ui.add(
                 egui::TextEdit::singleline(&mut self.bt_name)
                     .desired_width(120.0)
