@@ -5,7 +5,7 @@
 //! for the radio to be idle, stop the station, start the new app with the
 //! station as it was, and roll back if the new version does not stay up.
 
-use super::{hair_btn, ACCENT, AMBER, DIM, FG, GREEN, ORANGE, RED};
+use super::{hair_btn, pal};
 use crate::config::Config;
 use crate::restart::{self, IdleWatch, OnStart, Verdict};
 use crate::status::StatusSnapshot;
@@ -221,11 +221,11 @@ impl Software {
             )
         };
         let label = if !phase.is_empty() {
-            Some(("updating…".to_string(), AMBER))
+            Some(("updating…".to_string(), pal().amber))
         } else if let Some(v) = self.restart_needed() {
-            Some((format!("restart to finish ({v})"), AMBER))
+            Some((format!("restart to finish ({v})"), pal().amber))
         } else {
-            available.map(|v| (format!("update available ({v})"), AMBER))
+            available.map(|v| (format!("update available ({v})"), pal().amber))
         };
         if let Some((text, color)) = label {
             let b = egui::Button::new(RichText::new(text).color(color).monospace())
@@ -265,7 +265,7 @@ impl Software {
             .resizable(false)
             .default_width(420.0)
             .show(ctx, |ui| {
-                ui.label(RichText::new(format!("Running {running}")).color(FG).monospace());
+                ui.label(RichText::new(format!("Running {running}")).color(pal().fg).monospace());
                 let c = check.clone().unwrap_or_default();
                 let (line, color) = if let Some(i) = &restart_needed {
                     (
@@ -273,66 +273,66 @@ impl Software {
                             "Installed {} / Running {running}. Restart to finish the update.",
                             i
                         ),
-                        AMBER,
+                        pal().amber,
                     )
                 } else if let Some(v) = &c.available {
-                    (format!("Update available ({v})."), AMBER)
+                    (format!("Update available ({v})."), pal().amber)
                 } else if let Some(v) = &c.building {
-                    (format!("{v} is still being built."), DIM)
+                    (format!("{v} is still being built."), pal().dim)
                 } else if !check_error.is_empty() {
-                    (format!("Could not check for updates: {check_error}"), RED)
+                    (format!("Could not check for updates: {check_error}"), pal().red)
                 } else if checking || check.is_none() {
-                    ("Checking for updates…".into(), DIM)
+                    ("Checking for updates…".into(), pal().dim)
                 } else {
-                    ("Up to date.".into(), GREEN)
+                    ("Up to date.".into(), pal().green)
                 };
                 ui.add_space(6.0);
                 ui.label(RichText::new(line).color(color));
                 if busy {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(&phase).color(AMBER));
+                    ui.label(RichText::new(&phase).color(pal().amber));
                 }
                 if !error.is_empty() {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(&error).color(ORANGE));
+                    ui.label(RichText::new(&error).color(pal().orange));
                 }
                 ui.add_space(8.0);
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if restart_needed.is_some() {
-                            if ui.add(hair_btn("Restart to finish", ACCENT)).clicked() {
+                            if ui.add(hair_btn("Restart to finish", pal().accent)).clicked() {
                                 action = Some("restart");
                             }
                         } else {
                             if let Some(v) = &c.available {
-                                if ui.add(hair_btn(&format!("Update to {v}"), ACCENT)).clicked() {
+                                if ui.add(hair_btn(&format!("Update to {v}"), pal().accent)).clicked() {
                                     action = Some("update");
                                 }
                             }
                         }
-                        if ui.add(hair_btn("Check now", DIM)).clicked() {
+                        if ui.add(hair_btn("Check now", pal().dim)).clicked() {
                             action = Some("check");
                         }
                     });
                 });
                 if let Some(i) = &installed {
                     if restart_needed.is_none() && i != &running {
-                        ui.label(RichText::new(format!("Installed {i}")).color(DIM).small());
+                        ui.label(RichText::new(format!("Installed {i}")).color(pal().dim).small());
                     }
                 }
                 if !note.is_empty() {
                     ui.add_space(6.0);
                     let color = if note.starts_with("Rolled back") || note.starts_with("Could not") {
-                        ORANGE
+                        pal().orange
                     } else {
-                        DIM
+                        pal().dim
                     };
                     ui.label(RichText::new(&note).color(color).small());
                 }
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new("The station restarts only when the radio is quiet, and comes back as it was.")
-                        .color(DIM)
+                        .color(pal().dim)
                         .small(),
                 );
             });

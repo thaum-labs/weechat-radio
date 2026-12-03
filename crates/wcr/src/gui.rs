@@ -13,6 +13,7 @@ use crate::proto::Callsign;
 use crate::radios::RADIOS;
 use crate::status::StatusSnapshot;
 use eframe::egui::{self, Color32, FontId, IconData, RichText, Stroke, ViewportCommand};
+use look::pal;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -24,31 +25,16 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 mod emoji_names;
+mod look;
 mod modem73;
+mod native;
 mod software;
 
 pub use modem73::set_layout_override;
 
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-// Match weechatradio.com :root in web/styles.css
-const BG: Color32 = Color32::from_rgb(7, 7, 10);
-const TOPBAR: Color32 = Color32::from_rgb(5, 5, 8);
-const SHELL: Color32 = Color32::from_rgb(21, 21, 30);
-const FG: Color32 = Color32::from_rgb(216, 208, 232);
-const ACCENT: Color32 = Color32::from_rgb(125, 155, 255);
-const ORANGE: Color32 = Color32::from_rgb(255, 122, 61);
-const PURPLE: Color32 = Color32::from_rgb(196, 181, 253);
-const DIM: Color32 = Color32::from_rgb(122, 115, 136);
-/// Our own chat line still waiting for its receipt (#403).
-const PENDING: Color32 = Color32::from_rgb(0xe3, 0xcf, 0x96);
-const LINE: Color32 = Color32::from_rgb(33, 40, 64);
-const GREEN: Color32 = Color32::from_rgb(57, 255, 20);
-const AMBER: Color32 = Color32::from_rgb(255, 196, 61);
-const RED: Color32 = Color32::from_rgb(255, 77, 109);
-/// Another station's callsign where it needs to stand out (#365).
-const CALL_CYAN: Color32 = Color32::from_rgb(0, 208, 208);
-const CODE: Color32 = Color32::from_rgb(18, 18, 24);
+// Colours come from look::pal(): the look and light or dark chosen now.
 /// Chat input's text margin (egui's default), so the `/` list can match its box.
 const INPUT_MARGIN: egui::Margin = egui::Margin::symmetric(4.0, 2.0);
 /// Padding inside the `/` command list.
@@ -80,13 +66,8 @@ pub fn run() -> Result<()> {
         &app_window_title(),
         options,
         Box::new(|cc| {
-            apply_fonts(&cc.egui_ctx);
             let app = GuiApp::new();
-            if app.layout == modem73::Layout::Modem73 {
-                modem73::apply_visuals(&cc.egui_ctx);
-            } else {
-                apply_visuals(&cc.egui_ctx);
-            }
+            app.apply_look(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )
@@ -126,7 +107,7 @@ fn hairline(color: Color32) -> Stroke {
 /// Grey hint text for an empty box. `override_text_color` would otherwise
 /// paint hints as bright as typed text, so "M0ABC" looked filled in.
 fn placeholder(text: &str) -> RichText {
-    RichText::new(text).color(DIM)
+    RichText::new(text).color(pal().dim)
 }
 
 fn app_window_title() -> String {
@@ -137,46 +118,35 @@ fn version_label() -> String {
     format!("v{}", crate::update::current_version())
 }
 
-fn apply_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    if let Some(mono) = fonts.families.get(&egui::FontFamily::Monospace).cloned() {
-        fonts.families.insert(egui::FontFamily::Proportional, mono);
-    }
-    ctx.set_fonts(fonts);
-}
-
-fn paint_scan(ctx: &egui::Context) {
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Background,
-        egui::Id::new("scan"),
-    ));
-    let rect = ctx.screen_rect();
-    let mut y = rect.top();
-    while y < rect.bottom() {
-        painter.rect_filled(
-            egui::Rect::from_min_max(
-                egui::pos2(rect.left(), y + 3.0),
-                egui::pos2(rect.right(), y + 4.0),
-            ),
-            0.0,
-            Color32::from_black_alpha(46),
-        );
-        y += 4.0;
-    }
-}
-
 fn module_title(ui: &mut egui::Ui, left: &str, right: &str) {
+    if look::look() != look::Look::Classic {
+        // The native looks: a plain heading, the note quiet beside it.
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(native_words(left))
+                    .color(pal().fg)
+                    .size(15.0)
+                    .strong(),
+            );
+            if !right.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(right).color(pal().dim).size(12.0));
+                });
+            }
+        });
+        return;
+    }
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(left)
-                .color(ACCENT)
+                .color(pal().accent)
                 .font(FontId::monospace(12.0)),
         );
         if !right.is_empty() {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     RichText::new(right)
-                        .color(ORANGE)
+                        .color(pal().orange)
                         .font(FontId::monospace(12.0)),
                 );
             });
@@ -184,169 +154,198 @@ fn module_title(ui: &mut egui::Ui, left: &str, right: &str) {
     });
 }
 
-fn prompt_mark(ui: &mut egui::Ui, wave: Color32) -> egui::Response {
-    let inner = ui.horizontal(|ui| {
-        paint_brand_mark(ui, wave, 26.0);
-        ui.add_space(8.0);
-        ui.label(
-            RichText::new("weechat")
-                .color(FG)
-                .strong()
-                .font(FontId::monospace(18.0)),
-        );
-        ui.label(
-            RichText::new("radio")
-                .color(ACCENT)
-                .font(FontId::monospace(18.0)),
-        );
-    });
-    let home = ui
-        .interact(
-            inner.response.rect,
-            ui.id().with("brand_home"),
-            egui::Sense::click(),
-        )
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    hover_tip(&home, "Back to live chat");
-    home
-}
-
-fn paint_brand_mark(ui: &mut egui::Ui, wave: Color32, height: f32) {
-    let size = egui::vec2(height * 64.0 / 60.0, height);
-    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let s = rect.width() / 64.0;
-    let to = |x: f32, y: f32| rect.min + egui::vec2(x * s, y * s);
-    let painter = ui.painter();
-    let w5 = 5.0 * s;
-    let w4 = 4.0 * s;
-    let p1 = to(8.0, 20.0);
-    let p2 = to(20.0, 30.0);
-    let p3 = to(8.0, 40.0);
-    painter.line_segment([p1, p2], Stroke::new(w5, FG));
-    painter.line_segment([p2, p3], Stroke::new(w5, FG));
-    let cap = w5 * 0.5;
-    painter.circle_filled(p1, cap, FG);
-    painter.circle_filled(p2, cap, FG);
-    painter.circle_filled(p3, cap, FG);
-    painter.rect_filled(
-        egui::Rect::from_min_size(to(25.0, 36.0), egui::vec2(15.0 * s, 5.0 * s)),
-        1.0 * s,
-        wave,
-    );
-    let c = to(40.0, 36.0);
-    paint_quarter_arc(painter, c, 7.0 * s, Stroke::new(w4, wave));
-    paint_quarter_arc(
-        painter,
-        c,
-        13.0 * s,
-        Stroke::new(w4, with_opacity(wave, 0.7)),
-    );
-    paint_quarter_arc(
-        painter,
-        c,
-        19.0 * s,
-        Stroke::new(w4, with_opacity(wave, 0.4)),
-    );
-}
-
 fn with_opacity(c: Color32, a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a * 255.0) as u8)
 }
 
-fn paint_quarter_arc(painter: &egui::Painter, c: egui::Pos2, r: f32, stroke: Stroke) {
-    let n = 18;
-    let mut pts = Vec::with_capacity(n + 1);
-    for i in 0..=n {
-        let t = i as f32 / n as f32;
-        let ang = -std::f32::consts::FRAC_PI_2 + t * std::f32::consts::FRAC_PI_2;
-        pts.push(egui::pos2(c.x + r * ang.cos(), c.y + r * ang.sin()));
-    }
-    if let (Some(&a), Some(&b)) = (pts.first(), pts.last()) {
-        painter.add(egui::Shape::line(pts, stroke));
-        let cap = stroke.width * 0.5;
-        painter.circle_filled(a, cap, stroke.color);
-        painter.circle_filled(b, cap, stroke.color);
-    }
-}
-fn dark_visuals() -> egui::Visuals {
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = BG;
-    v.extreme_bg_color = TOPBAR;
-    v.faint_bg_color = SHELL;
-    v.widgets.noninteractive.bg_stroke = hairline(LINE);
-    v.override_text_color = Some(FG);
-    v.hyperlink_color = ORANGE;
-    v.selection.bg_fill = Color32::from_rgb(40, 52, 96);
-    v.selection.stroke = hairline(ACCENT);
-    v.widgets.inactive.bg_fill = Color32::BLACK;
-    v.widgets.inactive.weak_bg_fill = CODE;
-    v.widgets.inactive.bg_stroke = hairline(LINE);
-    v.widgets.inactive.fg_stroke = hairline(ACCENT);
-    v.widgets.inactive.rounding = egui::Rounding::ZERO;
-    v.widgets.hovered.bg_fill = Color32::from_rgb(12, 12, 18);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(12, 12, 18);
-    v.widgets.hovered.bg_stroke = hairline(ORANGE);
-    v.widgets.hovered.fg_stroke = hairline(ORANGE);
-    v.widgets.hovered.rounding = egui::Rounding::ZERO;
-    v.widgets.active.bg_fill = Color32::from_rgb(18, 22, 36);
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(18, 22, 36);
-    v.widgets.active.bg_stroke = hairline(ORANGE);
-    v.widgets.active.fg_stroke = hairline(ORANGE);
-    v.widgets.active.rounding = egui::Rounding::ZERO;
-    v.widgets.open.bg_fill = Color32::BLACK;
-    v.widgets.open.weak_bg_fill = CODE;
-    v.widgets.open.fg_stroke = hairline(ACCENT);
-    v.widgets.open.rounding = egui::Rounding::ZERO;
-    v.widgets.open.bg_stroke = hairline(ACCENT);
-    // Popups/tooltips (Frame::popup) — contrast with panel chrome.
-    v.window_fill = Color32::from_rgb(28, 28, 42);
-    v.window_stroke = hairline(ACCENT);
+/// The native layout's visuals in `look`, light or dark: its palette, its
+/// corner radii, and fields and buttons the way that platform draws them.
+fn native_visuals(look: look::Look, dark: bool) -> egui::Visuals {
+    let p = look.palette(dark);
+    let mut v = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+    let ctl = egui::Rounding::same(look.control_radius());
+    let win = egui::Rounding::same(look.window_radius());
+    v.panel_fill = p.bg;
+    v.window_fill = p.bg;
+    v.extreme_bg_color = p.code;
+    v.faint_bg_color = p.shell;
+    v.code_bg_color = p.code;
+    v.override_text_color = Some(p.fg);
+    v.hyperlink_color = p.accent;
+    v.selection.bg_fill = p.select;
+    v.selection.stroke = hairline(p.accent);
+    v.window_stroke = hairline(p.line);
+    v.window_rounding = win;
+    v.menu_rounding = win;
+    v.window_shadow = egui::epaint::Shadow {
+        offset: egui::vec2(0.0, 8.0),
+        blur: 24.0,
+        spread: 0.0,
+        color: Color32::from_black_alpha(if dark { 140 } else { 50 }),
+    };
     v.popup_shadow = egui::epaint::Shadow {
         offset: egui::vec2(0.0, 3.0),
         blur: 10.0,
         spread: 0.0,
-        color: Color32::from_black_alpha(200),
+        color: Color32::from_black_alpha(if dark { 120 } else { 40 }),
     };
+    let hover = if dark {
+        p.control.gamma_multiply(1.25)
+    } else {
+        p.select
+    };
+    for (w, fill, stroke) in [
+        (&mut v.widgets.noninteractive, p.bg, p.line),
+        (&mut v.widgets.inactive, p.control, p.line),
+        (&mut v.widgets.hovered, hover, p.line),
+        (&mut v.widgets.active, p.select, p.accent),
+        (&mut v.widgets.open, p.control, p.line),
+    ] {
+        w.bg_fill = fill;
+        w.weak_bg_fill = fill;
+        w.bg_stroke = hairline(stroke);
+        w.rounding = ctl;
+        w.fg_stroke = hairline(p.fg);
+    }
+    v.widgets.noninteractive.bg_fill = p.bg;
+    v.widgets.noninteractive.fg_stroke = hairline(p.fg);
     v
 }
 
-fn apply_visuals(ctx: &egui::Context) {
-    // egui 0.29 follows the OS theme by default. A Mac in Light mode then
-    // uses stock light TextEdit/ComboBox fills (white), so mode green
-    // disappears. Lock both style slots to the same dark chrome as Windows.
-    ctx.set_theme(egui::ThemePreference::Dark);
-    let mut style = (*ctx.style()).clone();
-    style.visuals = dark_visuals();
-    style.interaction.selectable_labels = false;
-    style.interaction.tooltip_delay = 0.0;
-    style.interaction.show_tooltips_only_when_still = false;
-    ctx.set_style_of(egui::Theme::Dark, style.clone());
-    ctx.set_style_of(egui::Theme::Light, style);
-    macos_force_dark_appearance();
+/// The system's own UI font for the native looks, when it can be found:
+/// SF on a Mac, Segoe UI on Windows, the desktop's sans (Inter on
+/// elementary) on Linux. `None` keeps egui's bundled fonts.
+fn system_ui_font() -> Option<Vec<u8>> {
+    let mut paths: Vec<std::path::PathBuf> = Vec::new();
+    if cfg!(target_os = "macos") {
+        paths.push("/System/Library/Fonts/SFNS.ttf".into());
+        paths.push("/System/Library/Fonts/Supplemental/Arial.ttf".into());
+    } else if cfg!(windows) {
+        let root = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        paths.push(
+            std::path::Path::new(&root)
+                .join("Fonts")
+                .join("segoeui.ttf"),
+        );
+    } else {
+        for family in ["Inter", "sans-serif"] {
+            let found = Command::new("fc-match")
+                .args(["-f", "%{file}", family])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok());
+            if let Some(file) = found.filter(|f| f.ends_with(".ttf") || f.ends_with(".otf")) {
+                paths.push(file.into());
+            }
+        }
+    }
+    paths.into_iter().find_map(|p| std::fs::read(p).ok())
 }
 
-#[cfg(target_os = "macos")]
+/// Fonts for `layout`. modem73 draws everything in monospace. The native
+/// looks use the system's UI font for words, monospace stays for logs.
+fn apply_fonts_for(ctx: &egui::Context, native: bool) {
+    let mut fonts = egui::FontDefinitions::default();
+    if native {
+        if let Some(bytes) = system_ui_font() {
+            fonts
+                .font_data
+                .insert("system-ui".into(), egui::FontData::from_owned(bytes));
+            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                if let Some(list) = fonts.families.get_mut(&family) {
+                    list.insert(0, "system-ui".into());
+                }
+            }
+        } else if let Some(prop) = fonts.families.get(&egui::FontFamily::Proportional).cloned() {
+            // No system font found: words in egui's own sans, not monospace.
+            fonts.families.insert(egui::FontFamily::Monospace, prop);
+        }
+    } else if let Some(mono) = fonts.families.get(&egui::FontFamily::Monospace).cloned() {
+        fonts.families.insert(egui::FontFamily::Proportional, mono);
+    }
+    ctx.set_fonts(fonts);
+}
+
+impl GuiApp {
+    /// Sets the window's fonts, colours and light or dark for the chosen
+    /// layout and look. Setup calls it again when either changes.
+    fn apply_look(&self, ctx: &egui::Context) {
+        let native = self.layout != modem73::Layout::Modem73;
+        apply_fonts_for(ctx, native);
+        if !native {
+            look::set_look(look::Look::Classic);
+            look::set_dark(true);
+            modem73::apply_visuals(ctx);
+            return;
+        }
+        look::set_look(self.look);
+        let base = {
+            let mut s = (*ctx.style()).clone();
+            s.interaction.selectable_labels = false;
+            s.interaction.tooltip_delay = 0.0;
+            s.interaction.show_tooltips_only_when_still = false;
+            s
+        };
+        for (theme, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
+            let mut style = base.clone();
+            style.visuals = native_visuals(self.look, dark);
+            ctx.set_style_of(theme, style);
+        }
+        ctx.set_theme(self.appearance.preference());
+        look::set_dark(ctx.theme() == egui::Theme::Dark);
+        macos_set_appearance(match self.appearance {
+            look::Appearance::System => None,
+            look::Appearance::Light => Some(false),
+            look::Appearance::Dark => Some(true),
+        });
+    }
+}
+
+/// modem73 is always dark: keep the Mac's own controls (title bar, menus)
+/// dark with it. The native looks follow the chosen appearance.
 fn macos_force_dark_appearance() {
+    if look::look() == look::Look::Classic {
+        macos_set_appearance(Some(true));
+    }
+}
+
+/// The Mac's window appearance: `None` follows System Settings.
+#[cfg(target_os = "macos")]
+fn macos_set_appearance(dark: Option<bool>) {
     use objc::runtime::Object;
     use objc::{class, msg_send, sel, sel_impl};
     unsafe {
-        let name: *mut Object = msg_send![
-            class!(NSString),
-            stringWithUTF8String: b"NSAppearanceNameDarkAqua\0".as_ptr()
-        ];
-        if name.is_null() {
+        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+        if app.is_null() {
             return;
         }
-        let appearance: *mut Object = msg_send![class!(NSAppearance), appearanceNamed: name];
-        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
-        if !app.is_null() && !appearance.is_null() {
-            let _: () = msg_send![app, setAppearance: appearance];
-        }
+        let appearance: *mut Object = match dark {
+            None => std::ptr::null_mut(),
+            Some(dark) => {
+                let raw: &[u8] = if dark {
+                    b"NSAppearanceNameDarkAqua\0"
+                } else {
+                    b"NSAppearanceNameAqua\0"
+                };
+                let name: *mut Object =
+                    msg_send![class!(NSString), stringWithUTF8String: raw.as_ptr()];
+                if name.is_null() {
+                    return;
+                }
+                msg_send![class!(NSAppearance), appearanceNamed: name]
+            }
+        };
+        let _: () = msg_send![app, setAppearance: appearance];
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn macos_force_dark_appearance() {}
+fn macos_set_appearance(_dark: Option<bool>) {}
 
 /// Tooltip next to the pointer whenever it is inside `response.rect`.
 ///
@@ -367,9 +366,15 @@ fn hover_tip(response: &egui::Response, tip: impl Into<egui::WidgetText>) {
         .constrain(true)
         .fixed_pos(pointer + egui::vec2(16.0, 18.0))
         .show(&response.ctx, |ui| {
+            let classic = look::look() == look::Look::Classic;
             egui::Frame::none()
-                .fill(Color32::from_rgb(22, 22, 34))
-                .stroke(hairline(ORANGE))
+                .fill(if classic {
+                    Color32::from_rgb(22, 22, 34)
+                } else {
+                    pal().bg
+                })
+                .stroke(hairline(if classic { pal().orange } else { pal().line }))
+                .rounding(look::look().control_radius())
                 .inner_margin(egui::Margin::symmetric(10.0, 8.0))
                 .show(ui, |ui| {
                     ui.set_max_width(260.0);
@@ -381,53 +386,35 @@ fn hover_tip(response: &egui::Response, tip: impl Into<egui::WidgetText>) {
 fn chrome(fill: Color32) -> egui::Frame {
     egui::Frame::none()
         .fill(fill)
-        .stroke(hairline(LINE))
+        .stroke(hairline(pal().line))
         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
         .rounding(0.0)
 }
 
-fn nav_link_dim(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let font = FontId::monospace(13.0);
-    let galley = ui.fonts(|f| f.layout_no_wrap(label.to_string(), font.clone(), DIM));
-    let size = galley.size() + egui::vec2(10.0, 6.0);
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter().text(
-        rect.left_center() + egui::vec2(5.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        label,
-        font,
-        DIM,
-    );
-    resp
-}
-
 fn hair_btn(label: &str, color: Color32) -> egui::Button<'_> {
     egui::Button::new(RichText::new(label).color(color).monospace())
-        .fill(Color32::TRANSPARENT)
-        .stroke(hairline(color))
+        .fill(btn_fill())
+        .stroke(btn_stroke(color))
 }
 
-fn nav_link(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let font = FontId::monospace(13.0);
-    let galley = ui.fonts(|f| f.layout_no_wrap(label.to_string(), font.clone(), FG));
-    let size = galley.size() + egui::vec2(10.0, 6.0);
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    let color = if resp.hovered() || resp.is_pointer_button_down_on() {
-        ORANGE
+/// A button's fill: see-through in modem73's shared screens, the look's
+/// own button colour in the native looks.
+fn btn_fill() -> Color32 {
+    if look::look() == look::Look::Classic {
+        Color32::TRANSPARENT
     } else {
-        PURPLE
-    };
-    ui.painter().text(
-        rect.left_center() + egui::vec2(5.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        label,
-        font,
-        color,
-    );
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        pal().control
     }
-    resp
+}
+
+/// A button's outline: the given colour in modem73's shared screens, the
+/// look's quiet edge in the native looks (the text keeps the colour).
+fn btn_stroke(color: Color32) -> Stroke {
+    if look::look() == look::Look::Classic {
+        hairline(color)
+    } else {
+        hairline(pal().line)
+    }
 }
 
 enum IrcEvent {
@@ -803,8 +790,11 @@ struct GuiApp {
     traffic: Vec<serde_json::Value>,
     traffic_last: u64,
     last_traffic_poll: Instant,
-    /// `[ui] layout`: the classic window or the modem73-style one.
+    /// `[ui] layout`: the native window or the modem73-style one.
     layout: modem73::Layout,
+    /// `[ui] look` and `[ui] appearance`: how the native layout is drawn.
+    look: look::Look,
+    appearance: look::Appearance,
     /// State only the modem73 layout uses (ACTIVITY samples, ON AIR filter).
     m73: modem73::State,
 }
@@ -817,6 +807,9 @@ enum CopyReply {
 
 impl GuiApp {
     fn new() -> Self {
+        let cfg_ui = Config::load(&Config::active_path())
+            .map(|c| c.ui)
+            .unwrap_or_default();
         let form = load_form();
         let session = load_session();
         let need_grid = form.grid.is_empty();
@@ -943,6 +936,8 @@ impl GuiApp {
             traffic_last: 0,
             last_traffic_poll: Instant::now() - Duration::from_secs(5),
             layout: modem73::Layout::chosen(),
+            look: look::Look::parse(&cfg_ui.look),
+            appearance: look::Appearance::parse(&cfg_ui.appearance),
             m73: modem73::State::default(),
         };
         app.install_tray();
@@ -1049,6 +1044,8 @@ impl GuiApp {
         };
         cfg.callsign = self.callsign.trim().to_ascii_uppercase();
         cfg.grid = self.grid.trim().to_ascii_uppercase();
+        cfg.ui.layout = self.layout.key().into();
+        cfg.ui.appearance = self.appearance.key().into();
         cfg.gps.port = self.gps_port.trim().to_string();
         match self.path {
             0 => {
@@ -1477,7 +1474,7 @@ impl GuiApp {
                 egui::Align2::CENTER_CENTER,
                 text,
                 egui::FontId::monospace(18.0),
-                if direct { ACCENT } else { ORANGE },
+                if direct { pal().accent } else { pal().orange },
             );
         }
         for path in dropped {
@@ -1902,8 +1899,8 @@ impl GuiApp {
             ui.horizontal(|ui| {
                 let btn = |t: &str, c: Color32| {
                     egui::Button::new(RichText::new(t).color(c).font(font.clone()))
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(hairline(c))
+                        .fill(btn_fill())
+                        .stroke(btn_stroke(c))
                 };
                 if ui.add(btn("Open", look.go)).clicked() {
                     open = true;
@@ -2034,7 +2031,12 @@ impl eframe::App for GuiApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.set_theme(egui::ThemePreference::Dark);
+        if self.layout == modem73::Layout::Modem73 {
+            ctx.set_theme(egui::ThemePreference::Dark);
+            look::set_dark(true);
+        } else {
+            look::set_dark(ctx.theme() == egui::Theme::Dark);
+        }
         let tick = if self
             .status
             .as_ref()
@@ -2168,1075 +2170,302 @@ impl eframe::App for GuiApp {
             return;
         }
 
-        egui::TopBottomPanel::top("top")
-            .frame(chrome(TOPBAR))
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    let wave = self
-                        .status
-                        .as_ref()
-                        .map(|s| mode_color(s.mode))
-                        .unwrap_or(ACCENT);
-                    if prompt_mark(ui, wave).clicked() && self.configured() {
-                        self.error.clear();
-                        self.leave_setup();
-                    }
-                    ui.add_space(14.0);
-                    let unread = self.direct_unread_total();
-                    let chat_label = if unread > 0 {
-                        format!("live chat {unread}")
-                    } else {
-                        "live chat".into()
-                    };
-                    if nav_link(ui, &chat_label).clicked() {
-                        self.center = CenterView::Chat;
-                        self.leave_setup();
-                    }
-                    self.paint_email_nav(ui);
-                    if nav_link(ui, "on air").clicked() {
-                        self.center = CenterView::Traffic;
-                        self.last_traffic_poll = Instant::now() - Duration::from_secs(5);
-                        self.leave_setup();
-                    }
-                    let running = self.status.is_some();
-                    if running {
-                        if nav_link(ui, "stop").clicked() {
-                            self.stop_station();
-                        }
-                    } else if nav_link(ui, "start").clicked() {
-                        self.start_station();
-                    }
-                    if nav_link(ui, "weechat").clicked() {
-                        if let Err(e) = crate::weechat_app::run(false, &Config::active_path()) {
-                            self.error = e.to_string();
-                        }
-                    }
-                    if nav_link(ui, "map").clicked() {
-                        let _ = open::that(crate::config::PUBLIC_MAP);
-                    }
-                    if self.configured() && nav_link(ui, "setup").clicked() {
-                        self.error.clear();
-                        if self.show_setup {
-                            self.leave_setup();
-                        } else {
-                            self.show_setup = true;
-                            self.hw = None;
-                            self.hw_rx = None;
-                        }
-                    }
-                    if nav_link(ui, "quit").clicked() {
-                        self.quit_app(ctx);
-                    }
-                    ui.add_space(10.0);
-                    self.software.top_link(ui);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(chrono::Local::now().format("LCL %H:%M").to_string())
-                                .color(DIM)
-                                .font(FontId::monospace(11.0)),
-                        );
-                        ui.label(
-                            RichText::new(chrono::Utc::now().format("UTC %H:%M:%S").to_string())
-                                .color(DIM)
-                                .font(FontId::monospace(11.0)),
-                        );
-                    });
-                });
-            });
-
-        self.software.window(ctx);
-
-        if !self.configured() || self.show_setup {
-            self.paint_setup(ctx, SHELL);
-            return;
-        }
-
-        egui::SidePanel::left("status")
-            .exact_width(280.0)
-            .frame(chrome(TOPBAR))
-            .show(ctx, |ui| {
-                if self.help_open {
-                    if help_toggle(ui, true) {
-                        self.help_open = false;
-                    }
-                    ui.add_space(6.0);
-                    egui::ScrollArea::vertical()
-                        .id_salt("cheat_sheet")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            cheat_sheet(ui);
-                        });
-                    return;
-                }
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                        module_title(ui, "STATION", "");
-                        ui.add_space(8.0);
-                        let mut mode_cmd = None;
-                        let mut preset_cmd = None;
-                        let mut file_cmd = None;
-                        let mut enc_cmd: Option<EncRow> = None;
-                        let mut freq_cmd = None;
-                        let mut tower_cmd = None;
-                        let mut level_cmd = None;
-                        let mut freq_pending_set = None;
-                        let mut freq_pick_last_set = None;
-                        let mut want_radio_confirm = false;
-                        if let Some(s) = &self.status {
-                            let display_khz = self.freq_pending.unwrap_or(s.freq_khz);
-                            kv(ui, "CALL", &s.callsign, ACCENT);
-                            kv(ui, "GRID", &s.grid, PURPLE);
-                            if !s.gps.is_empty() {
-                                let colour = match crate::gps::light(&s.gps) {
-                                    crate::gps::Light::Green => GREEN,
-                                    crate::gps::Light::Amber => AMBER,
-                                    crate::gps::Light::Red => RED,
-                                };
-                                let text = format!("● {}", s.gps.trim_start_matches("GPS: "));
-                                kv(ui, "GPS", &text, colour);
-                            }
-                            if let Some(next) = mode_pick(ui, s.mode, station_key) {
-                                if next == Mode::Radio && s.mode != Mode::Radio {
-                                    want_radio_confirm = true;
-                                } else if next != s.mode {
-                                    mode_cmd = Some(format!("/mode {}", next.as_str()));
-                                }
-                            }
-                            if s.mode == Mode::InternetRadio {
-                                if let Some(on) = tower_toggle(ui, s.tower, station_key) {
-                                    tower_cmd = Some(if on {
-                                        "/tower on".to_string()
-                                    } else {
-                                        "/tower off".to_string()
-                                    });
-                                }
-                            }
-                            let ptt_label = if s.ptt_on {
-                                "TX".to_string()
-                            } else if s.deferred {
-                                "WAIT".to_string()
-                            } else {
-                                s.channel.to_uppercase()
-                            };
-                            kv(ui, "PTT", &ptt_label, if s.ptt_on { ORANGE } else { DIM });
-                            if let Some(c) =
-                                freq_pick(ui, display_khz, &s.freq_source, self.freq_pick_last, station_key)
-                            {
-                                freq_pick_last_set = Some(c);
-                                if c.khz != display_khz {
-                                    freq_pending_set = Some(c.khz);
-                                    freq_cmd =
-                                        Some(format!("/qsy {}", crate::band::fmt_mhz(c.khz)));
-                                }
-                            }
-                            if !s.tnc.is_empty() {
-                                kv(ui, "RADIO", &s.tnc, if s.tnc_ok { GREEN } else { ORANGE });
-                            }
-                            // A radio's own TNC is fixed at afsk-1200; Bluetooth
-                            // audio runs modem73, so it gets the picker (QA #392).
-                            if !s.tnc.is_empty() && !s.bt_audio() {
-                                kv(ui, "PRESET", &s.preset, PURPLE);
-                            } else if let Some(next) = preset_pick(ui, s, station_key) {
-                                if next != s.preset {
-                                    preset_cmd = Some(format!("/preset {next}"));
-                                }
-                            }
-                            if let Some(c) = bt_fast_row(ui, s, station_key, ORANGE) {
-                                preset_cmd = Some(c);
-                            }
-                            file_cmd = file_send_row(ui, s, station_key);
-                            if let Some(c) = duty_row(ui, s, station_key) {
-                                file_cmd = Some(c);
-                            }
-                            if let Some(c) = encrypt_row(ui, s, station_key) {
-                                enc_cmd = Some(c);
-                            }
-                            if let Some(note) = s.preset_pending_note() {
-                                ui.label(RichText::new(note).color(ORANGE).small());
-                            }
-                            if !s.builtin_tnc() && !s.modem73.is_empty() {
-                                kv(ui, "MODEM", &format!("modem73 v{}", s.modem73), DIM);
-                            }
-                            // The level hint lives in IN's hover tip: as a line
-                            // here its changing length moved every row below
-                            // (Tobias 2026-11-06). The meter's colour shows the word.
-                            input_meter_row(ui, s);
-                            audio_meter_row(
-                                ui,
-                                "OUT",
-                                s.audio_out_db,
-                                crate::presets::audio_meter_live(&s.audio_label),
-                                "Transmit audio to the radio (sound card playback). Fills while PTT is keyed.",
-                            );
-                            if s.shows_level_sliders() {
-                                // RX GAIN and TX LVL as two radio-style knobs
-                                // side by side (Tobias 2026-11-06).
-                                let tx_tip = "TX level: only turns down, the modem already sends at full scale. Set the deviation with the radio's own mic gain (the Bluetooth mic gain on a VR-N76), then lower TX level until the far end's SNR stops getting better.";
-                                ui.horizontal(|ui| {
-                                    station_key(ui, "LEVELS");
-                                    if let Some(g) = &s.rx_gain {
-                                        let tip = if g.kind == "bluetooth" {
-                                            "RX gain: wcr's gain on the radio's Bluetooth audio (the radio's volume knob does not change it). Leave it at 0 dB unless IN says too quiet. At squelch 0 the hiss reads loud; that is normal."
-                                        } else {
-                                            "RX gain: the sound card's capture gain (automatic gain off). Set it so the IN meter sits in the green band. If it is at its lowest and still clipping, turn the radio's volume down."
-                                        };
-                                        if let Some(db) = level_knob(
-                                            ui,
-                                            "RX GAIN",
-                                            &mut self.rx_held,
-                                            g.db,
-                                            g.min_db..=g.max_db,
-                                            0.5,
-                                            tip,
-                                        ) {
-                                            level_cmd = Some(format!("/level rx {db:.1}"));
-                                        }
-                                    }
-                                    if let Some(db) = level_knob(
-                                        ui,
-                                        "TX LVL",
-                                        &mut self.tx_held,
-                                        s.tx_level_db,
-                                        crate::levels::TX_LEVEL_MIN_DB
-                                            ..=crate::levels::TX_LEVEL_MAX_DB,
-                                        1.0,
-                                        tx_tip,
-                                    ) {
-                                        level_cmd = Some(format!("/level tx {db:.0}"));
-                                    }
-                                });
-                            }
-                            kv(ui, "SNR", &format!("{:.0}", s.snr), PURPLE);
-                            kv(
-                                ui,
-                                "TX",
-                                if s.tx_rung.is_empty() {
-                                    "—"
-                                } else {
-                                    &s.tx_rung
-                                },
-                                PURPLE,
-                            );
-                            kv(ui, "RETRY", &format!("{}", s.retries), PURPLE);
-                            kv_tip(
-                                ui,
-                                "OCC",
-                                &format!("{}%", s.occupancy_pct),
-                                PURPLE,
-                                Some(
-                                    "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
-                                ),
-                            );
-                            kv_tip(
-                                ui,
-                                "QUEUE",
-                                &format!("{}", s.queue_out),
-                                PURPLE,
-                                Some(
-                                    "Your outbound messages still in the store (status queued or sent, not yet delivered). This is not the chat draft. It stays up until the other station ACKs, or a relay is still holding the copy.",
-                                ),
-                            );
-                            kv_tip(
-                                ui,
-                                "AIR",
-                                &format!("{}", s.queue_air),
-                                PURPLE,
-                                Some(
-                                    "Radio frames waiting to leave this station’s TNC right now. Grows when the frequency is busy (PTT shows WAIT) or the modem is pacing. 0 means nothing is keyed or about to key.",
-                                ),
-                            );
-                            let now = crate::status::unix_now_f64();
-                            let beacon = s.beacon_lane(now);
-                            schedule_row(
-                                ui,
-                                "BEACN",
-                                &beacon,
-                                if beacon.live { ACCENT } else { DIM },
-                                "Next automatic identity beacon. Counts down to the scheduled key-up. Off on VOX so the tone does not walk on inbound chat.",
-                            );
-                            let hold = s.hold_lane(now);
-                            let hold_color = if !hold.live {
-                                DIM
-                            } else if hold.frac < 0.08 {
-                                ORANGE
-                            } else if s.hold_kind == "retry" {
-                                ORANGE
-                            } else {
-                                PURPLE
-                            };
-                            schedule_row(
-                                ui,
-                                "HOLD",
-                                &hold,
-                                hold_color,
-                                "Next store-and-forward relay or your own unacked retry. The ring empties as the hold timer runs out.",
-                            );
-                            let (hub_text, hub_color) = hub_row(s.mode, s.hub_ok);
-                            kv(ui, "HUB", hub_text, hub_color);
-                            if s.mode == Mode::RadioPlus && !s.mail_gateway.is_empty() {
-                                mail_gw_row(ui, &s.mail_gateway);
-                            }
-                            if s.mode.uses_internet() && !s.hub_ok && !s.hub_banner.is_empty() {
-                                ui.label(
-                                    RichText::new(&s.hub_banner)
-                                        .color(ORANGE)
-                                        .small()
-                                        .monospace(),
-                                );
-                            }
-                            // QA #402: modem down, a station not answering,
-                            // or a long queue: said, not just counted.
-                            if let Some(w) = s.send_warning() {
-                                ui.label(RichText::new(w).color(ORANGE).small().monospace());
-                            }
-                            if s.clock_warn {
-                                ui.label(
-                                    RichText::new("Clock skew: check system time or GPS")
-                                        .color(ORANGE)
-                                        .small()
-                                        .monospace(),
-                                );
-                            }
-                        } else {
-                            ui.label(RichText::new("node offline").color(ORANGE).monospace());
-                        }
-                        if want_radio_confirm {
-                            self.confirm_radio = true;
-                        }
-                        if let Some(khz) = freq_pending_set {
-                            self.freq_pending = Some(khz);
-                        }
-                        if let Some(c) = freq_pick_last_set {
-                            self.freq_pick_last = Some(c);
-                        }
-                        if let Some(cmd) = mode_cmd {
-                            self.send_cmd(&cmd);
-                        }
-                        if let Some(cmd) = tower_cmd {
-                            self.send_cmd(&cmd);
-                        }
-                        if let Some(cmd) = preset_cmd {
-                            self.send_cmd(&cmd);
-                        }
-                        if let Some(cmd) = file_cmd {
-                            self.send_cmd(&cmd);
-                        }
-                        match enc_cmd {
-                            Some(EncRow::Warn) => self.enc_warning = Some(EncAsk::Default),
-                            Some(EncRow::Set(on)) => self.send_cmd(&format!(
-                                "/encrypt default {}",
-                                if on { "on" } else { "off" }
-                            )),
-                            None => {}
-                        }
-                        if let Some(cmd) = level_cmd {
-                            self.send_cmd(&cmd);
-                        }
-                        if let Some(cmd) = freq_cmd {
-                            self.send_cmd(&cmd);
-                        }
-                        if !self.error.is_empty() {
-                            ui.add_space(12.0);
-                            ui.label(RichText::new(&self.error).color(ORANGE).small());
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.separator();
-                    let leftover = ui.available_height();
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), leftover.max(0.0)),
-                        egui::Layout::bottom_up(egui::Align::Min),
-                        |ui| {
-                            let version = ui.add(
-                                egui::Label::new(
-                                    RichText::new(version_label())
-                                        .color(DIM)
-                                        .font(FontId::monospace(11.0)),
-                                )
-                                .sense(egui::Sense::click()),
-                            );
-                            if version.on_hover_text("Software: updates and restarts").clicked() {
-                                self.software.open = true;
-                            }
-                            ui.add_space(6.0);
-                            if help_toggle(ui, false) {
-                                self.help_open = true;
-                            }
-                        },
-                    );
-                });
-            });
-
-        self.paint_mail_send(ctx);
-        self.paint_mail_get(ctx);
-        self.paint_mail_new(ctx);
-        self.paint_confirm_radio(ctx);
-        self.paint_chat_ask(
-            ctx,
-            AskLook {
-                bg: TOPBAR,
-                fg: FG,
-                dim: DIM,
-                go: ORANGE,
-                size: 13.0,
-            },
-        );
-
-        let palette_h = if suggestions.is_empty() {
-            0.0
-        } else {
-            (suggestions.len().min(8) as f32) * 28.0 + 28.0
-        };
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::none()
-                    .fill(SHELL)
-                    .stroke(hairline(LINE))
-                    .inner_margin(egui::Margin {
-                        left: 12.0,
-                        right: 12.0,
-                        top: 8.0,
-                        bottom: 16.0,
-                    })
-                    .rounding(0.0),
-            )
-            .show(ctx, |ui| {
-                if self.center == CenterView::Email {
-                    self.paint_email(ui);
-                    return;
-                }
-                if self.center == CenterView::Traffic {
-                    self.paint_traffic(ui);
-                    return;
-                }
-                let in_direct = crate::chat_line::is_direct(&self.active_channel);
-                if in_direct {
-                    self.direct_unread.remove(&self.active_channel);
-                    module_title(
-                        ui,
-                        "LIVE CHAT",
-                        &format!("direct · {}", self.active_channel),
-                    );
-                } else {
-                    module_title(ui, "LIVE CHAT", &self.active_channel);
-                }
-                ui.add_space(6.0);
-                let mut switch_to = None;
-                let mut open_direct = None;
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("channel").color(DIM).monospace());
-                    let current = self.active_channel.clone();
-                    let shown = if in_direct { "—".to_string() } else { current.clone() };
-                    egui::ComboBox::from_id_salt("chan_pick")
-                        .selected_text(RichText::new(shown).color(ACCENT).monospace())
-                        .width(140.0)
-                        .show_ui(ui, |ui| {
-                            for ch in &self.joined {
-                                if ui
-                                    .selectable_label(
-                                        ch.eq_ignore_ascii_case(&current),
-                                        RichText::new(ch).color(ACCENT).monospace(),
-                                    )
-                                    .clicked()
-                                {
-                                    switch_to = Some(ch.clone());
-                                }
-                            }
-                        });
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.chan_new)
-                            .desired_width(110.0)
-                            .hint_text(placeholder("8 letters"))
-                            .font(FontId::monospace(13.0)),
-                    );
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("create").color(ORANGE).monospace())
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(hairline(ORANGE)),
-                        )
-                        .clicked()
-                    {
-                        self.create_channel();
-                    }
-                    let clear = ui
-                        .add(
-                            egui::Button::new(RichText::new("clear chat").color(DIM).monospace())
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(hairline(LINE)),
-                        )
-                        .on_hover_text(
-                            "Remove this channel's chat from this computer only. Other stations keep their copy. Station must be running to forget stored history.",
-                        );
-                    if clear.clicked() {
-                        self.clear_active_chat();
-                    }
-                    let key = ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(if self.show_key { "hide key" } else { "key" })
-                                    .color(ACCENT)
-                                    .monospace(),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(hairline(ACCENT)),
-                        )
-                        .on_hover_text("What the short marks after each line mean.");
-                    if key.clicked() {
-                        self.show_key = !self.show_key;
-                    }
-                    if in_direct {
-                        let peer = self.active_channel.clone();
-                        let (sealed, accepted) = self
-                            .status
-                            .as_ref()
-                            .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
-                        let (label, color) = if sealed {
-                            ("encrypted", ACCENT)
-                        } else {
-                            ("plain", DIM)
-                        };
-                        let lock = ui
-                            .add(
-                                egui::Button::new(RichText::new(label).color(color).monospace())
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(hairline(color)),
-                            )
-                            .on_hover_text(if sealed {
-                                "Messages and files to this station are encrypted. Click to send plain text instead."
-                            } else {
-                                "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
-                            });
-                        if lock.clicked() {
-                            if !sealed && !accepted {
-                                self.enc_warning = Some(EncAsk::Chat(peer.clone()));
-                            } else {
-                                self.send_cmd(if sealed { "/encrypt off" } else { "/encrypt on" });
-                            }
-                        }
-                        let close = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("close chat").color(ORANGE).monospace(),
-                                )
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(hairline(ORANGE)),
-                            )
-                            .on_hover_text(
-                                "Take this direct chat off the list. A new message from them opens it again.",
-                            );
-                        if close.clicked() {
-                            self.close_direct();
-                        }
-                        let files = ui
-                            .add(
-                                egui::Button::new(RichText::new("files").color(ACCENT).monospace())
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(hairline(ACCENT)),
-                            )
-                            .on_hover_text(format!(
-                                "To send a file, drag it onto this window (up to {}, vhf-fm, vhf-fast or afsk-1200 only; pictures on vhf-fast only, shrunk to fit 8 KB). Click to open the folder where received files are saved.",
-                                crate::proto::file::human_size(crate::proto::file::FILE_MAX_BYTES)
-                            ));
-                        if files.clicked() {
-                            self.open_received_files();
-                        }
-                    } else if !crate::slash::is_bulletin(&self.active_channel) {
-                        let leave = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("leave room").color(ORANGE).monospace(),
-                                )
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(hairline(ORANGE)),
-                            )
-                            .on_hover_text(
-                                "Remove this room on this computer and tell the others you left. The room stays for anyone still in it.",
-                            );
-                        if leave.clicked() {
-                            self.leave_current();
-                        }
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("direct ").color(DIM).monospace());
-                    let unread_total = self.direct_unread_total();
-                    let shown = if in_direct {
-                        self.active_channel.clone()
-                    } else if unread_total > 0 {
-                        format!("{unread_total} new")
-                    } else if self.direct.is_empty() {
-                        "none yet".to_string()
-                    } else {
-                        "pick".to_string()
-                    };
-                    egui::ComboBox::from_id_salt("direct_pick")
-                        .selected_text(
-                            RichText::new(shown)
-                                .color(if unread_total > 0 && !in_direct { ORANGE } else { ACCENT })
-                                .monospace(),
-                        )
-                        .width(140.0)
-                        .show_ui(ui, |ui| {
-                            for peer in &self.direct {
-                                let n = self.direct_unread.get(peer).copied().unwrap_or(0);
-                                let label = if n > 0 {
-                                    format!("{peer}  {n} new")
-                                } else {
-                                    peer.clone()
-                                };
-                                if ui
-                                    .selectable_label(
-                                        peer.eq_ignore_ascii_case(&self.active_channel),
-                                        RichText::new(label)
-                                            .color(if n > 0 { ORANGE } else { ACCENT })
-                                            .monospace(),
-                                    )
-                                    .clicked()
-                                {
-                                    open_direct = Some(peer.clone());
-                                }
-                            }
-                        })
-                        .response
-                        .on_hover_text("Private one-to-one chats with another station.");
-                    let typed = ui.add(
-                        egui::TextEdit::singleline(&mut self.direct_new)
-                            .desired_width(110.0)
-                            .hint_text(placeholder("M0ABC"))
-                            .font(FontId::monospace(13.0)),
-                    );
-                    let enter_typed =
-                        typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("open").color(ORANGE).monospace())
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(hairline(ORANGE)),
-                        )
-                        .on_hover_text("Start a direct chat with this callsign.")
-                        .clicked()
-                        || enter_typed
-                    {
-                        let peer = self.direct_new.trim().to_string();
-                        if !peer.is_empty() {
-                            open_direct = Some(peer);
-                        }
-                    }
-                });
-                if let Some(ch) = switch_to {
-                    self.switch_channel(ch);
-                }
-                if let Some(peer) = open_direct {
-                    self.direct_new.clear();
-                    self.open_direct(&peer);
-                }
-                let in_direct = crate::chat_line::is_direct(&self.active_channel);
-                let (access, crypto) = channel_security(
-                    &self.active_channel,
-                    self.status.as_ref().map(|s| s.mode),
-                    self.status.as_ref().map(|s| s.preset.as_str()).unwrap_or(""),
-                    self.status.as_ref().map(|s| s.hub_ok).unwrap_or(false),
-                );
-                ui.horizontal(|ui| {
-                    let colour = if crate::slash::is_bulletin(&self.active_channel) {
-                        PURPLE
-                    } else {
-                        GREEN
-                    };
-                    // The other station's callsign in its own colour (#365).
-                    match access.strip_prefix("DIRECT · ").and_then(|r| r.strip_suffix(" only")) {
-                        Some(call) => {
-                            ui.spacing_mut().item_spacing.x = 0.0;
-                            let mono = |t: &str, c: Color32| {
-                                RichText::new(t).color(c).font(FontId::monospace(12.0))
-                            };
-                            ui.label(mono("DIRECT · ", colour));
-                            ui.label(mono(call, CALL_CYAN).strong());
-                            ui.label(mono(" only ", colour));
-                        }
-                        None => {
-                            ui.label(RichText::new(&access).color(colour).font(FontId::monospace(12.0)));
-                        }
-                    }
-                    ui.label(RichText::new("·").color(DIM).monospace());
-                    ui.label(
-                        RichText::new(&crypto)
-                            .color(ORANGE)
-                            .font(FontId::monospace(12.0)),
-                    );
-                });
-                let mut prio_cmd = None;
-                if (self.active_channel.starts_with('#') || self.active_channel.starts_with('&'))
-                    && !crate::slash::is_bulletin(&self.active_channel)
-                {
-                    let current_prio = self
-                        .status
-                        .as_ref()
-                        .map(|s| s.prio_for_channel(&self.active_channel).to_string())
-                        .unwrap_or_else(|| "routine".into());
-                    ui.add_space(4.0);
-                    if let Some(next) = prio_pick(ui, &current_prio) {
-                        prio_cmd = Some(format!("/prio {next}"));
-                    }
-                }
-                if let Some(cmd) = prio_cmd {
-                    self.send_cmd(&cmd);
-                }
-                ui.label(
-                    RichText::new(
-                        "Amateur radio cannot hide message text on RF. Closed channels are invite lists; hub traffic is TLS.",
-                    )
-                    .color(DIM)
-                    .font(FontId::monospace(11.0)),
-                );
-                if self.show_key {
-                    ui.add_space(4.0);
-                    mark_key(ui);
-                }
-                if in_direct {
-                    ui.label(
-                        RichText::new(
-                            "Direct chat: only this station is addressed. Lines here clear when the app restarts; the station keeps its copy.",
-                        )
-                        .color(DIM)
-                        .font(FontId::monospace(11.0)),
-                    );
-                } else if !crate::slash::is_bulletin(&self.active_channel) {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("invite").color(DIM).monospace());
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.invite_draft)
-                                .desired_width(120.0)
-                                .hint_text(placeholder("M0ABC"))
-                                .font(FontId::monospace(13.0)),
-                        );
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("send invite").color(ACCENT).monospace(),
-                                )
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(hairline(ACCENT)),
-                            )
-                            .clicked()
-                        {
-                            self.invite_to_current();
-                        }
-                    });
-                    let people = self
-                        .members
-                        .get(&self.active_channel)
-                        .cloned()
-                        .unwrap_or_default();
-                    if !people.is_empty() {
-                        ui.label(
-                            RichText::new(format!("members {}", people.join(" ")))
-                                .color(PURPLE)
-                                .font(FontId::monospace(12.0)),
-                        );
-                    }
-                } else {
-                    ui.label(
-                        RichText::new("anyone on the network can read #bulletin")
-                            .color(DIM)
-                            .font(FontId::monospace(11.0)),
-                    );
-                }
-                let mut heard_click: Option<String> = None;
-                if let Some(s) = &self.status {
-                    let ch = self.active_channel.clone();
-                    let rows: Vec<&crate::status::HeardBrief> = {
-                        let ch_buf = ch.starts_with('#') || ch.starts_with('&');
-                        let filtered: Vec<_> = s
-                            .heard
-                            .iter()
-                            .filter(|h| {
-                                if ch_buf {
-                                    h.channels.iter().any(|c| c.eq_ignore_ascii_case(&ch))
-                                        || h.channels.is_empty()
-                                } else {
-                                    h.callsign.eq_ignore_ascii_case(&ch)
-                                }
-                            })
-                            .collect();
-                        if filtered.is_empty() {
-                            s.heard.iter().collect()
-                        } else {
-                            filtered
-                        }
-                    };
-                    let rows = rows.into_iter().take(16).collect::<Vec<_>>();
-                    if !rows.is_empty() {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new("stations").color(DIM).monospace());
-                        for h in rows {
-                            let row = ui
-                                .add(
-                                    egui::Label::new(
-                                        // Same word as the line tags ([net] [rf] [lan]).
-                                        RichText::new(format!(
-                                            "{} [{}]",
-                                            h.callsign,
-                                            match h.band_tag() {
-                                                "inet" => "net",
-                                                tag => tag,
-                                            }
-                                        ))
-                                        .color(ACCENT)
-                                        .font(FontId::monospace(12.0)),
-                                    )
-                                    .sense(egui::Sense::click()),
-                                )
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .on_hover_text(format!("open a private chat with {}", h.callsign));
-                            if row.clicked() {
-                                heard_click = Some(h.callsign.clone());
-                            }
-                        }
-                    }
-                }
-                if let Some(call) = heard_click {
-                    self.heard_clicked(&call);
-                }
-                ui.add_space(6.0);
-                let active = self.active_channel.clone();
-                let panel_top = ui.max_rect().top();
-                let mut input_rect: Option<egui::Rect> = None;
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.add_space(6.0);
-                    // As tall as the text in the box (#365 rc4), so a row
-                    // laid out bottom-up is not cut off below.
-                    let row_h = chat_input_height(
-                        ui,
-                        &self.draft,
-                        ui.available_width() - 110.0,
-                        &FontId::monospace(14.0),
-                    )
-                    .max(28.0);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), row_h),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                        ui.label(
-                            RichText::new("$")
-                                .color(ACCENT)
-                                .font(FontId::monospace(14.0)),
-                        );
-                        let width = ui.available_width() - 90.0;
-                        let resp = chat_input(
-                            ui,
-                            &mut self.draft,
-                            width,
-                            placeholder(if in_direct {
-                                "direct message, or /commands"
-                            } else {
-                                "message in this channel, or /join /invite /part"
-                            }),
-                            FontId::monospace(14.0),
-                            true,
-                        );
-                        if enter {
-                            resp.request_focus();
-                        }
-                        // egui hands back the text area; the drawn box is
-                        // the margin wider on each side.
-                        input_rect = Some(resp.rect + INPUT_MARGIN);
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("send").color(ACCENT).monospace())
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(hairline(ACCENT))
-                                    .min_size(egui::vec2(72.0, 28.0)),
-                            )
-                            .clicked()
-                        {
-                            self.send_chat();
-                            resp.request_focus();
-                        }
-                    });
-                    ui.add_space(4.0);
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                        egui::ScrollArea::vertical()
-                            .stick_to_bottom(true)
-                            .auto_shrink([false, false])
-                            // A drag selects text (#365 rc4); the wheel and
-                            // the bar scroll.
-                            .drag_to_scroll(false)
-                            .show(ui, |ui| {
-                                ui.style_mut().interaction.selectable_labels = true;
-                                let show_snr =
-                                    self.status.as_ref().map(|s| s.show_snr).unwrap_or(true);
-                                let mut open_folder_of: Option<String> = None;
-                                let mut cancel_file: Option<String> = None;
-                                for line in &self.chat {
-                                    if !line.channel.is_empty()
-                                        && !line.channel.eq_ignore_ascii_case(&active)
-                                    {
-                                        continue;
-                                    }
-                                    if line.sys {
-                                        ui.label(
-                                            RichText::new(&line.text).color(PURPLE).monospace(),
-                                        );
-                                    } else {
-                                        let mine =
-                                            line.nick.eq_ignore_ascii_case(&self.callsign);
-                                        ui.horizontal_wrapped(|ui| {
-                                            if !line.when.is_empty() {
-                                                ui.label(
-                                                    RichText::new(&line.when)
-                                                        .color(DIM)
-                                                        .monospace(),
-                                                )
-                                                .on_hover_text(format!(
-                                                    "received {}",
-                                                    line.when
-                                                ));
-                                            }
-                                            ui.label(
-                                                RichText::new(format!("[{}]", line.nick))
-                                                    .color(if mine { ORANGE } else { CALL_CYAN })
-                                                    .monospace(),
-                                            );
-                                            match crate::chat_line::saved_file(&line.text) {
-                                                // A received file: the path opens its folder
-                                                // (never the file itself, which could be a program).
-                                                Some((lead, path)) => {
-                                                    ui.label(
-                                                        RichText::new(lead.trim_end()).color(FG).monospace(),
-                                                    );
-                                                    let link = ui
-                                                        .link(
-                                                            RichText::new(path)
-                                                                .color(ACCENT)
-                                                                .monospace()
-                                                                .underline(),
-                                                        )
-                                                        .on_hover_text("open the folder it is in");
-                                                    if link.clicked() {
-                                                        open_folder_of = Some(path.to_string());
-                                                    }
-                                                }
-                                                None => {
-                                                    if let Some(mark) = group_mark(line) {
-                                                        ui.label(
-                                                            RichText::new(mark.0)
-                                                                .color(match mark.1 {
-                                                                    crate::chat_line::FooterTone::Missing => RED,
-                                                                    _ => AMBER,
-                                                                })
-                                                                .monospace(),
-                                                        );
-                                                    }
-                                                    // Still waiting for its receipt:
-                                                    // pale gold (#403).
-                                                    let body = if crate::chat_line::unconfirmed(
-                                                        line,
-                                                        &self.callsign,
-                                                    ) {
-                                                        PENDING
-                                                    } else {
-                                                        FG
-                                                    };
-                                                    ui.label(
-                                                        RichText::new(shown_text(ui, &line.text))
-                                                            .color(body)
-                                                            .monospace(),
-                                                    );
-                                                }
-                                            }
-                                            if !line.progress.is_empty() {
-                                                ui.label(
-                                                    RichText::new(&line.progress)
-                                                        .color(GREEN)
-                                                        .monospace(),
-                                                )
-                                                .on_hover_text(if mine {
-                                                    "pieces the far station has receipted"
-                                                } else {
-                                                    "pieces received so far"
-                                                });
-                                                if file_cancellable(line, mine)
-                                                    && ui
-                                                        .add(hair_btn("Cancel", PURPLE))
-                                                        .on_hover_text(FILE_CANCEL_HINT)
-                                                        .clicked()
-                                                {
-                                                    cancel_file = Some(line.msgid.clone());
-                                                }
-                                            }
-                                            if !line.via.is_empty() {
-                                                ui.label(
-                                                    RichText::new(crate::store::via_bracket(
-                                                        &line.via,
-                                                    ))
-                                                    .color(via_color(&line.via))
-                                                    .monospace(),
-                                                )
-                                                .on_hover_text(crate::store::via_hint(&line.via));
-                                            }
-                                            if let Some(db) = line.snr.filter(|_| show_snr) {
-                                                ui.label(
-                                                    RichText::new(format!("{db:.0} dB"))
-                                                        .color(DIM)
-                                                        .monospace(),
-                                                )
-                                                .on_hover_text(SNR_HINT);
-                                            }
-                                            if mine && !line.ticks.is_empty() {
-                                                ui.label(
-                                                    RichText::new(&line.ticks)
-                                                        .color(tick_color(&line.ticks))
-                                                        .monospace(),
-                                                )
-                                                .on_hover_text(tick_hint(&line.ticks));
-                                            }
-                                            if mine && line.tries > 0 {
-                                                ui.label(
-                                                    RichText::new(crate::store::tries_bracket(
-                                                        line.tries,
-                                                    ))
-                                                    .color(DIM)
-                                                    .monospace(),
-                                                )
-                                                .on_hover_text(format!(
-                                                    "sent {} time{} over radio",
-                                                    line.tries,
-                                                    if line.tries == 1 { "" } else { "s" }
-                                                ));
-                                            }
-                                            // On the marks line, after them (#365 rc4).
-                                            group_footer_label(
-                                                ui,
-                                                line,
-                                                [AMBER, GREEN, RED],
-                                                FontId::monospace(13.0),
-                                            );
-                                        });
-                                    }
-                                }
-                                if let Some(path) = open_folder_of {
-                                    let path = std::path::Path::new(&path);
-                                    if let Some(dir) = path.parent() {
-                                        let _ = open::that(dir);
-                                    }
-                                }
-                                if let Some(id) = cancel_file {
-                                    self.send_cmd(&format!("/radio filecancel {id}"));
-                                }
-                            });
-                    });
-                });
-                self.paint_slash_palette(ui, input_rect, panel_top, &suggestions, palette_h);
-            });
-        self.sync_tray();
-        paint_scan(ctx);
+        self.update_native(ctx, &suggestions, enter);
     }
 }
 
 impl GuiApp {
+    /// The station's settings and readings: the classic left panel,
+    /// now the native inspector.
+    fn station_panel(&mut self, ui: &mut egui::Ui) {
+        module_title(ui, "STATION", "");
+        ui.add_space(8.0);
+        let mut mode_cmd = None;
+        let mut preset_cmd = None;
+        let mut file_cmd = None;
+        let mut enc_cmd: Option<EncRow> = None;
+        let mut freq_cmd = None;
+        let mut tower_cmd = None;
+        let mut level_cmd = None;
+        let mut freq_pending_set = None;
+        let mut freq_pick_last_set = None;
+        let mut want_radio_confirm = false;
+        if let Some(s) = &self.status {
+            let display_khz = self.freq_pending.unwrap_or(s.freq_khz);
+            kv(ui, "CALL", &s.callsign, pal().accent);
+            kv(ui, "GRID", &s.grid, look::value());
+            if !s.gps.is_empty() {
+                let colour = match crate::gps::light(&s.gps) {
+                    crate::gps::Light::Green => pal().green,
+                    crate::gps::Light::Amber => pal().amber,
+                    crate::gps::Light::Red => pal().red,
+                };
+                let text = format!("● {}", s.gps.trim_start_matches("GPS: "));
+                kv(ui, "GPS", &text, colour);
+            }
+            if let Some(next) = mode_pick(ui, s.mode, station_key) {
+                if next == Mode::Radio && s.mode != Mode::Radio {
+                    want_radio_confirm = true;
+                } else if next != s.mode {
+                    mode_cmd = Some(format!("/mode {}", next.as_str()));
+                }
+            }
+            if s.mode == Mode::InternetRadio {
+                if let Some(on) = tower_toggle(ui, s.tower, station_key) {
+                    tower_cmd = Some(if on {
+                        "/tower on".to_string()
+                    } else {
+                        "/tower off".to_string()
+                    });
+                }
+            }
+            let ptt_label = if s.ptt_on {
+                "TX".to_string()
+            } else if s.deferred {
+                "WAIT".to_string()
+            } else {
+                s.channel.to_uppercase()
+            };
+            kv(
+                ui,
+                "PTT",
+                &ptt_label,
+                if s.ptt_on { pal().orange } else { pal().dim },
+            );
+            if let Some(c) = freq_pick(
+                ui,
+                display_khz,
+                &s.freq_source,
+                self.freq_pick_last,
+                station_key,
+            ) {
+                freq_pick_last_set = Some(c);
+                if c.khz != display_khz {
+                    freq_pending_set = Some(c.khz);
+                    freq_cmd = Some(format!("/qsy {}", crate::band::fmt_mhz(c.khz)));
+                }
+            }
+            if !s.tnc.is_empty() {
+                kv(
+                    ui,
+                    "RADIO",
+                    &s.tnc,
+                    if s.tnc_ok { pal().green } else { pal().orange },
+                );
+            }
+            // A radio's own TNC is fixed at afsk-1200; Bluetooth
+            // audio runs modem73, so it gets the picker (QA #392).
+            if !s.tnc.is_empty() && !s.bt_audio() {
+                kv(ui, "PRESET", &s.preset, look::value());
+            } else if let Some(next) = preset_pick(ui, s, station_key) {
+                if next != s.preset {
+                    preset_cmd = Some(format!("/preset {next}"));
+                }
+            }
+            if let Some(c) = bt_fast_row(ui, s, station_key, pal().orange) {
+                preset_cmd = Some(c);
+            }
+            file_cmd = file_send_row(ui, s, station_key);
+            if let Some(c) = duty_row(ui, s, station_key) {
+                file_cmd = Some(c);
+            }
+            if let Some(c) = encrypt_row(ui, s, station_key) {
+                enc_cmd = Some(c);
+            }
+            if let Some(note) = s.preset_pending_note() {
+                ui.label(RichText::new(note).color(pal().orange).small());
+            }
+            if !s.builtin_tnc() && !s.modem73.is_empty() {
+                kv(ui, "MODEM", &format!("modem73 v{}", s.modem73), pal().dim);
+            }
+            // The level hint lives in IN's hover tip: as a line
+            // here its changing length moved every row below
+            // (Tobias 2026-11-06). The meter's colour shows the word.
+            input_meter_row(ui, s);
+            audio_meter_row(
+                ui,
+                "OUT",
+                s.audio_out_db,
+                crate::presets::audio_meter_live(&s.audio_label),
+                "Transmit audio to the radio (sound card playback). Fills while PTT is keyed.",
+            );
+            if s.shows_level_sliders() {
+                // RX GAIN and TX LVL as two radio-style knobs
+                // side by side (Tobias 2026-11-06).
+                let tx_tip = "TX level: only turns down, the modem already sends at full scale. Set the deviation with the radio's own mic gain (the Bluetooth mic gain on a VR-N76), then lower TX level until the far end's SNR stops getting better.";
+                ui.horizontal(|ui| {
+                    station_key(ui, "LEVELS");
+                    if let Some(g) = &s.rx_gain {
+                        let tip = if g.kind == "bluetooth" {
+                            "RX gain: wcr's gain on the radio's Bluetooth audio (the radio's volume knob does not change it). Leave it at 0 dB unless IN says too quiet. At squelch 0 the hiss reads loud; that is normal."
+                        } else {
+                            "RX gain: the sound card's capture gain (automatic gain off). Set it so the IN meter sits in the green band. If it is at its lowest and still clipping, turn the radio's volume down."
+                        };
+                        if let Some(db) = level_knob(
+                            ui,
+                            "RX GAIN",
+                            &mut self.rx_held,
+                            g.db,
+                            g.min_db..=g.max_db,
+                            0.5,
+                            tip,
+                        ) {
+                            level_cmd = Some(format!("/level rx {db:.1}"));
+                        }
+                    }
+                    if let Some(db) = level_knob(
+                        ui,
+                        "TX LVL",
+                        &mut self.tx_held,
+                        s.tx_level_db,
+                        crate::levels::TX_LEVEL_MIN_DB
+                            ..=crate::levels::TX_LEVEL_MAX_DB,
+                        1.0,
+                        tx_tip,
+                    ) {
+                        level_cmd = Some(format!("/level tx {db:.0}"));
+                    }
+                });
+            }
+            kv(ui, "SNR", &format!("{:.0}", s.snr), look::value());
+            kv(
+                ui,
+                "TX",
+                if s.tx_rung.is_empty() {
+                    "—"
+                } else {
+                    &s.tx_rung
+                },
+                look::value(),
+            );
+            kv(ui, "RETRY", &format!("{}", s.retries), look::value());
+            kv_tip(
+                ui,
+                "OCC",
+                &format!("{}%", s.occupancy_pct),
+                look::value(),
+                Some(
+                    "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
+                ),
+            );
+            kv_tip(
+                ui,
+                "QUEUE",
+                &format!("{}", s.queue_out),
+                look::value(),
+                Some(
+                    "Your outbound messages still in the store (status queued or sent, not yet delivered). This is not the chat draft. It stays up until the other station ACKs, or a relay is still holding the copy.",
+                ),
+            );
+            kv_tip(
+                ui,
+                "AIR",
+                &format!("{}", s.queue_air),
+                look::value(),
+                Some(
+                    "Radio frames waiting to leave this station’s TNC right now. Grows when the frequency is busy (PTT shows WAIT) or the modem is pacing. 0 means nothing is keyed or about to key.",
+                ),
+            );
+            let now = crate::status::unix_now_f64();
+            let beacon = s.beacon_lane(now);
+            schedule_row(
+                ui,
+                "BEACN",
+                &beacon,
+                if beacon.live { pal().accent } else { pal().dim },
+                "Next automatic identity beacon. Counts down to the scheduled key-up. Off on VOX so the tone does not walk on inbound chat.",
+            );
+            let hold = s.hold_lane(now);
+            let hold_color = if !hold.live {
+                pal().dim
+            } else if hold.frac < 0.08 {
+                pal().orange
+            } else if s.hold_kind == "retry" {
+                pal().orange
+            } else {
+                look::value()
+            };
+            schedule_row(
+                ui,
+                "HOLD",
+                &hold,
+                hold_color,
+                "Next store-and-forward relay or your own unacked retry. The ring empties as the hold timer runs out.",
+            );
+            let (hub_text, hub_color) = hub_row(s.mode, s.hub_ok);
+            kv(ui, "HUB", hub_text, hub_color);
+            if s.mode == Mode::RadioPlus && !s.mail_gateway.is_empty() {
+                mail_gw_row(ui, &s.mail_gateway);
+            }
+            if s.mode.uses_internet() && !s.hub_ok && !s.hub_banner.is_empty() {
+                ui.label(
+                    RichText::new(&s.hub_banner)
+                        .color(pal().orange)
+                        .small()
+                        .monospace(),
+                );
+            }
+            // QA #402: modem down, a station not answering,
+            // or a long queue: said, not just counted.
+            if let Some(w) = s.send_warning() {
+                ui.label(RichText::new(w).color(pal().orange).small().monospace());
+            }
+            if s.clock_warn {
+                ui.label(
+                    RichText::new("Clock skew: check system time or GPS")
+                        .color(pal().orange)
+                        .small()
+                        .monospace(),
+                );
+            }
+        } else {
+            ui.label(
+                RichText::new("node offline")
+                    .color(pal().orange)
+                    .monospace(),
+            );
+        }
+        if want_radio_confirm {
+            self.confirm_radio = true;
+        }
+        if let Some(khz) = freq_pending_set {
+            self.freq_pending = Some(khz);
+        }
+        if let Some(c) = freq_pick_last_set {
+            self.freq_pick_last = Some(c);
+        }
+        if let Some(cmd) = mode_cmd {
+            self.send_cmd(&cmd);
+        }
+        if let Some(cmd) = tower_cmd {
+            self.send_cmd(&cmd);
+        }
+        if let Some(cmd) = preset_cmd {
+            self.send_cmd(&cmd);
+        }
+        if let Some(cmd) = file_cmd {
+            self.send_cmd(&cmd);
+        }
+        match enc_cmd {
+            Some(EncRow::Warn) => self.enc_warning = Some(EncAsk::Default),
+            Some(EncRow::Set(on)) => self.send_cmd(&format!(
+                "/encrypt default {}",
+                if on { "on" } else { "off" }
+            )),
+            None => {}
+        }
+        if let Some(cmd) = level_cmd {
+            self.send_cmd(&cmd);
+        }
+        if let Some(cmd) = freq_cmd {
+            self.send_cmd(&cmd);
+        }
+        if !self.error.is_empty() {
+            ui.add_space(12.0);
+            ui.label(RichText::new(&self.error).color(pal().orange).small());
+        }
+    }
+
     /// The setup page: Save and start bar and the form (first run, or the
     /// setup link). Both layouts show it.
     fn paint_setup(&mut self, ctx: &egui::Context, fill: Color32) {
@@ -3253,10 +2482,12 @@ impl GuiApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new("Save and start").color(ACCENT).monospace(),
+                                RichText::new("Save and start")
+                                    .color(pal().accent)
+                                    .monospace(),
                             )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(hairline(ACCENT)),
+                            .fill(btn_fill())
+                            .stroke(btn_stroke(pal().accent)),
                         )
                         .clicked()
                     {
@@ -3274,9 +2505,11 @@ impl GuiApp {
                     if reopened
                         && ui
                             .add(
-                                egui::Button::new(RichText::new("Back").color(DIM).monospace())
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(hairline(LINE)),
+                                egui::Button::new(
+                                    RichText::new("Back").color(pal().dim).monospace(),
+                                )
+                                .fill(btn_fill())
+                                .stroke(btn_stroke(pal().line)),
                             )
                             .clicked()
                     {
@@ -3288,7 +2521,7 @@ impl GuiApp {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.add_space(20.0);
-                        ui.label(RichText::new(&self.error).color(ORANGE));
+                        ui.label(RichText::new(&self.error).color(pal().orange));
                     });
                 }
                 ui.add_space(8.0);
@@ -3315,12 +2548,16 @@ impl GuiApp {
                                 self.setup_identity_ui(&mut cols[0]);
                                 cols[0].add_space(8.0);
                                 self.setup_details_ui(&mut cols[0]);
+                                cols[0].add_space(8.0);
+                                self.setup_appearance_ui(&mut cols[0]);
                                 self.setup_radio_list_ui(&mut cols[1]);
                             });
                         } else {
                             self.setup_identity_ui(ui);
                             self.setup_radio_list_ui(ui);
                             self.setup_details_ui(ui);
+                            ui.add_space(8.0);
+                            self.setup_appearance_ui(ui);
                         }
                         ui.add_space(12.0);
                     });
@@ -3336,11 +2573,11 @@ impl GuiApp {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .frame(chrome(TOPBAR))
+            .frame(chrome(pal().topbar))
             .show(ctx, |ui| {
                 ui.label(
                     RichText::new("Radio mode drops hub chat. Messages stay on RF. The map still updates if telemetry is on.")
-                        .color(FG)
+                        .color(pal().fg)
                         .monospace(),
                 );
                 ui.add_space(8.0);
@@ -3348,10 +2585,10 @@ impl GuiApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new("Confirm").color(ORANGE).monospace(),
+                                RichText::new("Confirm").color(pal().orange).monospace(),
                             )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(hairline(ORANGE)),
+                            .fill(btn_fill())
+                            .stroke(btn_stroke(pal().orange)),
                         )
                         .clicked()
                     {
@@ -3361,10 +2598,10 @@ impl GuiApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new("Cancel").color(PURPLE).monospace(),
+                                RichText::new("Cancel").color(look::value()).monospace(),
                             )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(hairline(LINE)),
+                            .fill(btn_fill())
+                            .stroke(btn_stroke(pal().line)),
                         )
                         .clicked()
                     {
@@ -3398,15 +2635,15 @@ impl GuiApp {
             .fixed_pos(egui::pos2(input.left(), input.top() - height - 4.0))
             .show(ui.ctx(), |ui| {
                 egui::Frame::none()
-                    .fill(SHELL)
-                    .stroke(hairline(ACCENT))
+                    .fill(pal().shell)
+                    .stroke(hairline(pal().accent))
                     .inner_margin(egui::Margin::same(PALETTE_PAD))
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.set_max_height(height);
                         ui.label(
                             RichText::new("tab complete  ·  ↑↓ pick  ·  enter run")
-                                .color(DIM)
+                                .color(pal().dim)
                                 .small()
                                 .monospace(),
                         );
@@ -3421,7 +2658,11 @@ impl GuiApp {
                                 for (i, s) in suggestions.iter().enumerate() {
                                     let selected = i == self.palette_i;
                                     let row = format!("{:<22}  {}", s.label, s.hint);
-                                    let color = if selected { ORANGE } else { PURPLE };
+                                    let color = if selected {
+                                        look::pick()
+                                    } else {
+                                        look::value()
+                                    };
                                     let resp = ui
                                         .selectable_label(
                                             selected,
@@ -3471,10 +2712,81 @@ fn kv(ui: &mut egui::Ui, k: &str, v: &str, color: Color32) {
 }
 
 fn station_key(ui: &mut egui::Ui, k: &str) {
+    if look::look() != look::Look::Classic {
+        // The native looks: words, right-aligned against the value
+        // (elementary Switchboard, macOS and Windows settings rows).
+        let size = egui::vec2(NATIVE_KEY_W, ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_size(size);
+                ui.label(RichText::new(native_words(k)).color(pal().dim));
+            },
+        );
+        return;
+    }
     ui.add_sized(
         [56.0, ui.spacing().interact_size.y],
-        egui::Label::new(RichText::new(k).color(DIM).monospace()),
+        egui::Label::new(RichText::new(k).color(pal().dim).monospace()),
     );
+}
+
+/// Width of a native settings key ("Mail gateway").
+const NATIVE_KEY_W: f32 = 92.0;
+
+/// modem73's short capital keys as the native looks say them.
+fn native_words(k: &str) -> String {
+    let w = match k.trim() {
+        "CALL" => "Call",
+        "GRID" => "Grid",
+        "GPS" => "GPS",
+        "MODE" => "Mode",
+        "FREQ" => "Frequency",
+        "PRESET" => "Preset",
+        "PTT" => "PTT",
+        "MODEM" => "Modem",
+        "RADIO" => "Radio",
+        "LEVELS" => "Levels",
+        "IN" => "In",
+        "OUT" => "Out",
+        "SNR" => "SNR",
+        "TX" => "TX rung",
+        "RETRY" => "Retries",
+        "OCC" => "Busy",
+        "QUEUE" => "Queue",
+        "AIR" => "On air",
+        "BEACN" => "Beacon",
+        "HOLD" => "Hold",
+        "HUB" => "Hub",
+        "MAIL GW" => "Mail gateway",
+        "TOWER" => "Tower",
+        "BT FAST" => "BT fast",
+        "FILES" => "Files",
+        "CRYPT" | "ENCRYPT" => "Encryption",
+        "DUTY" => "Duty",
+        "STATION" => "Station",
+        "SETUP" => "Setup",
+        "LIVE CHAT" => "Live chat",
+        "EMAIL" => "Email",
+        "ON AIR" => "On air",
+        other => return title_case(other),
+    };
+    w.to_string()
+}
+
+/// `RX GAIN` -> `Rx gain`: first letter up, the rest down, for keys the
+/// table above does not name.
+fn title_case(k: &str) -> String {
+    if k.chars().any(|c| c.is_ascii_lowercase()) {
+        return k.to_string();
+    }
+    let lower = k.to_ascii_lowercase();
+    let mut c = lower.chars();
+    match c.next() {
+        Some(f) => f.to_ascii_uppercase().to_string() + c.as_str(),
+        None => String::new(),
+    }
 }
 
 /// A station value, left-aligned with the text in the MODE and PRESET pickers
@@ -3536,7 +2848,7 @@ fn paint_due_ring(
     lane: &crate::status::DueLane,
     color: Color32,
 ) {
-    painter.circle_stroke(c, r, Stroke::new(1.6_f32, LINE));
+    painter.circle_stroke(c, r, Stroke::new(1.6_f32, pal().line));
     if !lane.live {
         return;
     }
@@ -3576,13 +2888,23 @@ const ZONE_GOOD: Color32 = Color32::from_rgb(23, 61, 31);
 const ZONE_BUSY: Color32 = Color32::from_rgb(61, 52, 22);
 const ZONE_HOT: Color32 = Color32::from_rgb(74, 36, 24);
 
+/// A target zone's fill: modem73's fixed dark tints, or the look's green,
+/// amber and red faintly over its own background.
+fn zone(classic: Color32, tone: Color32) -> Color32 {
+    if look::look() == look::Look::Classic {
+        classic
+    } else {
+        tone.gamma_multiply(if pal().dark { 0.28 } else { 0.22 })
+    }
+}
+
 /// The colour of the station's word for the receive level (#241).
 fn word_color(word: &str) -> Color32 {
     match word {
-        "good" => GREEN,
-        "high" | "noisy" => AMBER,
-        "clipping" => RED,
-        _ => DIM,
+        "good" => pal().green,
+        "high" | "noisy" => pal().amber,
+        "clipping" => pal().red,
+        _ => pal().dim,
     }
 }
 
@@ -3620,11 +2942,11 @@ fn input_meter_row(ui: &mut egui::Ui, s: &StatusSnapshot) {
         );
         let x_of = |db: f32| bar.left() + bar.width() * crate::presets::audio_level_frac(db);
         let painter = ui.painter();
-        painter.rect_filled(bar, 0.0, LINE);
+        painter.rect_filled(bar, 0.0, pal().line);
         for (a, b, c) in [
-            (low, good, ZONE_GOOD),
-            (good, HIGH_DB, ZONE_BUSY),
-            (HIGH_DB, 0.0, ZONE_HOT),
+            (low, good, zone(ZONE_GOOD, pal().green)),
+            (good, HIGH_DB, zone(ZONE_BUSY, pal().amber)),
+            (HIGH_DB, 0.0, zone(ZONE_HOT, pal().red)),
         ] {
             if b > a {
                 painter.rect_filled(
@@ -3651,7 +2973,7 @@ fn input_meter_row(ui: &mut egui::Ui, s: &StatusSnapshot) {
                     egui::pos2(x, rect.top() + 2.0),
                     egui::pos2(x, rect.bottom() - 2.0),
                 ],
-                egui::Stroke::new(1.5_f32, FG),
+                egui::Stroke::new(1.5_f32, pal().fg),
             );
         }
         ui.add_sized(
@@ -3759,33 +3081,41 @@ fn level_knob(
         let painter = ui.painter();
         painter.add(egui::Shape::line(
             arc(0.0, 1.0),
-            egui::Stroke::new(3.0_f32, LINE),
+            egui::Stroke::new(3.0_f32, pal().line),
         ));
         if frac > 0.0 {
             painter.add(egui::Shape::line(
                 arc(0.0, frac),
-                egui::Stroke::new(3.0_f32, ACCENT),
+                egui::Stroke::new(3.0_f32, pal().accent),
             ));
         }
         painter.circle(
             c,
             r - 2.0,
-            Color32::from_rgb(22, 22, 34),
-            egui::Stroke::new(1.0_f32, if active { ACCENT } else { LINE }),
+            if look::look() == look::Look::Classic {
+                Color32::from_rgb(22, 22, 34)
+            } else {
+                pal().control
+            },
+            egui::Stroke::new(1.0_f32, if active { pal().accent } else { pal().line }),
         );
         painter.line_segment(
             [at(frac, r - 12.0), at(frac, r - 3.0)],
-            egui::Stroke::new(2.5_f32, FG),
+            egui::Stroke::new(2.5_f32, pal().fg),
         );
         painter.text(
             c,
             egui::Align2::CENTER_CENTER,
             format!("{v:.1}"),
             egui::FontId::monospace(10.0),
-            if resp.dragged() { FG } else { PURPLE },
+            if resp.dragged() {
+                pal().fg
+            } else {
+                look::value()
+            },
         );
         ui.vertical_centered(|ui| {
-            ui.label(RichText::new(k).color(DIM).monospace().size(10.0));
+            ui.label(RichText::new(k).color(pal().dim).monospace().size(10.0));
         });
         resp
     });
@@ -3801,14 +3131,14 @@ fn level_knob(
 /// line, so the line itself can go in the hover tip.
 fn mail_gw_stage(line: &str) -> (usize, Color32) {
     if line.starts_with("Auto: not asked") {
-        (0, DIM)
+        (0, pal().dim)
     } else if line.starts_with("Auto: asking") {
-        (1, PURPLE)
+        (1, pal().purple)
     } else if line.starts_with(crate::mail::pick::NO_GATEWAY_HEARD) || line.starts_with("Radio+") {
-        (MAIL_GW_STEPS, ORANGE)
+        (MAIL_GW_STEPS, pal().orange)
     } else {
         // Auto picked a gateway, or one is typed in setup.
-        (MAIL_GW_STEPS, GREEN)
+        (MAIL_GW_STEPS, pal().green)
     }
 }
 
@@ -3840,7 +3170,7 @@ fn mail_gw_row(ui: &mut egui::Ui, line: &str) {
                 egui::pos2(x0, bar.top()),
                 egui::pos2(x0 + seg_w, bar.bottom()),
             );
-            painter.rect_filled(seg, 0.0, if i < lit { color } else { LINE });
+            painter.rect_filled(seg, 0.0, if i < lit { color } else { pal().line });
         }
         ui.add_space(db_w);
     });
@@ -3870,7 +3200,7 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
             egui::vec2(rect.width(), (h - 8.0).clamp(6.0, 10.0)),
         );
         let painter = ui.painter();
-        painter.rect_filled(bar, 0.0, LINE);
+        painter.rect_filled(bar, 0.0, pal().line);
         let show = live && !crate::presets::audio_level_idle(db);
         let frac = if show {
             crate::presets::audio_level_frac(db)
@@ -3879,9 +3209,9 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
         };
         if frac > 0.01 {
             let zones = [
-                (0.00, 0.66, GREEN),
-                (0.66, 0.88, PURPLE),
-                (0.88, 1.00, ORANGE),
+                (0.00, 0.66, pal().green),
+                (0.66, 0.88, pal().purple),
+                (0.88, 1.00, pal().orange),
             ];
             for (start, end, color) in zones {
                 let a = frac.min(end);
@@ -3907,16 +3237,16 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
         };
         let db_color = if !show {
             if live {
-                DIM
+                pal().dim
             } else {
-                ORANGE
+                pal().orange
             }
         } else if db > -3.0 {
-            ORANGE
+            pal().orange
         } else if db < -35.0 {
-            DIM
+            pal().dim
         } else {
-            GREEN
+            pal().green
         };
         ui.add_sized(
             [db_w, h],
@@ -3938,7 +3268,11 @@ fn setup_group_label(ui: &mut egui::Ui, text: &str) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add_space(20.0);
-        ui.label(RichText::new(text).color(DIM).font(FontId::monospace(11.0)));
+        ui.label(
+            RichText::new(text)
+                .color(pal().dim)
+                .font(FontId::monospace(11.0)),
+        );
     });
 }
 
@@ -3952,7 +3286,7 @@ fn audio_device_row(
 ) {
     ui.horizontal(|ui| {
         ui.add_space(20.0);
-        ui.label(RichText::new(label).color(DIM));
+        ui.label(RichText::new(label).color(pal().dim));
         if !devices.is_empty() {
             let shown = if value.is_empty() {
                 "(system default)".to_string()
@@ -3982,39 +3316,20 @@ fn audio_device_row(
     });
 }
 
-/// The HELP header: click to open or close the keys and commands list.
-/// Returns true when clicked.
-fn help_toggle(ui: &mut egui::Ui, open: bool) -> bool {
-    let text = if open {
-        "▾ HELP · keys and commands"
-    } else {
-        "▸ HELP · keys and commands"
-    };
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .color(PURPLE)
-                .font(FontId::monospace(11.0)),
-        )
-        .sense(egui::Sense::click()),
-    )
-    .on_hover_text(if open {
-        "Close help and show the station"
-    } else {
-        "Open the keys and commands list"
-    })
-    .clicked()
-}
-
 fn cheat_line(ui: &mut egui::Ui, key: &str, tip: &str) {
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(format!("{key:11}"))
-                .color(PURPLE)
+                .color(look::value())
                 .font(FontId::monospace(10.0)),
         );
         ui.add(
-            egui::Label::new(RichText::new(tip).color(DIM).font(FontId::monospace(10.0))).wrap(),
+            egui::Label::new(
+                RichText::new(tip)
+                    .color(pal().dim)
+                    .font(FontId::monospace(10.0)),
+            )
+            .wrap(),
         );
     });
 }
@@ -4039,7 +3354,7 @@ fn cheat_sheet(ui: &mut egui::Ui) {
     ui.add_space(2.0);
     ui.label(
         RichText::new("#bulletin is public · closed = invite list")
-            .color(DIM)
+            .color(pal().dim)
             .font(FontId::monospace(9.0)),
     );
 }
@@ -4067,7 +3382,7 @@ fn mode_pick(ui: &mut egui::Ui, current: Mode, key: KeyFn) -> Option<Mode> {
         egui::ComboBox::from_id_salt("mode_pick")
             .selected_text(
                 RichText::new(current.as_str())
-                    .color(mode_color(current))
+                    .color(mode_text(current))
                     .monospace(),
             )
             .width(w)
@@ -4077,7 +3392,7 @@ fn mode_pick(ui: &mut egui::Ui, current: Mode, key: KeyFn) -> Option<Mode> {
                 for m in Mode::all() {
                     let row = ui.selectable_label(
                         m == current,
-                        RichText::new(m.as_str()).color(mode_color(m)).monospace(),
+                        RichText::new(m.as_str()).color(mode_text(m)).monospace(),
                     );
                     hover_tip(&row, m.display_name());
                     if row.clicked() {
@@ -4096,12 +3411,12 @@ fn tower_toggle(ui: &mut egui::Ui, on: bool, key: KeyFn) -> Option<bool> {
         let w = row_width(ui);
         let h = ui.spacing().interact_size.y;
         let label = if on { "on" } else { "off" };
-        let color = if on { GREEN } else { DIM };
+        let color = if on { pal().green } else { pal().dim };
         let btn = ui.add_sized(
             [w, h],
             egui::Button::new(RichText::new(label).color(color).monospace())
-                .fill(Color32::TRANSPARENT)
-                .stroke(hairline(if on { GREEN } else { LINE })),
+                .fill(btn_fill())
+                .stroke(btn_stroke(if on { pal().green } else { pal().line })),
         );
         if btn.clicked() {
             flipped = Some(!on);
@@ -4138,13 +3453,13 @@ pub(crate) fn bt_fast_row(
         let w = row_width(ui);
         let h = ui.spacing().interact_size.y;
         let label = if on { "on (experimental)" } else { "off" };
-        let color = if on { warn } else { DIM };
+        let color = if on { warn } else { pal().dim };
         let btn = ui.add_sized(
             [w, h],
             egui::Button::new(RichText::new(label).color(color).monospace())
                 .truncate()
-                .fill(Color32::TRANSPARENT)
-                .stroke(hairline(if on { warn } else { LINE })),
+                .fill(btn_fill())
+                .stroke(btn_stroke(if on { warn } else { pal().line })),
         );
         if btn.clicked() {
             chosen = Some(format!("/btfast {}", if on { "off" } else { "on" }));
@@ -4184,7 +3499,7 @@ fn file_send_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<St
         key(ui, "FILES");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("file_send_pick")
-            .selected_text(RichText::new(&current).color(PURPLE).monospace())
+            .selected_text(RichText::new(&current).color(look::value()).monospace())
             .width(w)
             .truncate()
             .show_ui(ui, |ui| {
@@ -4192,7 +3507,7 @@ fn file_send_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<St
                 for c in crate::config::FILE_SEND_CHOICES {
                     let row = ui.selectable_label(
                         rf.file_send == c,
-                        RichText::new(c).color(PURPLE).monospace(),
+                        RichText::new(c).color(look::value()).monospace(),
                     );
                     hover_tip(
                         &row,
@@ -4255,13 +3570,13 @@ fn encrypt_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<EncR
         } else {
             "off by default"
         };
-        let color = if on { ACCENT } else { DIM };
+        let color = if on { pal().accent } else { pal().dim };
         let btn = ui.add_sized(
             [w, h],
             egui::Button::new(RichText::new(label).color(color).monospace())
                 .truncate()
-                .fill(Color32::TRANSPARENT)
-                .stroke(hairline(if on { ACCENT } else { LINE })),
+                .fill(btn_fill())
+                .stroke(btn_stroke(if on { pal().accent } else { pal().line })),
         );
         if btn.clicked() {
             chosen = Some(if on {
@@ -4290,7 +3605,7 @@ fn encryption_warning(ctx: &egui::Context, open: &mut bool) -> bool {
     let mut accepted = false;
     egui::Window::new(
         RichText::new("Encryption and your licence")
-            .color(ORANGE)
+            .color(pal().orange)
             .monospace(),
     )
     .collapsible(false)
@@ -4302,13 +3617,13 @@ fn encryption_warning(ctx: &egui::Context, open: &mut bool) -> bool {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             if ui
-                .add(hair_btn("I understand, switch on", ORANGE))
+                .add(hair_btn("I understand, switch on", pal().orange))
                 .clicked()
             {
                 accepted = true;
                 *open = false;
             }
-            if ui.add(hair_btn("Cancel", PURPLE)).clicked() {
+            if ui.add(hair_btn("Cancel", look::value())).clicked() {
                 *open = false;
             }
         });
@@ -4329,14 +3644,16 @@ fn duty_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<String>
         key(ui, "RADIO");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("duty_pick")
-            .selected_text(RichText::new(&rf.duty).color(PURPLE).monospace())
+            .selected_text(RichText::new(&rf.duty).color(look::value()).monospace())
             .width(w)
             .truncate()
             .show_ui(ui, |ui| {
                 ui.set_min_width(w.max(160.0));
                 for c in crate::config::DUTY_CHOICES {
-                    let row = ui
-                        .selectable_label(rf.duty == c, RichText::new(c).color(PURPLE).monospace());
+                    let row = ui.selectable_label(
+                        rf.duty == c,
+                        RichText::new(c).color(look::value()).monospace(),
+                    );
                     hover_tip(&row, &crate::config::duty_help(c));
                     if row.clicked() && rf.duty != c {
                         chosen = Some(format!("/duty {c}"));
@@ -4364,7 +3681,7 @@ fn preset_pick(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<Stri
         key(ui, "PRESET");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("preset_pick")
-            .selected_text(RichText::new(shown).color(PURPLE).monospace())
+            .selected_text(RichText::new(shown).color(look::value()).monospace())
             .width(w)
             .truncate()
             .show_ui(ui, |ui| {
@@ -4373,7 +3690,9 @@ fn preset_pick(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<Stri
                     let value = p.as_str();
                     let row = ui.selectable_label(
                         value == current,
-                        RichText::new(s.preset_label(p)).color(PURPLE).monospace(),
+                        RichText::new(s.preset_label(p))
+                            .color(look::value())
+                            .monospace(),
                     );
                     let tip = if p == Preset::VhfFast && s.bt_audio() {
                         crate::btaudio::VHF_FAST_WARNING
@@ -4438,7 +3757,11 @@ fn freq_pick(
                 ui.add(
                     egui::Button::new(
                         RichText::new(format!("{current_label}  ▾"))
-                            .color(if current_khz == 0 { DIM } else { PURPLE })
+                            .color(if current_khz == 0 {
+                                pal().dim
+                            } else {
+                                look::value()
+                            })
                             .monospace(),
                     )
                     .wrap_mode(egui::TextWrapMode::Truncate)
@@ -4481,7 +3804,7 @@ fn freq_pick(
                                 }
                                 None => format!("{}  current", crate::band::fmt_mhz(current_khz)),
                             };
-                            ui.label(RichText::new(label).color(PURPLE).monospace());
+                            ui.label(RichText::new(label).color(look::value()).monospace());
                             ui.separator();
                         }
 
@@ -4610,7 +3933,7 @@ fn freq_fold(
     let header = ui.add(
         egui::Label::new(
             RichText::new(format!("{arrow}  {title}"))
-                .color(DIM)
+                .color(pal().dim)
                 .monospace(),
         )
         .sense(egui::Sense::click()),
@@ -4643,7 +3966,7 @@ fn freq_group_block(
     if rows.is_empty() {
         return;
     }
-    ui.label(RichText::new(title).color(DIM).monospace());
+    ui.label(RichText::new(title).color(pal().dim).monospace());
     for c in rows {
         freq_row(ui, selected, c);
     }
@@ -4661,7 +3984,12 @@ fn freq_cb_rows(
     for c in rows {
         if c.region != last_region {
             last_region = c.region;
-            ui.label(RichText::new(last_region).color(ACCENT).small().monospace());
+            ui.label(
+                RichText::new(last_region)
+                    .color(pal().accent)
+                    .small()
+                    .monospace(),
+            );
         }
         freq_row(ui, selected, c);
     }
@@ -4696,7 +4024,9 @@ fn freq_row(
     let row = ui.selectable_value(
         selected,
         Some(c),
-        RichText::new(c.list_label()).color(PURPLE).monospace(),
+        RichText::new(c.list_label())
+            .color(look::value())
+            .monospace(),
     );
     hover_tip(&row, c.detail());
 }
@@ -4709,15 +4039,15 @@ fn prio_pick(ui: &mut egui::Ui, current: &str) -> Option<&'static str> {
     }
     let mut chosen = None;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("priority").color(DIM).monospace());
+        ui.label(RichText::new("priority").color(pal().dim).monospace());
         let combo = egui::ComboBox::from_id_salt("chan_prio_pick")
-            .selected_text(RichText::new(&selected).color(ORANGE).monospace())
+            .selected_text(RichText::new(&selected).color(pal().orange).monospace())
             .width(120.0)
             .show_ui(ui, |ui| {
                 for level in levels {
                     let row = ui.selectable_label(
                         selected == level,
-                        RichText::new(level).color(ORANGE).monospace(),
+                        RichText::new(level).color(pal().orange).monospace(),
                     );
                     hover_tip(
                         &row,
@@ -4741,10 +4071,20 @@ fn prio_pick(ui: &mut egui::Ui, current: &str) -> Option<&'static str> {
     chosen.filter(|c| *c != current)
 }
 
+/// A mode's name in the pickers: its own colour in modem73, plain text in
+/// the native looks.
+fn mode_text(m: Mode) -> Color32 {
+    if look::look() == look::Look::Classic {
+        mode_color(m)
+    } else {
+        pal().fg
+    }
+}
+
 fn mode_color(m: Mode) -> Color32 {
     match m {
         Mode::Internet => Color32::from_rgb(0, 229, 255),
-        Mode::InternetRadio => GREEN,
+        Mode::InternetRadio => pal().green,
         Mode::Radio => Color32::from_rgb(255, 191, 0),
         Mode::RadioPlus => Color32::from_rgb(255, 77, 255),
     }
@@ -4761,7 +4101,7 @@ fn tray_key(mode: Option<Mode>) -> i8 {
 }
 
 fn wave_rgb(mode: Option<Mode>) -> [u8; 3] {
-    let c = mode.map(mode_color).unwrap_or(ACCENT);
+    let c = mode.map(mode_color).unwrap_or(pal().accent);
     [c.r(), c.g(), c.b()]
 }
 
@@ -5187,37 +4527,6 @@ impl GuiApp {
         self.grid_overwrite = false;
     }
 
-    fn paint_email_nav(&mut self, ui: &mut egui::Ui) {
-        if self.callsign.trim().starts_with('~') {
-            return;
-        }
-        let (mode, hub_ok, running, preset_name) = self
-            .status
-            .as_ref()
-            .map(|s| (s.mode, s.hub_ok, true, s.preset.clone()))
-            .unwrap_or((Mode::InternetRadio, false, false, String::new()));
-        let _ = preset_name;
-        let reason = crate::mail::email_block_reason(
-            &self.callsign,
-            mode,
-            &self.mail_gateway_choice(),
-            hub_ok,
-            running,
-        );
-        let label = if self.mail_unread > 0 {
-            format!("email {}", self.mail_unread)
-        } else {
-            "email".into()
-        };
-        if let Some(reason) = reason {
-            let resp = nav_link_dim(ui, &label);
-            hover_tip(&resp, reason);
-        } else if nav_link(ui, &label).clicked() {
-            self.center = CenterView::Email;
-            self.leave_setup();
-        }
-    }
-
     /// Reads `GET /mail/copy` into the address box and the state line.
     fn load_copy_state(&mut self) -> bool {
         let Some(v) = mail_http("GET", "/mail/copy", None) else {
@@ -5311,7 +4620,7 @@ impl GuiApp {
                 "Every frame this station heard or sent, newest first. Read only: to answer a \
                  station, type its callsign in the direct box on live chat.",
             )
-            .color(DIM)
+            .color(pal().dim)
             .size(12.0),
         );
         ui.add_space(6.0);
@@ -5321,7 +4630,7 @@ impl GuiApp {
                 if self.traffic.is_empty() {
                     ui.label(
                         RichText::new("Nothing heard or sent since the station started.")
-                            .color(DIM),
+                            .color(pal().dim),
                     );
                 }
                 for r in self.traffic.iter().rev() {
@@ -5336,15 +4645,15 @@ impl GuiApp {
                         .unwrap_or_default();
                     let kind = s("kind");
                     let kind_color = match kind.as_str() {
-                        "dm" => ACCENT,
-                        "bulletin" | "group" => PURPLE,
-                        "receipt" => GREEN,
-                        "mail" => AMBER,
-                        _ => DIM,
+                        "dm" => pal().accent,
+                        "bulletin" | "group" => pal().purple,
+                        "receipt" => pal().green,
+                        "mail" => pal().amber,
+                        _ => pal().dim,
                     };
                     let sent = s("dir") == "sent";
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(when).color(DIM).monospace().size(12.0));
+                        ui.label(RichText::new(when).color(pal().dim).monospace().size(12.0));
                         ui.label(
                             RichText::new(&kind)
                                 .color(kind_color)
@@ -5359,16 +4668,16 @@ impl GuiApp {
                         };
                         ui.label(
                             RichText::new(who)
-                                .color(if sent { ORANGE } else { FG })
+                                .color(if sent { pal().orange } else { pal().fg })
                                 .monospace(),
                         );
                         if let Some(snr) = r["snr"].as_f64() {
                             let c = if snr >= 10.0 {
-                                GREEN
+                                pal().green
                             } else if snr >= 6.0 {
-                                AMBER
+                                pal().amber
                             } else {
-                                RED
+                                pal().red
                             };
                             ui.label(
                                 RichText::new(format!("{snr:.0} dB"))
@@ -5387,14 +4696,14 @@ impl GuiApp {
                                 (false, "inet") => "internet".to_string(),
                                 (false, v) => v.to_string(),
                             })
-                            .color(DIM)
+                            .color(pal().dim)
                             .monospace()
                             .size(12.0),
                         );
                     });
                     let text = s("text");
                     if !text.is_empty() {
-                        ui.label(RichText::new(text).color(FG));
+                        ui.label(RichText::new(text).color(pal().fg));
                     }
                     ui.separator();
                 }
@@ -5619,52 +4928,57 @@ impl GuiApp {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .frame(chrome(TOPBAR))
+            .frame(chrome(pal().topbar))
             .show(ctx, |ui| {
                 ui.set_min_width(420.0);
                 ui.label(
                     RichText::new(format!("{}  {}", send.to, send.subject))
-                        .color(ACCENT)
+                        .color(pal().accent)
                         .monospace(),
                 );
                 ui.add_space(6.0);
                 let color = if bad.is_some() {
-                    RED
+                    pal().red
                 } else if step.done && !step.ok {
-                    ORANGE
+                    pal().orange
                 } else {
-                    GREEN
+                    pal().green
                 };
                 solid_bar(ui, step.fraction, color);
                 ui.add_space(4.0);
-                ui.label(RichText::new(&step.label).color(FG).monospace());
+                ui.label(RichText::new(&step.label).color(pal().fg).monospace());
                 if let Some(st) = &bad {
-                    ui.label(RichText::new(&st.reason).color(RED).monospace());
+                    ui.label(RichText::new(&st.reason).color(pal().red).monospace());
                 }
                 if step.done {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.add(hair_btn("OK", ORANGE)).clicked() {
+                        if ui.add(hair_btn("OK", pal().orange)).clicked() {
                             close = true;
                         }
                         if bad.as_ref().is_some_and(|st| st.resend)
-                            && ui.add(hair_btn("Re-send", ORANGE)).clicked()
+                            && ui.add(hair_btn("Re-send", pal().orange)).clicked()
                         {
                             resend = true;
                         }
                     });
                 } else {
-                    ui.label(RichText::new(hold_note).color(DIM).small().monospace());
+                    ui.label(
+                        RichText::new(hold_note)
+                            .color(pal().dim)
+                            .small()
+                            .monospace(),
+                    );
                     ui.label(
                         RichText::new("Stay on this screen until the send finishes.")
-                            .color(DIM)
+                            .color(pal().dim)
                             .small()
                             .monospace(),
                     );
                     // QA #365: a long send (big mail on vhf-fast) can stop.
                     if can_cancel {
                         ui.add_space(6.0);
-                        if ui.add(hair_btn("Cancel", ORANGE)).clicked() {
+                        if ui.add(hair_btn("Cancel", pal().orange)).clicked() {
                             cancel = true;
                         }
                     }
@@ -5720,30 +5034,37 @@ impl GuiApp {
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .frame(chrome(TOPBAR))
+        .frame(chrome(pal().topbar))
         .show(ctx, |ui| {
             ui.set_min_width(420.0);
             ui.label(
                 RichText::new(format!("{}  {}", get.from, get.subject))
-                    .color(ACCENT)
+                    .color(pal().accent)
                     .monospace(),
             );
             ui.add_space(6.0);
-            let color = if step.done && !step.ok { ORANGE } else { GREEN };
+            let color = if step.done && !step.ok {
+                pal().orange
+            } else {
+                pal().green
+            };
             solid_bar(ui, step.fraction, color);
             ui.add_space(4.0);
-            ui.label(RichText::new(&step.label).color(FG).monospace());
+            ui.label(RichText::new(&step.label).color(pal().fg).monospace());
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if step.done
                     && step.ok
                     && !fetched_id.is_empty()
-                    && ui.add(hair_btn("Open", ORANGE)).clicked()
+                    && ui.add(hair_btn("Open", pal().orange)).clicked()
                 {
                     open_id = Some(fetched_id.clone());
                 }
                 if ui
-                    .add(hair_btn(if step.done { "OK" } else { "Hide" }, ORANGE))
+                    .add(hair_btn(
+                        if step.done { "OK" } else { "Hide" },
+                        pal().orange,
+                    ))
                     .clicked()
                 {
                     close = true;
@@ -5807,13 +5128,13 @@ impl GuiApp {
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::RIGHT_TOP, [-12.0, 44.0])
             .show(ctx, |ui| {
-                chrome(TOPBAR).show(ui, |ui| {
+                chrome(pal().topbar).show(ui, |ui| {
                     ui.set_max_width(420.0);
                     ui.horizontal(|ui| {
                         let text = ui
                             .add(
                                 egui::Label::new(
-                                    RichText::new(new.line()).color(ORANGE).monospace(),
+                                    RichText::new(new.line()).color(pal().orange).monospace(),
                                 )
                                 .truncate()
                                 .sense(egui::Sense::click()),
@@ -5823,11 +5144,11 @@ impl GuiApp {
                         if text.clicked() {
                             open = true;
                         }
-                        if ui.add(hair_btn("Open", ORANGE)).clicked() {
+                        if ui.add(hair_btn("Open", pal().orange)).clicked() {
                             open = true;
                         }
                         if ui
-                            .add(hair_btn("x", DIM))
+                            .add(hair_btn("x", pal().dim))
                             .on_hover_text("Hide this alert")
                             .clicked()
                         {
@@ -5878,7 +5199,11 @@ impl GuiApp {
         }
         ui.add_space(4.0);
         if !self.mail_toast.is_empty() {
-            let color = if self.mail_toast_warn { ORANGE } else { GREEN };
+            let color = if self.mail_toast_warn {
+                pal().orange
+            } else {
+                pal().green
+            };
             ui.label(RichText::new(&self.mail_toast).color(color).monospace());
             ui.add_space(4.0);
         }
@@ -5919,10 +5244,10 @@ impl GuiApp {
             if mode == Mode::RadioPlus {
                 ui.label(
                     RichText::new(format!("waiting {}", self.mail_waiting.len()))
-                        .color(DIM)
+                        .color(pal().dim)
                         .monospace(),
                 );
-                if ui.add(hair_btn("Check mail", ORANGE)).clicked() {
+                if ui.add(hair_btn("Check mail", pal().orange)).clicked() {
                     self.mail_notice.clear();
                     self.mail_toast = "Checking…".into();
                     self.mail_toast_warn = false;
@@ -5930,12 +5255,12 @@ impl GuiApp {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let gear = ui.add(hair_btn("⚙", PURPLE));
+                let gear = ui.add(hair_btn("⚙", look::value()));
                 hover_tip(&gear, "Email settings: Copy-to and the mail gateway");
-                if ui.add(hair_btn("+ New", GREEN)).clicked() {
+                if ui.add(hair_btn("+ New", pal().green)).clicked() {
                     self.start_compose(String::new(), String::new());
                 }
-                ui.label(RichText::new(&addr).color(ORANGE).monospace());
+                ui.label(RichText::new(&addr).color(pal().orange).monospace());
                 gear
             })
             .inner
@@ -5952,7 +5277,7 @@ impl GuiApp {
             if ui
                 .add(hair_btn(
                     &format!("< {}", folder_name(&self.mail_folder)),
-                    PURPLE,
+                    look::value(),
                 ))
                 .clicked()
             {
@@ -5962,15 +5287,15 @@ impl GuiApp {
             if let Some(n) = self.mail_rows.iter().position(|r| r.row.id == row.id) {
                 ui.label(
                     RichText::new(format!("{} of {}", n + 1, self.mail_rows.len()))
-                        .color(DIM)
+                        .color(pal().dim)
                         .monospace(),
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(hair_btn("Delete", RED)).clicked() {
+                if ui.add(hair_btn("Delete", pal().red)).clicked() {
                     self.delete_mail(&row.id);
                 }
-                if row.folder == "inbox" && ui.add(hair_btn("Reply", ORANGE)).clicked() {
+                if row.folder == "inbox" && ui.add(hair_btn("Reply", pal().orange)).clicked() {
                     self.start_compose(row.from_addr.clone(), reply_subject(&row.subject));
                 }
             });
@@ -5981,7 +5306,7 @@ impl GuiApp {
     /// Back to the list (the text stays), the title and the settings gear.
     fn paint_mail_compose_bar(&mut self, ui: &mut egui::Ui) -> Option<egui::Response> {
         ui.horizontal(|ui| {
-            if ui.add(hair_btn("< Back", PURPLE)).clicked() && !self.mail_hold {
+            if ui.add(hair_btn("< Back", look::value())).clicked() && !self.mail_hold {
                 self.mail_compose = false;
                 self.mail_settings = false;
             }
@@ -5992,12 +5317,12 @@ impl GuiApp {
             };
             ui.label(
                 RichText::new(title)
-                    .color(Color32::WHITE)
+                    .color(look::strong())
                     .strong()
                     .monospace(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let gear = ui.add(hair_btn("⚙", PURPLE));
+                let gear = ui.add(hair_btn("⚙", look::value()));
                 hover_tip(&gear, "Email settings: Copy-to and the mail gateway");
                 gear
             })
@@ -6053,7 +5378,7 @@ impl GuiApp {
             .show(ui, |ui| {
                 if rows.is_empty() && !(waiting && !self.mail_waiting.is_empty()) {
                     let empty = if loading { "Loading…" } else { "Nothing here." };
-                    ui.label(RichText::new(empty).color(DIM).monospace());
+                    ui.label(RichText::new(empty).color(pal().dim).monospace());
                 }
                 if waiting {
                     for w in &self.mail_waiting {
@@ -6126,7 +5451,7 @@ impl GuiApp {
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new("Click a mail to read it. ● not read yet · 📎 has a file.")
-                        .color(DIM)
+                        .color(pal().dim)
                         .small()
                         .monospace(),
                 );
@@ -6149,20 +5474,20 @@ impl GuiApp {
 
     /// To, Subject, Message, files, the airtime line, Cancel and Send.
     fn paint_mail_compose(&mut self, ui: &mut egui::Ui, mode: Mode, preset: Preset) {
-        ui.label(RichText::new("To").color(DIM).monospace());
+        ui.label(RichText::new("To").color(pal().dim).monospace());
         ui.add(
             egui::TextEdit::singleline(&mut self.mail_to)
                 .desired_width(f32::INFINITY)
                 .hint_text(placeholder("name@example.com"))
                 .font(FontId::monospace(13.0)),
         );
-        ui.label(RichText::new("Subject").color(DIM).monospace());
+        ui.label(RichText::new("Subject").color(pal().dim).monospace());
         ui.add(
             egui::TextEdit::singleline(&mut self.mail_subject)
                 .desired_width(f32::INFINITY)
                 .font(FontId::monospace(13.0)),
         );
-        ui.label(RichText::new("Message").color(DIM).monospace());
+        ui.label(RichText::new("Message").color(pal().dim).monospace());
         // The message box takes the room the rest leaves.
         let rows = ((ui.available_height() - 120.0) / 18.0).clamp(5.0, 30.0) as usize;
         ui.add(
@@ -6236,14 +5561,14 @@ impl GuiApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let (label, color) = if sealed {
-                    ("encrypted", ACCENT)
+                    ("encrypted", pal().accent)
                 } else {
-                    ("plain", DIM)
+                    ("plain", pal().dim)
                 };
                 let lock = ui.add(
                     egui::Button::new(RichText::new(label).color(color).monospace())
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(hairline(color)),
+                        .fill(btn_fill())
+                        .stroke(btn_stroke(color)),
                 );
                 if lock.clicked() && !self.mail_hold {
                     if !sealed && !accepted {
@@ -6257,15 +5582,15 @@ impl GuiApp {
                 } else {
                     "Goes over the radio as plain text.".to_string()
                 };
-                ui.add(egui::Label::new(RichText::new(words).color(DIM).small()).wrap());
+                ui.add(egui::Label::new(RichText::new(words).color(pal().dim).small()).wrap());
             });
         }
         // Breathing room between the message box and the Send row.
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.add(egui::Label::new(RichText::new(hint).color(DIM).monospace()).truncate());
+            ui.add(egui::Label::new(RichText::new(hint).color(pal().dim).monospace()).truncate());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let send = ui.add_enabled(!blocked, hair_btn("Send", ORANGE));
+                let send = ui.add_enabled(!blocked, hair_btn("Send", pal().orange));
                 if send.clicked() && !self.mail_hold && !blocked {
                     self.mail_toast.clear();
                     self.mail_confirm = Some(MailConfirm {
@@ -6276,7 +5601,7 @@ impl GuiApp {
                         ids: Vec::new(),
                     });
                 }
-                if ui.add(hair_btn("Cancel", PURPLE)).clicked() && !self.mail_hold {
+                if ui.add(hair_btn("Cancel", look::value())).clicked() && !self.mail_hold {
                     self.mail_to.clear();
                     self.mail_subject.clear();
                     self.mail_sealed = None;
@@ -6316,17 +5641,21 @@ impl GuiApp {
             .fixed_pos(gear.right_bottom() + egui::vec2(0.0, 6.0))
             .show(ui.ctx(), |ui| {
                 egui::Frame::none()
-                    .fill(SHELL)
-                    .stroke(hairline(PURPLE))
+                    .fill(pal().shell)
+                    .stroke(hairline(look::value()))
                     .inner_margin(egui::Margin::same(10.0))
                     .show(ui, |ui| {
                         ui.set_width(440.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("⚙ Email settings").color(PURPLE).monospace());
+                            ui.label(
+                                RichText::new("⚙ Email settings")
+                                    .color(look::value())
+                                    .monospace(),
+                            );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if ui.add(hair_btn("x", DIM)).clicked() {
+                                    if ui.add(hair_btn("x", pal().dim)).clicked() {
                                         close = true;
                                     }
                                 },
@@ -6335,7 +5664,7 @@ impl GuiApp {
                         ui.add_space(4.0);
                         ui.label(
                             RichText::new("Copy-to: a copy of every mail you send and get")
-                                .color(DIM)
+                                .color(pal().dim)
                                 .monospace(),
                         );
                         ui.horizontal(|ui| {
@@ -6345,7 +5674,7 @@ impl GuiApp {
                                     .hint_text(placeholder("address, empty = off"))
                                     .font(FontId::monospace(13.0)),
                             );
-                            if ui.add(hair_btn("save", PURPLE)).clicked() && !busy {
+                            if ui.add(hair_btn("save", look::value())).clicked() && !busy {
                                 let body = serde_json::json!({ "address": self.copy_addr.trim() })
                                     .to_string();
                                 self.copy_note = "Asking the hub…".into();
@@ -6357,7 +5686,7 @@ impl GuiApp {
                                     .hint_text(placeholder("code"))
                                     .font(FontId::monospace(13.0)),
                             );
-                            if ui.add(hair_btn("confirm", ORANGE)).clicked() && !busy {
+                            if ui.add(hair_btn("confirm", pal().orange)).clicked() && !busy {
                                 let body = serde_json::json!({ "code": self.copy_code.trim() })
                                     .to_string();
                                 self.copy_note = "Asking the hub…".into();
@@ -6367,7 +5696,7 @@ impl GuiApp {
                         if !self.copy_state.is_empty() {
                             ui.label(
                                 RichText::new(format!("copy-to: {}", self.copy_state))
-                                    .color(DIM)
+                                    .color(pal().dim)
                                     .small()
                                     .monospace(),
                             );
@@ -6375,18 +5704,18 @@ impl GuiApp {
                         if !self.copy_note.is_empty() {
                             ui.label(
                                 RichText::new(&self.copy_note)
-                                    .color(DIM)
+                                    .color(pal().dim)
                                     .small()
                                     .monospace(),
                             );
                         }
                         if let Some(gw) = &gateway {
                             ui.add_space(6.0);
-                            ui.label(RichText::new("Mail gateway").color(DIM).monospace());
-                            ui.label(RichText::new(gw).color(FG).monospace());
+                            ui.label(RichText::new("Mail gateway").color(pal().dim).monospace());
+                            ui.label(RichText::new(gw).color(pal().fg).monospace());
                             ui.label(
                                 RichText::new("Change it in Setup.")
-                                    .color(DIM)
+                                    .color(pal().dim)
                                     .small()
                                     .monospace(),
                             );
@@ -6414,8 +5743,9 @@ impl GuiApp {
                     ("To", row.to_addr.as_str(), false),
                     ("Subject", row.subject.as_str(), true),
                 ] {
-                    ui.label(RichText::new(name).color(DIM).monospace());
-                    let text = RichText::new(value).color(if strong { Color32::WHITE } else { FG });
+                    ui.label(RichText::new(name).color(pal().dim).monospace());
+                    let text =
+                        RichText::new(value).color(if strong { look::strong() } else { pal().fg });
                     ui.add(
                         egui::Label::new(if strong { text.strong() } else { text }.monospace())
                             .wrap(),
@@ -6424,14 +5754,18 @@ impl GuiApp {
                 }
                 ui.label(
                     RichText::new(if outgoing { "Written" } else { "Received" })
-                        .color(DIM)
+                        .color(pal().dim)
                         .monospace(),
                 );
-                let when = ui.label(RichText::new(local_day_time(row.ts)).color(FG).monospace());
+                let when = ui.label(
+                    RichText::new(local_day_time(row.ts))
+                        .color(pal().fg)
+                        .monospace(),
+                );
                 hover_tip(&when, local_stamp(row.ts));
                 ui.end_row();
                 if st.key != "received" {
-                    ui.label(RichText::new("Status").color(DIM).monospace());
+                    ui.label(RichText::new("Status").color(pal().dim).monospace());
                     ui.horizontal_wrapped(|ui| {
                         mail_chip(ui, &st.label, &st.key, &st.mark);
                         let via = open.via.last().map(|v| format!("via {}", v.gateway));
@@ -6441,7 +5775,7 @@ impl GuiApp {
                             .collect::<Vec<_>>()
                             .join(" · ");
                         if !word.is_empty() {
-                            ui.label(RichText::new(word).color(DIM).monospace());
+                            ui.label(RichText::new(word).color(pal().dim).monospace());
                         }
                     });
                     ui.end_row();
@@ -6449,9 +5783,9 @@ impl GuiApp {
             });
         if !st.reason.is_empty() {
             let color = if matches!(st.key.as_str(), "failed" | "bounced" | "spam") {
-                ORANGE
+                pal().orange
             } else {
-                DIM
+                pal().dim
             };
             ui.add(egui::Label::new(RichText::new(&st.reason).color(color).monospace()).wrap());
         }
@@ -6467,16 +5801,16 @@ impl GuiApp {
                 .map(|(name, ts)| format!("{} {name}", local_clock(*ts)))
                 .collect::<Vec<_>>()
                 .join(" → ");
-            ui.add(egui::Label::new(RichText::new(line).color(DIM).monospace()).wrap());
+            ui.add(egui::Label::new(RichText::new(line).color(pal().dim).monospace()).wrap());
         }
         ui.add_space(4.0);
         ui.separator();
         if st.retry || st.resend {
             ui.horizontal(|ui| {
-                if st.retry && ui.add(hair_btn("Retry", ORANGE)).clicked() {
+                if st.retry && ui.add(hair_btn("Retry", pal().orange)).clicked() {
                     self.retry_mail(row, preset);
                 }
-                if st.resend && ui.add(hair_btn("Re-send", ORANGE)).clicked() {
+                if st.resend && ui.add(hair_btn("Re-send", pal().orange)).clicked() {
                     self.start_compose(row.to_addr.clone(), row.subject.clone());
                     self.mail_body = row.body.clone();
                     self.mail_toast =
@@ -6486,13 +5820,13 @@ impl GuiApp {
             });
         }
         ui.add_space(4.0);
-        ui.add(egui::Label::new(RichText::new(&row.body).color(FG).monospace()).wrap());
+        ui.add(egui::Label::new(RichText::new(&row.body).color(pal().fg).monospace()).wrap());
         for f in &open.files {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let line = format!("📎 {} · {}", f.name, crate::proto::file::human_size(f.size));
-                ui.label(RichText::new(line).color(GREEN).monospace());
-                if !f.path.is_empty() && ui.add(hair_btn("Open folder", GREEN)).clicked() {
+                ui.label(RichText::new(line).color(pal().green).monospace());
+                if !f.path.is_empty() && ui.add(hair_btn("Open folder", pal().green)).clicked() {
                     let dir = std::path::Path::new(&f.path)
                         .parent()
                         .map(std::path::Path::to_path_buf)
@@ -6585,23 +5919,23 @@ impl GuiApp {
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .frame(chrome(TOPBAR))
+        .frame(chrome(pal().topbar))
         .show(ui.ctx(), |ui| {
-            ui.label(RichText::new(format!("To  {}", confirm.to)).color(FG).monospace());
+            ui.label(RichText::new(format!("To  {}", confirm.to)).color(pal().fg).monospace());
             ui.label(
                 RichText::new(format!("Subject  {}", confirm.subject))
-                    .color(FG)
+                    .color(pal().fg)
                     .monospace(),
             );
             ui.label(
                 RichText::new(format!("{} / 4096 B", confirm.bytes))
-                    .color(DIM)
+                    .color(pal().dim)
                     .monospace(),
             );
             if hub {
                 ui.label(
                     RichText::new("This goes via the hub. No radio. Usually a few seconds.")
-                        .color(FG)
+                        .color(pal().fg)
                         .monospace(),
                 );
             } else {
@@ -6612,26 +5946,26 @@ impl GuiApp {
                         preset.as_str(),
                         freq
                     ))
-                    .color(FG)
+                    .color(pal().fg)
                     .monospace(),
                 );
                 ui.label(
                     RichText::new(
                         "Third-party traffic rules apply to Live Chat. They do not block this mail.",
                     )
-                    .color(DIM)
+                    .color(pal().dim)
                     .monospace(),
                 );
                 ui.label(
                     RichText::new(crate::mail::confirm_air_line(&est, preset.as_str()))
-                        .color(FG)
+                        .color(pal().fg)
                         .monospace(),
                 );
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let send = ui.add(hair_btn(if confirm.kind == "get" { "Get" } else { "Send" }, ORANGE));
-                let cancel = ui.add(hair_btn("Cancel", PURPLE));
+                let send = ui.add(hair_btn(if confirm.kind == "get" { "Get" } else { "Send" }, pal().orange));
+                let cancel = ui.add(hair_btn("Cancel", look::value()));
                 if send.clicked() {
                     if confirm.kind == "get" {
                         let asked = mail_http(
@@ -6717,16 +6051,20 @@ impl GuiApp {
     }
 }
 
-/// Chip colour for a mail status key.
+/// Chip colour for a mail status key. modem73 keeps its old colours; the
+/// native looks follow the status guide (one meaning per colour).
 fn mail_chip_color(key: &str) -> Color32 {
+    if look::look() != look::Look::Classic {
+        return look::mail_tone(key).color();
+    }
     match key {
-        "delivered" => GREEN,
-        "sent" => ACCENT,
-        "tx" => ORANGE,
-        "gateway" | "waiting" | "keyed" | "locating" => PURPLE,
-        "delayed" => AMBER,
-        "bounced" | "spam" | "failed" => RED,
-        _ => DIM,
+        "delivered" => pal().green,
+        "sent" => pal().accent,
+        "tx" => pal().orange,
+        "gateway" | "waiting" | "keyed" | "locating" => pal().purple,
+        "delayed" => pal().amber,
+        "bounced" | "spam" | "failed" => pal().red,
+        _ => pal().dim,
     }
 }
 
@@ -6742,12 +6080,18 @@ fn mail_chip(ui: &mut egui::Ui, label: &str, key: &str, mark: &str) -> egui::Res
         galley.size().y + 4.0,
     );
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter().rect(
-        rect,
-        3.0,
-        color.gamma_multiply(0.15),
-        egui::Stroke::new(1.0_f32, color),
-    );
+    if look::look() == look::Look::Classic {
+        ui.painter().rect(
+            rect,
+            3.0,
+            color.gamma_multiply(0.15),
+            egui::Stroke::new(1.0_f32, color),
+        );
+    } else {
+        // The native looks: a tinted pill, no outline (status guide).
+        ui.painter()
+            .rect_filled(rect, rect.height() / 2.0, color.gamma_multiply(0.16));
+    }
     ui.painter()
         .galley(rect.center() - galley.size() / 2.0, galley, color);
     let spoken = format!("{mark} {label}").trim().to_string();
@@ -6790,7 +6134,7 @@ fn mail_list_row(ui: &mut egui::Ui, r: &MailListRow<'_>) -> MailRowAct {
     ui.horizontal(|ui| {
         let dot = ui.label(
             RichText::new(if r.unread { "●" } else { " " })
-                .color(ORANGE)
+                .color(pal().orange)
                 .monospace(),
         );
         if r.unread {
@@ -6798,7 +6142,7 @@ fn mail_list_row(ui: &mut egui::Ui, r: &MailListRow<'_>) -> MailRowAct {
         }
         let when = ui.label(
             RichText::new(format!("{:<11}", r.when))
-                .color(DIM)
+                .color(pal().dim)
                 .monospace(),
         );
         hover_tip(&when, r.when_full);
@@ -6819,11 +6163,11 @@ fn mail_list_row(ui: &mut egui::Ui, r: &MailListRow<'_>) -> MailRowAct {
                 // Keep delete in one column, whatever the subject's length.
                 ui.set_min_width(width);
                 let color = if r.selected {
-                    ACCENT
+                    pal().accent
                 } else if r.unread {
-                    Color32::WHITE
+                    look::strong()
                 } else {
-                    FG
+                    pal().fg
                 };
                 // The address gets at most 40% of the row and is cut first,
                 // so the subject stays readable in a narrow window. A cut
@@ -6854,10 +6198,10 @@ fn mail_list_row(ui: &mut egui::Ui, r: &MailListRow<'_>) -> MailRowAct {
                 let mut text = egui::text::LayoutJob::default();
                 text.append(r.subject, 0.0, fmt(color));
                 if r.files {
-                    text.append("  📎", 0.0, fmt(DIM));
+                    text.append("  📎", 0.0, fmt(pal().dim));
                 }
                 if !r.word.is_empty() {
-                    text.append(&format!("  · {}", r.word), 0.0, fmt(DIM));
+                    text.append(&format!("  · {}", r.word), 0.0, fmt(pal().dim));
                 }
                 let resp = ui.add(
                     egui::Label::new(text)
@@ -6874,7 +6218,7 @@ fn mail_list_row(ui: &mut egui::Ui, r: &MailListRow<'_>) -> MailRowAct {
                 }
             },
         );
-        if r.can_delete && ui.add(hair_btn("delete", DIM)).clicked() {
+        if r.can_delete && ui.add(hair_btn("delete", pal().dim)).clicked() {
             act.deleted = true;
         }
     });
@@ -7146,12 +6490,84 @@ const SUPPORTED_CAT: usize = 6;
 const BT_AUDIO: usize = 7;
 
 impl GuiApp {
+    /// Look and light or dark (2026-12 themes). Takes effect at once and is
+    /// saved straight to wcr.toml: it does not need the station restarted.
+    fn setup_appearance_ui(&mut self, ui: &mut egui::Ui) {
+        let native = look::Look::native();
+        let mut layout = self.layout;
+        let mut appearance = self.appearance;
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            ui.label(RichText::new("Look").color(pal().dim));
+            for (value, label) in [
+                (modem73::Layout::Native, self.look.label()),
+                (modem73::Layout::Modem73, "modem73"),
+            ] {
+                ui.radio_value(&mut layout, value, label);
+            }
+        });
+        if layout == modem73::Layout::Native {
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                ui.label(RichText::new("Light or dark").color(pal().dim));
+                for value in [
+                    look::Appearance::System,
+                    look::Appearance::Light,
+                    look::Appearance::Dark,
+                ] {
+                    ui.radio_value(&mut appearance, value, value.label());
+                }
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                ui.label(
+                    RichText::new("modem73 is always dark.")
+                        .color(pal().dim)
+                        .small(),
+                );
+            });
+        }
+        if layout != self.layout || appearance != self.appearance {
+            self.layout = layout;
+            self.appearance = appearance;
+            if self.look != native && layout == modem73::Layout::Native {
+                // A look forced in wcr.toml stays; Setup only offers this computer's.
+                self.look = look::Look::parse(&self.look_saved());
+            }
+            self.apply_look(ui.ctx());
+            if let Err(e) = self.save_appearance() {
+                self.error = format!("could not save the look: {e}");
+            }
+        }
+    }
+
+    /// `[ui] look` as wcr.toml has it now.
+    fn look_saved(&self) -> String {
+        Config::load(&Config::active_path())
+            .map(|c| c.ui.look)
+            .unwrap_or_default()
+    }
+
+    /// Writes `[ui] layout` and `[ui] appearance` to wcr.toml. On a first
+    /// run there is no file yet: Save and start writes them with the rest.
+    fn save_appearance(&self) -> Result<()> {
+        let path = Config::active_path();
+        if !path.is_file() {
+            return Ok(());
+        }
+        let mut cfg = Config::load(&path)?;
+        cfg.ui.layout = self.layout.key().into();
+        cfg.ui.appearance = self.appearance.key().into();
+        cfg.save(&path)
+    }
+
     /// Pick a supported radio: set the path and fill what the probe can find.
     /// Setup: callsign, mail gateway, grid and GPS.
     fn setup_identity_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Callsign").color(DIM));
+            ui.label(RichText::new("Callsign").color(pal().dim));
             let edit = egui::TextEdit::singleline(&mut self.callsign)
                 .desired_width(160.0)
                 .hint_text(placeholder("M7TJF or ~NICK"));
@@ -7164,7 +6580,7 @@ impl GuiApp {
         }
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Grid    ").color(DIM));
+            ui.label(RichText::new("Grid    ").color(pal().dim));
             ui.add(
                 egui::TextEdit::singleline(&mut self.grid)
                     .desired_width(160.0)
@@ -7172,9 +6588,9 @@ impl GuiApp {
             );
             if ui
                 .add(
-                    egui::Button::new(RichText::new("Detect").color(PURPLE).monospace())
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(hairline(LINE)),
+                    egui::Button::new(RichText::new("Detect").color(look::value()).monospace())
+                        .fill(btn_fill())
+                        .stroke(btn_stroke(pal().line)),
                 )
                 .clicked()
             {
@@ -7188,14 +6604,14 @@ impl GuiApp {
                 ui.add_space(20.0);
                 ui.label(
                     RichText::new(&self.grid_note)
-                        .color(DIM)
+                        .color(pal().dim)
                         .font(FontId::monospace(11.0)),
                 );
             });
         }
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("GPS     ").color(DIM));
+            ui.label(RichText::new("GPS     ").color(pal().dim));
             if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                 port_combo_ui(ui, ports, &mut self.gps_port, "gps_port");
             }
@@ -7209,7 +6625,7 @@ impl GuiApp {
             ui.add_space(20.0);
             ui.label(
                 RichText::new("On the move? A USB GPS keeps your grid and map pin current.")
-                    .color(DIM)
+                    .color(pal().dim)
                     .font(FontId::monospace(11.0)),
             );
         });
@@ -7229,7 +6645,7 @@ impl GuiApp {
     fn setup_mail_gateway_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Mail gateway").color(DIM));
+            ui.label(RichText::new("Mail gateway").color(pal().dim));
             if ui.radio(self.mail_auto, "Auto").clicked() {
                 self.mail_auto = true;
             }
@@ -7256,7 +6672,11 @@ impl GuiApp {
         ] {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new(line).color(DIM).font(FontId::monospace(11.0)));
+                ui.label(
+                    RichText::new(line)
+                        .color(pal().dim)
+                        .font(FontId::monospace(11.0)),
+                );
             });
         }
         let now = self
@@ -7269,7 +6689,7 @@ impl GuiApp {
                 ui.add_space(20.0);
                 ui.label(
                     RichText::new(format!("Now: {now}"))
-                        .color(PURPLE)
+                        .color(look::value())
                         .font(FontId::monospace(11.0)),
                 );
             });
@@ -7299,7 +6719,7 @@ impl GuiApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("How you get on the air").color(DIM));
+            ui.label(RichText::new("How you get on the air").color(pal().dim));
         });
         ui.horizontal(|ui| {
             ui.add_space(20.0);
@@ -7321,7 +6741,7 @@ impl GuiApp {
                     ui.add(
                         egui::Label::new(
                             RichText::new(r.note)
-                                .color(DIM)
+                                .color(pal().dim)
                                 .font(FontId::monospace(11.0)),
                         )
                         .wrap(),
@@ -7336,7 +6756,7 @@ impl GuiApp {
         // The modem73 layout always starts with them open (Tobias, rc8).
         let other_open = self.layout == modem73::Layout::Modem73
             || (self.radio.is_none() && matches!(self.path, 1 | 2 | 3 | 5));
-        egui::CollapsingHeader::new(RichText::new("Other setups").color(DIM).monospace())
+        egui::CollapsingHeader::new(RichText::new("Other setups").color(pal().dim).monospace())
             .id_salt("setup_other")
             .default_open(other_open)
             .show(ui, |ui| {
@@ -7368,7 +6788,7 @@ impl GuiApp {
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!("On the radio: {}", r.radio_side))
-                            .color(DIM)
+                            .color(pal().dim)
                             .font(FontId::monospace(11.0)),
                     )
                     .wrap(),
@@ -7379,7 +6799,7 @@ impl GuiApp {
                     ui.add_space(20.0);
                     ui.label(
                         RichText::new("Cable:")
-                            .color(DIM)
+                            .color(pal().dim)
                             .font(FontId::monospace(11.0)),
                     );
                     // "Name: https://…" opens in the browser.
@@ -7393,7 +6813,7 @@ impl GuiApp {
                         None => {
                             ui.label(
                                 RichText::new(r.cable)
-                                    .color(DIM)
+                                    .color(pal().dim)
                                     .font(FontId::monospace(11.0)),
                             );
                         }
@@ -7404,7 +6824,7 @@ impl GuiApp {
         if self.path == SUPPORTED_CAT {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("CAT    ").color(DIM));
+                ui.label(RichText::new("CAT    ").color(pal().dim));
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.cat_port, "cat_port");
                 }
@@ -7418,7 +6838,7 @@ impl GuiApp {
         if self.path == 1 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Serial").color(DIM));
+                ui.label(RichText::new("Serial").color(pal().dim));
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.com_port, "digirig_port");
                 }
@@ -7432,7 +6852,7 @@ impl GuiApp {
         if self.path == 3 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("CAT    ").color(DIM));
+                ui.label(RichText::new("CAT    ").color(pal().dim));
                 if let Some(hw) = &self.hw {
                     if !hw.rigctld.is_empty() {
                         egui::ComboBox::from_id_salt("rigctl_pick")
@@ -7461,7 +6881,7 @@ impl GuiApp {
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::setup::bt_audio_sound_note())
-                            .color(DIM)
+                            .color(pal().dim)
                             .font(FontId::monospace(11.0)),
                     )
                     .wrap(),
@@ -7474,7 +6894,7 @@ impl GuiApp {
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::setup::vox_radio_note().replace('\n', " "))
-                            .color(DIM)
+                            .color(pal().dim)
                             .font(FontId::monospace(11.0)),
                     )
                     .wrap(),
@@ -7484,7 +6904,7 @@ impl GuiApp {
         if self.path == 5 {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label(RichText::new("Port  ").color(DIM));
+                ui.label(RichText::new("Port  ").color(pal().dim));
                 if let Some(ports) = self.hw.as_ref().map(|h| h.ports.as_slice()) {
                     port_combo_ui(ui, ports, &mut self.serial_path, "tnc_port");
                 }
@@ -7500,7 +6920,7 @@ impl GuiApp {
                     RichText::new(
                         "Any KISS TNC: Mobilinkd, a Bluetooth COM port, or rfcomm bind on Linux.",
                     )
-                    .color(DIM)
+                    .color(pal().dim)
                     .font(FontId::monospace(11.0)),
                 );
             });
@@ -7679,7 +7099,7 @@ impl GuiApp {
     fn bluetooth_setup_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Radio ").color(DIM));
+            ui.label(RichText::new("Radio ").color(pal().dim));
             ui.add(
                 egui::TextEdit::singleline(&mut self.bt_name)
                     .desired_width(120.0)
@@ -7690,9 +7110,9 @@ impl GuiApp {
             if ui
                 .add_enabled(
                     !busy,
-                    egui::Button::new(RichText::new(label).color(PURPLE).monospace())
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(hairline(LINE)),
+                    egui::Button::new(RichText::new(label).color(look::value()).monospace())
+                        .fill(btn_fill())
+                        .stroke(btn_stroke(pal().line)),
                 )
                 .clicked()
             {
@@ -7702,10 +7122,12 @@ impl GuiApp {
                 && ui
                     .add(
                         egui::Button::new(
-                            RichText::new("Bluetooth settings").color(DIM).monospace(),
+                            RichText::new("Bluetooth settings")
+                                .color(pal().dim)
+                                .monospace(),
                         )
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(hairline(LINE)),
+                        .fill(btn_fill())
+                        .stroke(btn_stroke(pal().line)),
                     )
                     .clicked()
             {
@@ -7717,7 +7139,7 @@ impl GuiApp {
                 ui.add_space(20.0);
                 ui.label(
                     RichText::new(format!("● {}", dev.label()))
-                        .color(GREEN)
+                        .color(pal().green)
                         .font(FontId::monospace(11.0)),
                 );
             });
@@ -7728,7 +7150,7 @@ impl GuiApp {
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.bt_note)
-                            .color(DIM)
+                            .color(pal().dim)
                             .font(FontId::monospace(11.0)),
                     )
                     .wrap(),
@@ -7748,7 +7170,7 @@ impl GuiApp {
                     } else {
                         "On the radio: General Settings → KISS TNC → Enable, Digital Mode off. Close the HT phone app, because the radio takes one Bluetooth client at a time."
                     })
-                    .color(DIM)
+                    .color(pal().dim)
                     .font(FontId::monospace(11.0)),
                 )
                 .wrap(),
@@ -7979,16 +7401,16 @@ fn paint_attach_lines(
             match &pick.file {
                 Some(f) => ui.label(
                     RichText::new(crate::mail::attach::summary(f))
-                        .color(FG)
+                        .color(pal().fg)
                         .monospace(),
                 ),
                 None => ui.label(
                     RichText::new(format!("✗ Not attached: {}", pick.refused))
-                        .color(ORANGE)
+                        .color(pal().orange)
                         .monospace(),
                 ),
             };
-            if ui.add(hair_btn("remove", PURPLE)).clicked() {
+            if ui.add(hair_btn("remove", look::value())).clicked() {
                 remove = Some(n);
             }
         });
@@ -8000,7 +7422,7 @@ fn paint_attach_lines(
     };
     ui.label(
         RichText::new(format!("{more}. {}", limit.line()))
-            .color(DIM)
+            .color(pal().dim)
             .small()
             .monospace(),
     );
@@ -8534,27 +7956,6 @@ pub(crate) fn drawable(ui: &egui::Ui, text: &str) -> String {
     })
 }
 
-fn mark_key(ui: &mut egui::Ui) {
-    egui::Grid::new("mark_key")
-        .num_columns(2)
-        .spacing([12.0, 1.0])
-        .show(ui, |ui| {
-            for (mark, meaning) in MARK_KEY {
-                ui.label(
-                    RichText::new(*mark)
-                        .color(PURPLE)
-                        .font(FontId::monospace(11.0)),
-                );
-                ui.label(
-                    RichText::new(*meaning)
-                        .color(DIM)
-                        .font(FontId::monospace(11.0)),
-                );
-                ui.end_row();
-            }
-        });
-}
-
 /// Hover text for a line's delivery marks, e.g. `[rl] [ok]`.
 fn tick_hint(ticks: &str) -> String {
     MARK_KEY
@@ -8563,21 +7964,6 @@ fn tick_hint(ticks: &str) -> String {
         .map(|(mark, meaning)| format!("{mark} {meaning}"))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-fn tick_color(ticks: &str) -> Color32 {
-    if ticks == "[ok]" || ticks == "[all]" {
-        GREEN
-    } else {
-        DIM
-    }
-}
-
-fn via_color(via: &str) -> Color32 {
-    match crate::store::normalize_via(Some(via)) {
-        Some("rf") => ORANGE,
-        _ => ACCENT,
-    }
 }
 
 /// Mail tab notice after Check mail finds headers waiting at the gateway.
@@ -8612,11 +7998,11 @@ fn is_waiting_notice(toast: &str) -> bool {
 /// they show a neutral OFF instead of an orange DOWN.
 fn hub_row(mode: Mode, hub_ok: bool) -> (&'static str, Color32) {
     if !mode.uses_internet() {
-        ("OFF", DIM)
+        ("OFF", pal().dim)
     } else if hub_ok {
-        ("UP", GREEN)
+        ("UP", pal().green)
     } else {
-        ("DOWN", ORANGE)
+        ("DOWN", pal().orange)
     }
 }
 
@@ -8810,11 +8196,11 @@ mod tests {
 
     #[test]
     fn hub_row_is_off_for_modes_that_never_use_the_hub() {
-        assert_eq!(hub_row(Mode::Radio, false), ("OFF", DIM));
-        assert_eq!(hub_row(Mode::RadioPlus, false), ("OFF", DIM));
-        assert_eq!(hub_row(Mode::Internet, false), ("DOWN", ORANGE));
-        assert_eq!(hub_row(Mode::InternetRadio, false), ("DOWN", ORANGE));
-        assert_eq!(hub_row(Mode::InternetRadio, true), ("UP", GREEN));
+        assert_eq!(hub_row(Mode::Radio, false), ("OFF", pal().dim));
+        assert_eq!(hub_row(Mode::RadioPlus, false), ("OFF", pal().dim));
+        assert_eq!(hub_row(Mode::Internet, false), ("DOWN", pal().orange));
+        assert_eq!(hub_row(Mode::InternetRadio, false), ("DOWN", pal().orange));
+        assert_eq!(hub_row(Mode::InternetRadio, true), ("UP", pal().green));
     }
 
     #[test]
@@ -9034,12 +8420,21 @@ mod tests {
     }
 
     #[test]
-    fn dark_visuals_keep_text_fields_dark() {
-        let v = dark_visuals();
-        assert!(v.dark_mode);
-        assert!(v.extreme_bg_color.r() < 40);
-        assert!(v.widgets.inactive.bg_fill.r() < 40);
-        assert!(v.widgets.open.bg_fill.r() < 40);
+    fn native_visuals_match_light_and_dark() {
+        for l in [
+            look::Look::MacOs,
+            look::Look::Elementary,
+            look::Look::Windows,
+        ] {
+            let dark = native_visuals(l, true);
+            assert!(dark.dark_mode);
+            assert!(dark.extreme_bg_color.r() < 80, "{l:?}");
+            assert!(dark.widgets.inactive.bg_fill.r() < 80, "{l:?}");
+            let light = native_visuals(l, false);
+            assert!(!light.dark_mode);
+            assert!(light.extreme_bg_color.r() > 200, "{l:?}");
+            assert!(light.panel_fill.r() > 200, "{l:?}");
+        }
     }
 
     #[test]

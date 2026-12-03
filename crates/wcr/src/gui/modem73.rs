@@ -1,7 +1,8 @@
 //! SPDX-License-Identifier: Apache-2.0
 //! The modem73-style desktop layout, picked with `[ui] layout = "modem73"`,
-//! `wcr-gui --ui-layout modem73` or `WCR_UI_LAYOUT=modem73`. Classic stays
-//! the default and lives untouched in `gui.rs`.
+//! `wcr-gui --ui-layout modem73` or `WCR_UI_LAYOUT=modem73`. The default is
+//! the native layout in `gui.rs`, drawn in this computer's own look
+//! (`gui/look.rs`). The screens modem73 shares keep the old dark palette.
 //!
 //! Top to bottom: header, tabs, instrument strip (STATION, SIGNAL,
 //! ACTIVITY; hidden on setup), work area, key-hint footer. Every action is
@@ -19,27 +20,37 @@ pub fn set_layout_override(name: &str) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Layout {
-    Classic,
+    /// This computer's own look (macOS, elementary or Windows 11). Classic
+    /// was retired for it in 2026-12, so `classic` opens this too.
+    Native,
     Modem73,
 }
 
 impl Layout {
     fn parse(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
-            "classic" => Some(Self::Classic),
+            "native" | "classic" => Some(Self::Native),
             "modem73" => Some(Self::Modem73),
             _ => None,
         }
     }
 
-    /// Flag, then environment, then wcr.toml; anything unknown is modem73
-    /// (the default since v1.0.18-rc8).
+    /// Flag, then environment, then wcr.toml; anything unknown is native
+    /// (the default since the 2026-12 themes).
     fn resolve(flag: Option<&str>, env: Option<&str>, config: &str) -> Self {
         [flag, env, Some(config)]
             .into_iter()
             .flatten()
             .find_map(Self::parse)
-            .unwrap_or(Self::Modem73)
+            .unwrap_or(Self::Native)
+    }
+
+    /// The `[ui] layout` value saved for this layout.
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::Modem73 => "modem73",
+        }
     }
 
     pub(super) fn chosen() -> Self {
@@ -443,7 +454,7 @@ impl GuiApp {
     }
 
     /// Why Email cannot open now (classic dims the link the same way).
-    fn m73_email_block(&self) -> Option<String> {
+    pub(super) fn m73_email_block(&self) -> Option<String> {
         if self.callsign.trim().starts_with('~') {
             return Some("Email needs a licensed callsign.".into());
         }
@@ -2208,7 +2219,7 @@ fn m73_heard(ui: &mut egui::Ui, heard: &[crate::status::HeardBrief]) -> Option<S
 }
 
 /// "12s", "4m", "2h", "3d".
-fn ago_short(secs: i64) -> String {
+pub(super) fn ago_short(secs: i64) -> String {
     let s = secs.max(0);
     match s {
         0..=59 => format!("{s}s"),
@@ -2477,37 +2488,41 @@ mod tests {
     }
 
     #[test]
-    fn modem73_unless_something_asks_for_classic() {
-        assert_eq!(Layout::resolve(None, None, ""), Layout::Modem73);
-        assert_eq!(Layout::resolve(None, None, "nonsense"), Layout::Modem73);
+    fn native_unless_something_asks_for_modem73() {
+        assert_eq!(Layout::resolve(None, None, ""), Layout::Native);
+        assert_eq!(Layout::resolve(None, None, "nonsense"), Layout::Native);
+        assert_eq!(Layout::resolve(None, None, "native"), Layout::Native);
         assert_eq!(Layout::resolve(None, None, "modem73"), Layout::Modem73);
-        assert_eq!(Layout::resolve(None, None, "classic"), Layout::Classic);
-        assert_eq!(Layout::resolve(None, None, " Classic "), Layout::Classic);
+        // Classic was retired: an old wcr.toml that asked for it gets native.
+        assert_eq!(Layout::resolve(None, None, "classic"), Layout::Native);
+        assert_eq!(Layout::resolve(None, None, " Classic "), Layout::Native);
     }
 
     #[test]
     fn flag_beats_environment_beats_config() {
         assert_eq!(
-            Layout::resolve(Some("classic"), Some("modem73"), "modem73"),
-            Layout::Classic
+            Layout::resolve(Some("native"), Some("modem73"), "modem73"),
+            Layout::Native
         );
         assert_eq!(
-            Layout::resolve(None, Some("modem73"), "classic"),
+            Layout::resolve(None, Some("modem73"), "native"),
             Layout::Modem73
         );
         assert_eq!(
-            Layout::resolve(Some("bogus"), Some("modem73"), "classic"),
+            Layout::resolve(Some("bogus"), Some("modem73"), "native"),
             Layout::Modem73
         );
     }
 
     #[test]
-    fn config_default_is_modem73() {
-        assert_eq!(Config::default().ui.layout, "modem73");
-        let cfg: Config = toml::from_str("[ui]\nlayout = \"classic\"\n").unwrap();
-        assert_eq!(cfg.ui.layout, "classic");
+    fn config_default_is_native() {
+        assert_eq!(Config::default().ui.layout, "native");
+        assert_eq!(Config::default().ui.look, "auto");
+        assert_eq!(Config::default().ui.appearance, "system");
+        let cfg: Config = toml::from_str("[ui]\nlayout = \"modem73\"\n").unwrap();
+        assert_eq!(cfg.ui.layout, "modem73");
         let old: Config = toml::from_str("[ui]\ntheme = \"tron\"\n").unwrap();
-        assert_eq!(old.ui.layout, "modem73");
+        assert_eq!(old.ui.layout, "native");
     }
 
     #[test]

@@ -62,6 +62,9 @@ port = 7373
 # service = "_wcr._tcp.local."   # e2e uses "_wcr-e2e._tcp.local."
 
 [ui]
+layout = "native"     # native (this computer's look) | modem73
+look = "auto"         # auto | macos | elementary | windows
+appearance = "system" # system | light | dark (native only; modem73 is dark)
 theme = "tron"        # tron | hacker | terminal
 unicode = true
 activity_panel = true
