@@ -52,9 +52,9 @@ fn badge(ui: &egui::Ui, right_center: egui::Pos2, n: u64, color: Color32) {
 /// A section heading in the sidebar or inspector.
 /// The sidebar's New room and Callsign boxes, and the one size both
 /// their buttons (Create, Open) share so the two rows line up.
-const SIDE_BOX_W: f32 = SIDEBAR_W - 104.0;
+const SIDE_BOX_W: f32 = SIDEBAR_W - 114.0;
 fn side_button_size(ui: &egui::Ui) -> egui::Vec2 {
-    egui::vec2(64.0, ui.spacing().interact_size.y)
+    egui::vec2(74.0, ui.spacing().interact_size.y)
 }
 
 fn heading(ui: &mut egui::Ui, t: &str) {
@@ -607,6 +607,7 @@ impl GuiApp {
         ui.horizontal(|ui| {
             let typed = ui.add(
                 egui::TextEdit::singleline(&mut self.chan_new)
+                    .margin(field_margin(ui))
                     .desired_width(SIDE_BOX_W)
                     .hint_text(words("New room", p.dim)),
             );
@@ -635,6 +636,7 @@ impl GuiApp {
         ui.horizontal(|ui| {
             let typed = ui.add(
                 egui::TextEdit::singleline(&mut self.direct_new)
+                    .margin(field_margin(ui))
                     .desired_width(SIDE_BOX_W)
                     .hint_text(words("Callsign", p.dim)),
             );
@@ -870,6 +872,7 @@ impl GuiApp {
                     } else if !crate::slash::is_bulletin(&self.active_channel) {
                         let typed = ui.add(
                             egui::TextEdit::singleline(&mut self.invite_draft)
+.margin(field_margin(ui))
                                 .desired_width(110.0)
                                 .hint_text(words("Callsign", p.dim)),
                         );
