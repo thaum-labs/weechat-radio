@@ -349,11 +349,56 @@ function partBlocks(letters) {
   return span;
 }
 
+// What happened to our own line, in words and a tone (the status guide,
+// #428; the desktop app's look::chat_status says the same).
+function chatStatus(ticks, tries, via) {
+  const t = ticks || "";
+  const sent = tries > 1 ? `Sent ${tries} times` : "Sent";
+  const by = { rf: "Delivered by radio", inet: "Delivered by internet", net: "Delivered by internet", lan: "Delivered on the local network" }[via] || "Delivered";
+  if (t.includes("[all]")) return ["Delivered to everyone", "green", "✓"];
+  if (t.includes("[ok]")) return [by, "green", "✓"];
+  if (t.includes("[no]")) return [tries > 1 ? `Not delivered after ${tries} tries` : "Not delivered", "red", "⚠"];
+  if (t.includes("[gw]")) return ["Passed to the hub by a gateway", "purple", "→"];
+  if (t.includes("[rl]")) return ["Relayed, still waiting for a receipt", "amber", "…"];
+  if (t.includes("[tx]")) return [`${sent}, waiting for a receipt`, "amber", "…"];
+  if (t.includes("waiting on acks")) return ["Waiting for the last receipts", "amber", "…"];
+  if (t.includes("[..]")) return ["Queued, waiting for a clear channel", "grey", "○"];
+  return null;
+}
+
+// How another station's line reached us, quietly: "By radio · 12 dB".
+function heardBy(l) {
+  const how = { rf: "By radio", inet: "By internet", net: "By internet", lan: "On the local network" }[l.via] || "";
+  const db = l.snr !== null && l.snr !== undefined ? `${Math.round(l.snr)} dB` : "";
+  return [how, db].filter(Boolean).join(" · ");
+}
+
+// Two letters and a colour that stays the same for a callsign.
+function avatar(nick, mine) {
+  const call = (nick || "").replace(/^[~#&]/, "");
+  let h = 7;
+  for (const c of call) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return el("span", mine ? "av" : `av c${h % 5}`, call.slice(0, 2).toUpperCase());
+}
+
 function lineNode(l) {
   const li = el("li", l.sys ? "sys" : l.mine ? (l.pending ? "mine pending" : "mine") : "");
   li.dataset.seq = l.seq;
-  li.append(el("span", "when", lineWhen(l.when)));
-  if (!l.sys) li.append(el("span", "nick", l.nick));
+  if (l.sys) {
+    li.append(el("span", "when", lineWhen(l.when)), textNode(l.text));
+    return li;
+  }
+  li.append(avatar(l.nick, l.mine));
+  const body = el("div", "body");
+  li.append(body);
+  lineBody(body, l);
+  return li;
+}
+
+function lineBody(li, l) {
+  const head = el("span", "head");
+  head.append(el("span", "when", lineWhen(l.when)), el("span", "nick", l.nick));
+  li.append(head);
   // A long message sent as pieces (#365): one entry with a 1/3 badge and a
   // footer, amber while coming or going out, green when done, red when a
   // piece is missing. It turns red by itself if the rest never comes.
@@ -410,7 +455,13 @@ function lineNode(l) {
   } else if (m) {
     li.append(m);
   }
-  return li;
+  if (l.mine && !l.progress) {
+    const st = chatStatus(l.ticks, l.tries, l.via);
+    if (st && !(footer && blocks)) li.append(el("span", `status-words tone-${st[1]}`, `${st[2]} ${st[0]}`));
+  } else if (!l.mine) {
+    const heard = heardBy(l);
+    if (heard) li.append(el("span", "heard-words", heard));
+  }
 }
 
 function nearBottom() {

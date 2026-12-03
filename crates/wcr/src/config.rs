@@ -621,9 +621,16 @@ pub struct UiConfig {
     /// Show the SNR next to each line received by radio (`/snr on|off`).
     #[serde(default = "default_true")]
     pub show_snr: bool,
-    /// Desktop app layout: `modem73` (default) or `classic`. `wcr-gui
-    /// --ui-layout` or `WCR_UI_LAYOUT` override it for one run.
+    /// Desktop app layout: `native` (default, this computer's own look) or
+    /// `modem73`. An old `classic` opens native. `wcr-gui --ui-layout` or
+    /// `WCR_UI_LAYOUT` override it for one run.
     pub layout: String,
+    /// The native layout's look: `auto` (this computer's), `macos`,
+    /// `elementary` or `windows`.
+    pub look: String,
+    /// Light or dark for the native layout: `system`, `light` or `dark`.
+    /// modem73 is always dark.
+    pub appearance: String,
 }
 
 impl Default for UiConfig {
@@ -635,7 +642,9 @@ impl Default for UiConfig {
             bell: false,
             boot: true,
             show_snr: true,
-            layout: "modem73".into(),
+            layout: "native".into(),
+            look: "auto".into(),
+            appearance: "system".into(),
         }
     }
 }

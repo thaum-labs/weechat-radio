@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WeeChat Radio station</title>
 <link rel="stylesheet" href="/station.css">
+<script src="/look.js"></script>
 <script src="/gateway.js" defer></script>
 </head>
 <body>
@@ -237,6 +238,20 @@
     </details>
   </section>
   <p id="updated" class="meta"></p>
+  <section class="card" aria-labelledby="h-look">
+    <h2 id="h-look">Look</h2>
+    <div class="pickers">
+      <label>How this page looks
+        <select id="look-pick" class="look-pick">
+          <option value="system">elementary, same as this device</option>
+          <option value="light">elementary, light</option>
+          <option value="dark">elementary, dark</option>
+          <option value="modem73">modem73</option>
+        </select>
+      </label>
+    </div>
+    <p class="meta">Kept in this browser only, for the App and Station pages.</p>
+  </section>
 </main>
 </body>
 </html>

@@ -2,15 +2,52 @@
    One column at every width (#243): status, then levels, then traffic and
    mail, then diagnostics. Advanced detail sits behind <details>. */
 :root {
-  /* Dark scrollbars and form controls, not the browser's bright default (#247). */
-  color-scheme: dark;
-  --bg: #0b0b10; --card: #14141c; --raised: #1b1b26; --line: #262a3d; --fg: #e4def0; --dim: #8d87a0;
-  --accent: #8aa4ff; --orange: #ff8a4d; --purple: #c4b5fd; --green: #4ade80;
-  --amber: #fbbf24; --red: #f87171; --cyan: #22d3ee; --pending: #e3cf96;
-  --meter-low: #1b1f30; --meter-good: #173d1f; --meter-busy: #3d3416; --meter-high: #4a2418;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  /* elementary, light (#428): the default look, as on the Linux desktop. */
+  color-scheme: light;
+  --bg: #fafafa; --card: #ffffff; --raised: #f1f1f1; --line: #d6d6d6; --fg: #333333; --dim: #7e7e7e;
+  --accent: #246ed2; --accent-hover: #3689e6; --on-accent: #ffffff; --field: #ffffff; --wf: #10101a;
+  --orange: #cc3b02; --purple: #8c53cb; --green: #2d7e02; --amber: #a86a00; --red: #c6262e;
+  --cyan: #0e7c86; --pending: #a86a00; --select: #d5e8fd;
+  --meter-low: #ececec; --meter-good: #d7ecc9; --meter-busy: #f6e7c1; --meter-high: #f7d2cf;
+  --brand-weechat: #333333; --brand-radio: #246ed2;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
-  --r: 10px;
+  --r: 6px;
+}
+/* elementary, dark: follows the device unless the Look picker says light. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #333333; --card: #3a3a3a; --raised: #444444; --line: #242424; --fg: #f2f2f2; --dim: #a0a0a0;
+    --accent: #5fabf3; --accent-hover: #8cd5ff; --on-accent: #ffffff; --field: #2b2b2b; --wf: #10101a;
+    --orange: #f67f34; --purple: #b986ec; --green: #68b723; --amber: #f9c440; --red: #f6706a;
+    --cyan: #43d6b5; --pending: #f5d77a; --select: #2f5274;
+    --meter-low: #2b2b2b; --meter-good: #2c4a1f; --meter-busy: #4d4224; --meter-high: #5a2c2a;
+    --brand-weechat: #f2f2f2; --brand-radio: #5fabf3;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #333333; --card: #3a3a3a; --raised: #444444; --line: #242424; --fg: #f2f2f2; --dim: #a0a0a0;
+  --accent: #5fabf3; --accent-hover: #8cd5ff; --on-accent: #ffffff; --field: #2b2b2b; --wf: #10101a;
+  --orange: #f67f34; --purple: #b986ec; --green: #68b723; --amber: #f9c440; --red: #f6706a;
+  --cyan: #43d6b5; --pending: #f5d77a; --select: #2f5274;
+  --meter-low: #2b2b2b; --meter-good: #2c4a1f; --meter-busy: #4d4224; --meter-high: #5a2c2a;
+  --brand-weechat: #f2f2f2; --brand-radio: #5fabf3;
+}
+/* modem73: always dark, monospace, the desktop modem73 colours, and the
+   delivery marks in brackets as in that window. */
+:root[data-look="modem73"] {
+  color-scheme: dark;
+  --bg: #07070a; --card: #0d0d13; --raised: #16161f; --line: #262a3d; --fg: #e4def0; --dim: #8d87a0;
+  --accent: #7d9bff; --accent-hover: #a3b7ff; --on-accent: #07070a; --field: #0a0a10; --wf: #10101a;
+  --orange: #ff7a3d; --purple: #c4b5fd; --green: #39ff14; --amber: #fbbf24; --red: #f87171;
+  --cyan: #22d3ee; --pending: #e3cf96; --select: #283460;
+  --meter-low: #1b1f30; --meter-good: #173d1f; --meter-busy: #3d3416; --meter-high: #4a2418;
+  --brand-weechat: #d8d0e8; --brand-radio: #7d9bff;
+  --sans: "Fira Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --mono: "Fira Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --r: 2px;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -32,13 +69,15 @@ h1 { font-size: 17px; margin: 0; font-weight: 600; color: var(--accent); white-s
 .brand-line { display: flex; align-items: center; gap: 10px; font-family: "Fira Mono", ui-monospace, monospace;
   font-size: 18px; line-height: 1; letter-spacing: -0.06em; }
 .brand-mark { width: 28px; height: 26px; flex: none; display: block; }
-.brand-weechat { color: #d8d0e8; font-weight: 700; }
-.brand-radio { color: #7d9bff; font-weight: 400; }
+.brand-weechat { color: var(--brand-weechat); font-weight: 700; }
+.brand-radio { color: var(--brand-radio); font-weight: 400; }
+.brand-mark path { stroke: var(--brand-radio); } .brand-mark path:first-child { stroke: var(--brand-weechat); }
+.brand-mark rect { fill: var(--brand-radio); }
 .brand-line .call { letter-spacing: 0; font-size: 16px; }
 .call { color: var(--orange); margin-left: 6px; font-weight: 600; }
 .views { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-left: auto; }
 .views a { color: var(--dim); text-decoration: none; padding: 5px 12px; font-size: 14px; }
-.views a[aria-current="page"] { color: var(--bg); background: var(--accent); font-weight: 600; }
+.views a[aria-current="page"] { color: var(--on-accent); background: var(--accent); font-weight: 600; }
 
 /* Page and cards */
 main { max-width: 720px; margin: 0 auto; padding: 16px 16px 32px; }
@@ -63,16 +102,16 @@ p.meta { margin: 8px 0 0; }
 button { font: inherit; font-size: 14px; font-weight: 600; color: var(--accent); background: transparent;
   border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; min-height: 40px; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--raised); }
-button.primary { color: var(--bg); background: var(--accent); border-color: var(--accent); }
-button.primary:hover:not(:disabled) { background: #a3b7ff; }
+button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); }
 button.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 60%, var(--line)); }
 button.quiet { color: var(--dim); font-weight: 500; padding: 4px 10px; min-height: 32px; }
 button.link { border: 0; padding: 2px 4px; min-height: 0; color: var(--accent); font-weight: 500; font-size: 13px; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input { font: inherit; width: 100%; color: var(--fg); background: #0e0e15; border: 1px solid var(--line);
+input { font: inherit; width: 100%; color: var(--fg); background: var(--field); border: 1px solid var(--line);
   border-radius: 8px; padding: 10px; margin: 6px 0 12px; }
-textarea, select { font: inherit; color: var(--fg); background: #0e0e15; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+textarea, select { font: inherit; color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
 textarea { width: 100%; resize: vertical; margin: 6px 0 12px; }
 label { display: block; }
 /* Radios and checkboxes are not text boxes: the input rule above made them
@@ -158,7 +197,7 @@ input[type="range"] { width: 100%; margin: 0; padding: 0; min-height: 36px; back
 /* Waterfall: newest row at the top. */
 .wf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 0 6px; }
 .wf-head h3 { margin: 0; }
-.wf { display: block; width: 100%; height: 140px; background: #10101a; border: 1px solid var(--line); border-radius: 6px; image-rendering: pixelated; }
+.wf { display: block; width: 100%; height: 140px; background: var(--wf); border: 1px solid var(--line); border-radius: 6px; image-rendering: pixelated; }
 .wf-pass { position: relative; margin: 3px 0 0 10%; width: 80%; height: 3px; border-radius: 2px; background: var(--orange); opacity: 0.6; }
 .wf-axis .t0 { left: 0; transform: none; } .wf-axis .t1 { left: 33.333%; } .wf-axis .t2 { left: 66.667%; }
 .wf-axis .t3 { left: 100%; transform: translateX(-100%); }
@@ -171,7 +210,7 @@ input[type="range"] { width: 100%; margin: 0; padding: 0; min-height: 36px; back
 /* All-traffic monitor */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .filters button { min-height: 30px; padding: 2px 12px; font-size: 13px; font-weight: 500; color: var(--dim); border-radius: 999px; }
-.filters button[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.filters button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 /* A real (non-overlay) scrollbar takes its own gutter: always reserved, so
    rows never shift or run under it, and thin and dark to match (#247).
    An overlay scrollbar (macOS, phones) reserves no gutter and floats over
@@ -207,13 +246,13 @@ input[type="range"] { width: 100%; margin: 0; padding: 0; min-height: 36px; back
 main.wide { max-width: 1100px; }
 .tabs { display: flex; align-items: center; gap: 6px; padding: 10px 16px 0; max-width: 1100px; margin: 0 auto; flex-wrap: wrap; }
 .tabs [role="tab"] { color: var(--dim); border-color: var(--line); min-height: 36px; padding: 4px 14px; font-weight: 500; }
-.tabs [role="tab"][aria-selected="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.tabs [role="tab"][aria-selected="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .tabs .light { margin-left: auto; }
 .chat { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
 .convs-list li { padding: 0; }
 .conv-btn { width: 100%; text-align: left; border: 0; color: var(--fg); padding: 8px 8px; min-height: 40px; display: flex; justify-content: space-between; font-weight: 500; font-family: var(--mono); }
 .convs-list li.active .conv-btn { color: var(--orange); background: var(--raised); border-radius: 6px; }
-.badge { color: var(--bg); background: var(--orange); border-radius: 8px; padding: 0 6px; font-size: 12px; }
+.badge { color: var(--on-accent); background: var(--orange); border-radius: 8px; padding: 0 6px; font-size: 12px; }
 .open-form { flex-wrap: nowrap; margin-top: 8px; }
 .open-form input { margin: 0; min-width: 0; }
 /* The Open button matches the box beside it, not a shorter quiet button. */
@@ -363,3 +402,28 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .sw-phase::before { animation: none; } }
 #sw-actions button { min-height: 40px; }
 #sw-line.up { color: var(--green); } #sw-line.amber { color: var(--amber); } #sw-line.down { color: var(--red); }
+
+
+/* Delivery status in words (status guide, #428). The words show in the
+   elementary look; modem73 keeps its bracket marks. */
+.lines .status-words { display: block; font-size: 12px; font-weight: 600; margin-top: 1px; }
+.lines .heard-words { display: block; font-size: 12px; color: var(--dim); margin-top: 1px; }
+.tone-grey { color: var(--dim); } .tone-orange { color: var(--orange); } .tone-amber { color: var(--amber); }
+.tone-purple { color: var(--purple); } .tone-green { color: var(--green); } .tone-red { color: var(--red); }
+:root:not([data-look="modem73"]) .lines .marks { display: none; }
+:root[data-look="modem73"] .lines .status-words, :root[data-look="modem73"] .lines .heard-words,
+:root[data-look="modem73"] .lines .av { display: none; }
+/* elementary: a round avatar with two letters beside each message, the
+   name and time on top, the text under them. */
+:root:not([data-look="modem73"]) .lines li:not(.sys) { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+:root:not([data-look="modem73"]) .lines .body { flex: 1; min-width: 0; }
+:root:not([data-look="modem73"]) .lines .head { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 8px; }
+.lines .av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; color: #fff; background: var(--purple); }
+.lines .mine .av { background: var(--accent); }
+.lines .av.c1 { background: var(--cyan); } .lines .av.c2 { background: var(--green); } .lines .av.c3 { background: var(--orange); } .lines .av.c4 { background: var(--amber); }
+:root:not([data-look="modem73"]) .lines .nick { color: var(--fg); font-family: var(--sans); font-weight: 600; }
+:root:not([data-look="modem73"]) .lines .mine .nick { color: var(--fg); }
+:root:not([data-look="modem73"]) .lines .sys { text-align: center; font-style: normal; font-size: 12px; }
+/* The bracket-mark key only helps where the marks show. */
+:root:not([data-look="modem73"]) .conv-head .key { display: none; }
