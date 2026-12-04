@@ -1377,6 +1377,8 @@ impl GuiApp {
                                 app.setup_radio_list_ui(ui);
                                 app.setup_details_ui(ui);
                             });
+                            inspector_group(ui, "Web page");
+                            setup_box(ui, |ui| app.setup_web_page_ui(ui));
                         };
                         if ui.available_width() >= SETUP_TWO_COLUMNS_PX {
                             ui.columns(2, |cols| {

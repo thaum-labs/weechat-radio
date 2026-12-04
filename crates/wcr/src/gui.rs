@@ -8704,12 +8704,38 @@ impl GuiApp {
     /// station in a browser. The page runs beside the station while it is
     /// on (`[web] run_with_app`), behind its own password.
     fn setup_web_page_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            setup_key(ui, "Web page");
-            ui.radio_value(&mut self.web_page, false, "Off");
-            ui.radio_value(&mut self.web_page, true, "On");
-        });
+        if look::mac() {
+            // macOS: a switch, its words saying what it does.
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                setup_key(ui, "Phone access");
+                let (word, note) = if self.web_page {
+                    ("On", "Open this station in a browser on your network")
+                } else {
+                    ("Off", "On: use it from a phone or another computer")
+                };
+                let w = ui.available_width();
+                let row = egui::Layout::left_to_right(egui::Align::Center)
+                    .with_main_align(egui::Align::Min);
+                ui.with_layout(row, |ui| {
+                    flat_controls(ui);
+                    let on = self.web_page;
+                    if switch_button(ui, w, word, pal().fg, note, on, pal().green).clicked() {
+                        self.web_page = !on;
+                    }
+                });
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                setup_key(ui, "Web page");
+                ui.radio_value(&mut self.web_page, false, "Off");
+                ui.radio_value(&mut self.web_page, true, "On");
+            });
+        }
+        if !self.web_page && look::mac() {
+            return;
+        }
         if !self.web_page {
             setup_note(ui, |ui| {
                 ui.add(
@@ -8735,7 +8761,7 @@ impl GuiApp {
                 egui::TextEdit::singleline(&mut self.web_password)
                     .password(true)
                     .margin(field_margin(ui))
-                    .desired_width(160.0)
+                    .desired_width(setup_text_w(ui, 0.0))
                     .hint_text(placeholder(hint)),
             );
         });
@@ -8963,7 +8989,12 @@ impl GuiApp {
         } else {
             None
         };
-        let width = (ui.available_width() - 140.0).clamp(160.0, 380.0);
+        let width = if look::mac() {
+            // macOS: the pickers fill their grouped box.
+            ui.available_width() - setup_note_indent(ui)
+        } else {
+            (ui.available_width() - 140.0).clamp(160.0, 380.0)
+        };
         let mode = if maker.is_some() { RADIO } else { INTERNET };
         let mut pick_mode = None;
         ui.horizontal(|ui| {
