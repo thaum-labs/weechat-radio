@@ -813,6 +813,17 @@ impl RfConfig {
             _ => format!("auto ({how})"),
         }
     }
+
+    /// What the `file_send` setting does on `preset`, as a short phrase
+    /// under the picker. The saved word stays auto, burst or pieces.
+    pub fn file_send_phrase(&self, preset: crate::presets::Preset) -> &'static str {
+        match self.file_send.trim().to_ascii_lowercase().as_str() {
+            "burst" => "Every piece back to back",
+            "pieces" => "One piece at a time",
+            _ if self.file_burst(preset) => "As one burst on this preset",
+            _ => "One piece at a time on this preset",
+        }
+    }
 }
 
 impl Default for RfConfig {
@@ -1227,6 +1238,15 @@ mod tests {
         let c: Config = toml::from_str("[rf]\nmax_retries = 3\n").unwrap();
         assert_eq!(c.rf.file_send, "auto");
         assert_eq!(c.rf.file_send_word(Preset::VhfFast), "auto (burst)");
+        // The inspector's phrase says what the saved word does here.
+        assert_eq!(
+            c.rf.file_send_phrase(Preset::VhfFast),
+            "As one burst on this preset"
+        );
+        assert_eq!(
+            c.rf.file_send_phrase(Preset::VhfFm),
+            "One piece at a time on this preset"
+        );
     }
 
     #[test]

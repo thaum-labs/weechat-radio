@@ -654,6 +654,36 @@ impl StatusSnapshot {
             remaining_frac(self.hold_due, self.hold_span, now),
         )
     }
+
+    /// The beacon lane in plain words for the desktop inspector: what the
+    /// countdown is to, and the clock (empty when nothing is counting).
+    pub fn beacon_words(&self, now: f64) -> (&'static str, String) {
+        match self.beacon_note.as_str() {
+            "vox" => ("Beacon off on VOX", String::new()),
+            "off" => ("Beacon off", String::new()),
+            _ if self.beacon_due == 0 => ("No beacon due", String::new()),
+            "pending" => ("Beacon due now", String::new()),
+            "exchange" => ("Beacon after this exchange", String::new()),
+            "busy" => (
+                "Beacon waits, channel busy",
+                countdown_label(self.beacon_due, now),
+            ),
+            _ => ("Next beacon in", countdown_label(self.beacon_due, now)),
+        }
+    }
+
+    /// The hold lane in plain words for the desktop inspector.
+    pub fn hold_words(&self, now: f64) -> (&'static str, String) {
+        if self.hold_due == 0 {
+            return ("No relay or retry waiting", String::new());
+        }
+        let title = match self.hold_kind.as_str() {
+            "relay" => "Relay starts in",
+            "retry" => "Retry in",
+            _ => "Hold ends in",
+        };
+        (title, countdown_label(self.hold_due, now))
+    }
 }
 
 /// One countdown row (beacon or hold) for GUI / TUI.
@@ -1251,6 +1281,31 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(s.audio_in_db, -12.0);
+    }
+
+    #[test]
+    fn the_inspector_says_the_countdowns_in_plain_words() {
+        let mut s = StatusSnapshot::default();
+        assert_eq!(s.beacon_words(0.0), ("No beacon due", String::new()));
+        assert_eq!(
+            s.hold_words(0.0),
+            ("No relay or retry waiting", String::new())
+        );
+        s.beacon_note = "vox".into();
+        assert_eq!(s.beacon_words(0.0).0, "Beacon off on VOX");
+        s.beacon_note.clear();
+        s.beacon_due = 200;
+        s.beacon_span = 60;
+        assert_eq!(s.beacon_words(180.0), ("Next beacon in", "0:20".into()));
+        s.beacon_note = "busy".into();
+        assert_eq!(
+            s.beacon_words(170.0),
+            ("Beacon waits, channel busy", "0:30".into())
+        );
+        s.set_hold_due(250, "relay", 200);
+        assert_eq!(s.hold_words(226.0), ("Relay starts in", "0:24".into()));
+        s.set_hold_due(260, "retry", 200);
+        assert_eq!(s.hold_words(230.0), ("Retry in", "0:30".into()));
     }
 
     #[test]
