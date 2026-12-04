@@ -732,6 +732,13 @@ struct GuiApp {
     irc_rx: Option<Receiver<IrcEvent>>,
     auto_started: bool,
     palette_i: usize,
+    /// The draft as the command picker left it, with its placeholder
+    /// selected: Return on it untouched selects the placeholder again
+    /// instead of sending `/invite CALLSIGN`.
+    placeholder_draft: Option<(String, usize, usize)>,
+    /// A selection for the chat box, set when the picker fills it and
+    /// applied at the start of the next frame.
+    input_select: Option<(usize, usize)>,
     confirm_radio: bool,
     /// A callsign clicked in a HEARD list: "Open a private chat with it?"
     /// waits for Open or Cancel (#403).
@@ -921,6 +928,8 @@ impl GuiApp {
             irc_rx: None,
             auto_started: false,
             palette_i: 0,
+            placeholder_draft: None,
+            input_select: None,
             confirm_radio: false,
             chat_ask: None,
             tray: None,
@@ -1521,6 +1530,13 @@ impl GuiApp {
     }
 
     fn send_chat(&mut self) {
+        if let Some((draft, a, b)) = self.placeholder_draft.take() {
+            if draft == self.draft {
+                self.input_select = Some((a, b));
+                self.placeholder_draft = Some((draft, a, b));
+                return;
+            }
+        }
         // The box shows emoji as :names:; what goes out is the emoji (#365 rc4).
         let text = emoji_names::from_names(self.draft.trim());
         if text.is_empty() {
@@ -1822,12 +1838,41 @@ impl GuiApp {
         }
     }
 
+    /// Puts a picked command in the chat box (Tab, Space, Return or a
+    /// click). A command that takes a callsign or a room gets a placeholder,
+    /// selected so typing replaces it; in a direct chat a callsign is that
+    /// chat's station, still selected so it can be changed (Tobias
+    /// 2026-12-04). A finished command with nothing to fill is sent when
+    /// `send` is set.
     fn apply_suggestion(&mut self, s: &crate::slash::Suggestion, send: bool) {
-        self.draft = s.insert.clone();
-        if send && s.send_now {
-            self.send_chat();
-        }
         self.palette_i = 0;
+        self.placeholder_draft = None;
+        let peer = crate::chat_line::is_direct(&self.active_channel)
+            .then(|| self.active_channel.to_ascii_uppercase());
+        let (fill, generic) = match (s.call, peer) {
+            (true, Some(p)) => (Some(p), false),
+            _ => (s.fill.map(str::to_string), true),
+        };
+        self.draft = s.insert.clone();
+        let Some(fill) = fill else {
+            if send && s.send_now {
+                self.send_chat();
+            } else {
+                let end = self.draft.chars().count();
+                self.input_select = Some((end, end));
+            }
+            return;
+        };
+        if !self.draft.ends_with(' ') {
+            self.draft.push(' ');
+        }
+        let a = self.draft.chars().count();
+        self.draft.push_str(&fill);
+        let b = self.draft.chars().count();
+        self.input_select = Some((a, b));
+        if generic {
+            self.placeholder_draft = Some((self.draft.clone(), a, b));
+        }
     }
 
     fn drain_irc(&mut self, viewport_focused: bool) {
@@ -2226,6 +2271,7 @@ impl eframe::App for GuiApp {
             self.palette_i = 0;
         }
         let mut tab = false;
+        let mut space = false;
         let mut up = false;
         let mut down = false;
         let mut enter = false;
@@ -2241,6 +2287,19 @@ impl eframe::App for GuiApp {
                     up = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
                     tab = i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
                     esc = i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+                    // Space after a command name picks the highlighted
+                    // command, like Tab (Tobias 2026-12-04). Once the name
+                    // is done a space is just a space.
+                    let naming = {
+                        let t = self.draft.trim_start();
+                        t.starts_with('/') && !t.contains(char::is_whitespace)
+                    };
+                    if naming {
+                        let before = i.events.len();
+                        i.events
+                            .retain(|e| !matches!(e, egui::Event::Text(t) if t == " "));
+                        space = i.events.len() != before;
+                    }
                 }
             });
         }
@@ -2251,9 +2310,9 @@ impl eframe::App for GuiApp {
             if up {
                 self.palette_i = (self.palette_i + suggestions.len() - 1) % suggestions.len();
             }
-            if tab {
-                if let Some(s) = suggestions.get(self.palette_i) {
-                    self.draft = s.insert.clone();
+            if tab || space {
+                if let Some(s) = suggestions.get(self.palette_i).cloned() {
+                    self.apply_suggestion(&s, false);
                 }
             }
             if esc {
@@ -2263,9 +2322,11 @@ impl eframe::App for GuiApp {
                 if let Some(s) = suggestions.get(self.palette_i).cloned() {
                     let typed = self.draft.trim();
                     let target = s.insert.trim();
-                    let completing = typed != target
+                    let completing = (typed != target
                         && (target.starts_with(typed)
-                            || (!typed.contains(' ') && s.label.starts_with(typed)));
+                            || (!typed.contains(' ') && s.label.starts_with(typed))))
+                        // `/invite ` from Tab still wants its callsign.
+                        || (typed == target && (s.fill.is_some() || s.call));
                     if completing {
                         self.apply_suggestion(&s, true);
                     } else {
@@ -2279,6 +2340,9 @@ impl eframe::App for GuiApp {
         suggestions = crate::slash::suggestions(&self.draft);
         if self.palette_i >= suggestions.len() {
             self.palette_i = 0;
+        }
+        if let Some((a, b)) = self.input_select.take() {
+            select_in_chat_input(ctx, a, b);
         }
 
         if self.layout == modem73::Layout::Modem73 {
@@ -2798,55 +2862,163 @@ impl GuiApp {
         // Same edges as the input box (QA v0.1.110: 4–6 px off).
         let width = input.width() - 2.0 * PALETTE_PAD;
         let mut pick = None;
+        if look::look() != look::Look::Classic {
+            pick = self.native_palette(ui.ctx(), input, height, suggestions);
+        } else {
+            egui::Area::new(egui::Id::new("slash_palette_popup"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(egui::pos2(input.left(), input.top() - height - 4.0))
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::none()
+                        .fill(pal().shell)
+                        .stroke(hairline(pal().accent))
+                        .inner_margin(egui::Margin::same(PALETTE_PAD))
+                        .show(ui, |ui| {
+                            ui.set_width(width);
+                            ui.set_max_height(height);
+                            ui.label(
+                                RichText::new("tab complete  ·  ↑↓ pick  ·  enter run")
+                                    .color(pal().dim)
+                                    .small()
+                                    .monospace(),
+                            );
+                            egui::ScrollArea::vertical()
+                                .id_salt("slash_palette")
+                                .max_height((height - 28.0).max(8.0))
+                                .show(ui, |ui| {
+                                    // One line per command. A narrow window cuts
+                                    // the hint short (hover shows it) instead of
+                                    // wrapping it under the names (QA v0.1.111).
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                                    for (i, s) in suggestions.iter().enumerate() {
+                                        let selected = i == self.palette_i;
+                                        let row = format!("{:<22}  {}", s.label, s.hint);
+                                        let color = if selected {
+                                            look::pick()
+                                        } else {
+                                            look::value()
+                                        };
+                                        let resp = ui
+                                            .selectable_label(
+                                                selected,
+                                                RichText::new(row).color(color).monospace(),
+                                            )
+                                            .on_hover_text(&s.hint);
+                                        if resp.clicked() {
+                                            pick = Some(s.clone());
+                                        }
+                                    }
+                                });
+                        });
+                });
+        }
+        if let Some(s) = pick {
+            self.apply_suggestion(&s, true);
+        }
+    }
+
+    /// The command picker in the native looks: a rounded menu over the chat
+    /// box, one row per command (name, then what it does), the chosen row
+    /// filled with the accent like a macOS menu (Tobias 2026-12-04: the
+    /// monospace list was hard to read and pick from).
+    fn native_palette(
+        &self,
+        ctx: &egui::Context,
+        input: egui::Rect,
+        height: f32,
+        suggestions: &[crate::slash::Suggestion],
+    ) -> Option<crate::slash::Suggestion> {
+        const ROW_H: f32 = 28.0;
+        const NAME_W: f32 = 150.0;
+        let p = pal();
+        let mut pick = None;
         egui::Area::new(egui::Id::new("slash_palette_popup"))
             .order(egui::Order::Foreground)
-            .fixed_pos(egui::pos2(input.left(), input.top() - height - 4.0))
-            .show(ui.ctx(), |ui| {
+            // Pinned by its bottom edge just above the chat box, so it
+            // grows upwards and never covers what is being typed.
+            .pivot(egui::Align2::LEFT_BOTTOM)
+            .fixed_pos(egui::pos2(input.left(), input.top() - 6.0))
+            .show(ctx, |ui| {
                 egui::Frame::none()
-                    .fill(pal().shell)
-                    .stroke(hairline(pal().accent))
+                    .fill(p.shell)
+                    .stroke(hairline(mac::edge()))
+                    .rounding(10.0)
+                    .shadow(egui::epaint::Shadow {
+                        offset: egui::vec2(0.0, 4.0),
+                        blur: 16.0,
+                        spread: 0.0,
+                        color: egui::Color32::from_black_alpha(40),
+                    })
                     .inner_margin(egui::Margin::same(PALETTE_PAD))
                     .show(ui, |ui| {
-                        ui.set_width(width);
+                        ui.set_width(input.width() - 2.0 * PALETTE_PAD);
                         ui.set_max_height(height);
-                        ui.label(
-                            RichText::new("tab complete  ·  ↑↓ pick  ·  enter run")
-                                .color(pal().dim)
-                                .small()
-                                .monospace(),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.add_space(8.0);
+                            ui.label(
+                                native::words(
+                                    "Tab, Space or Return to use  ·  ↑ ↓ to choose",
+                                    p.dim,
+                                )
+                                .size(11.0),
+                            );
+                        });
+                        ui.add_space(2.0);
                         egui::ScrollArea::vertical()
                             .id_salt("slash_palette")
                             .max_height((height - 28.0).max(8.0))
                             .show(ui, |ui| {
-                                // One line per command. A narrow window cuts
-                                // the hint short (hover shows it) instead of
-                                // wrapping it under the names (QA v0.1.111).
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                                ui.spacing_mut().item_spacing.y = 0.0;
                                 for (i, s) in suggestions.iter().enumerate() {
                                     let selected = i == self.palette_i;
-                                    let row = format!("{:<22}  {}", s.label, s.hint);
-                                    let color = if selected {
-                                        look::pick()
+                                    let (rect, resp) = ui.allocate_exact_size(
+                                        egui::vec2(ui.available_width(), ROW_H),
+                                        egui::Sense::click(),
+                                    );
+                                    let (name_c, hint_c) = if selected {
+                                        (egui::Color32::WHITE, egui::Color32::WHITE)
                                     } else {
-                                        look::value()
+                                        (p.fg, p.dim)
                                     };
-                                    let resp = ui
-                                        .selectable_label(
-                                            selected,
-                                            RichText::new(row).color(color).monospace(),
+                                    if selected {
+                                        ui.painter().rect_filled(rect, 6.0, p.accent);
+                                    } else if resp.hovered() {
+                                        ui.painter().rect_filled(
+                                            rect,
+                                            6.0,
+                                            mac::tint(p.shell, p.fg, 0.06),
+                                        );
+                                    }
+                                    let painter = ui.painter().with_clip_rect(rect);
+                                    painter.text(
+                                        egui::pos2(rect.left() + 10.0, rect.center().y),
+                                        egui::Align2::LEFT_CENTER,
+                                        &s.label,
+                                        egui::FontId::proportional(13.0),
+                                        name_c,
+                                    );
+                                    let hint_x = rect.left() + 10.0 + NAME_W;
+                                    let job = egui::text::LayoutJob {
+                                        wrap: egui::text::TextWrapping::truncate_at_width(
+                                            (rect.right() - hint_x - 8.0).max(10.0),
+                                        ),
+                                        ..egui::text::LayoutJob::simple_singleline(
+                                            s.hint.clone(),
+                                            egui::FontId::proportional(12.0),
+                                            hint_c,
                                         )
-                                        .on_hover_text(&s.hint);
-                                    if resp.clicked() {
+                                    };
+                                    let galley = ui.fonts(|f| f.layout_job(job));
+                                    let y = rect.center().y - galley.size().y / 2.0;
+                                    painter.galley(egui::pos2(hint_x, y), galley, hint_c);
+                                    if resp.on_hover_text(&s.hint).clicked() {
                                         pick = Some(s.clone());
                                     }
                                 }
                             });
                     });
             });
-        if let Some(s) = pick {
-            self.apply_suggestion(&s, true);
-        }
+        pick
     }
 
     fn sync_tray(&mut self) {
@@ -4427,7 +4599,7 @@ fn cheat_sheet(ui: &mut egui::Ui) {
     cheat_line(ui, "MODE", "internet / RF / both");
     cheat_line(ui, "TOWER", "map pin in internet-radio");
     cheat_line(ui, "[tx] [ok]", "sent / delivered");
-    cheat_line(ui, "RF", "always plaintext");
+    cheat_line(ui, "RF", "rooms never encrypted");
     cheat_line(ui, "hub", "TLS to the map");
     cheat_line(ui, "close", "hides to the tray");
     cheat_line(ui, "quit", "stops station + beacon");
@@ -8728,7 +8900,7 @@ impl GuiApp {
             ui.add(
                 egui::TextEdit::singleline(&mut self.gps_port)
                     .margin(field_margin(ui))
-                    .desired_width(160.0)
+                    .desired_width(setup_text_w(ui, 0.0))
                     .hint_text(placeholder("empty = no GPS")),
             );
         });
@@ -8769,7 +8941,11 @@ impl GuiApp {
                 !self.mail_auto,
                 egui::TextEdit::singleline(&mut self.mail_gateway)
                     .margin(field_margin(ui))
-                    .desired_width(110.0)
+                    .desired_width(if look::mac() {
+                        setup_text_w(ui, 0.0)
+                    } else {
+                        110.0
+                    })
                     .hint_text(placeholder("e.g. TF101")),
             );
             if edit.changed() {
@@ -9209,10 +9385,18 @@ fn port_combo_ui(
     } else {
         value.clone()
     };
+    // Each port picker has a text box after it. On a Mac the two share
+    // the row, so the box never runs past the edge of its group.
+    let w = if look::mac() {
+        let pad = ui.spacing().button_padding.x * 2.0;
+        ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - pad).min(SETUP_PICK_W)
+    } else {
+        SETUP_PICK_W
+    };
     egui::ComboBox::from_id_salt(id)
         .icon(pick_icon)
         .selected_text(current)
-        .width(SETUP_PICK_W)
+        .width(w)
         .show_ui(ui, |ui| {
             for p in ports {
                 ui.selectable_value(value, p.name.clone(), &p.label);
@@ -10086,6 +10270,19 @@ pub(crate) fn group_short(line: &ChatLine, tone: crate::chat_line::FooterTone) -
     }
 }
 
+/// Selects characters `a..b` of the chat box and puts the keyboard there,
+/// so the next key types over them (`a == b` just moves the cursor).
+fn select_in_chat_input(ctx: &egui::Context, a: usize, b: usize) {
+    let id = egui::Id::new("chat_input");
+    let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+        egui::text::CCursor::new(a),
+        egui::text::CCursor::new(b),
+    )));
+    st.store(ctx, id);
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
 /// Rows the chat input grows to before it scrolls inside (#365 rc4: "about
 /// 4 to 6 lines").
 const INPUT_MAX_ROWS: usize = 5;
@@ -10135,6 +10332,21 @@ pub(crate) fn chat_input(
     } else {
         ui.add(edit)
     };
+    if draft.trim_start().starts_with('/') {
+        // Tab picks a command from the list, so it must not also move the
+        // keyboard to the next control (egui's Tab is checked first).
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                id,
+                egui::EventFilter {
+                    tab: true,
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    escape: false,
+                },
+            )
+        });
+    }
     if resp.changed() && !draft.is_ascii() {
         match egui::TextEdit::load_state(ui.ctx(), id) {
             Some(mut st) => {
@@ -10303,9 +10515,9 @@ fn channel_security(
     });
     bits.push(if hub_ok { "hub TLS" } else { "hub OFF" });
     bits.push(if unsigned_hf {
-        "RF plaintext (unsigned HF)"
+        "RF unencrypted (unsigned HF)"
     } else {
-        "RF plaintext"
+        "RF unencrypted"
     });
     (access, bits.join(" · "))
 }
