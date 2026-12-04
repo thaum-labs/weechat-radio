@@ -4059,7 +4059,7 @@ dependencies = [
 
 [[package]]
 name = "wcr"
-version = "1.0.28-rc7"
+version = "1.0.28-rc8"
 dependencies = [
  "anyhow",
  "argon2",
