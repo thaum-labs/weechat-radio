@@ -2869,7 +2869,8 @@ fn state_bar(ui: &mut egui::Ui, s: &StatusSnapshot) {
     );
 }
 
-/// The label column of the inspector's Grid square and Operator mode rows.
+/// The label column of the inspector's Operator mode row, level with the
+/// Setup values under it.
 const HEADER_KEY_W: f32 = 107.0;
 
 /// A bar of named parts, the width of the panel, with `active` filled in
@@ -2985,11 +2986,16 @@ fn station_header(ui: &mut egui::Ui, s: &StatusSnapshot) -> Option<Mode> {
         ui.painter().galley(at, galley.clone(), p.accent);
         ui.painter()
             .galley(at + egui::vec2(0.6, 0.0), galley, p.accent);
+        // The grid square on the callsign's line, so the panel still fits
+        // a small laptop without scrolling (Tobias 2026-12-03).
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(RichText::new(&s.grid).color(p.fg))
+                .on_hover_text("Grid square");
+        });
     });
     state_bar(ui, s);
     ui.add_space(2.0);
-    // The grid square, then the mode under it, both named on one label
-    // column (Tobias 2026-12-04).
+    // The mode under the grid square, named (Tobias 2026-12-04).
     let key = |ui: &mut egui::Ui, word: &str| {
         let (rect, _) =
             ui.allocate_exact_size(egui::vec2(HEADER_KEY_W, 20.0), egui::Sense::hover());
@@ -3001,11 +3007,6 @@ fn station_header(ui: &mut egui::Ui, s: &StatusSnapshot) -> Option<Mode> {
             p.dim,
         );
     };
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        key(ui, "Grid square");
-        ui.label(RichText::new(&s.grid).color(p.fg));
-    });
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.spacing_mut().interact_size.y = 20.0;
@@ -3496,12 +3497,19 @@ fn traffic_line(ui: &mut egui::Ui, s: &StatusSnapshot) {
     });
 }
 
-/// The Audio levels disclosure: open until the operator closes it
-/// (Tobias 2026-12-04, after rc5). True while open.
+/// The window height from which Audio levels starts open: below it the
+/// open sliders would make the station panel scroll.
+const AUDIO_OPEN_MIN_H: f32 = 780.0;
+
+/// The Audio levels disclosure: open by default (Tobias 2026-12-04, after
+/// rc5) when the window is tall enough for the panel not to scroll (his
+/// rule from the night before), closed on a smaller screen until the
+/// operator opens it. True while open.
 fn audio_levels_open(ui: &mut egui::Ui) -> bool {
     let p = pal();
     let id = egui::Id::new("wcr_audio_levels_open");
-    let mut open = ui.data(|d| d.get_temp::<bool>(id).unwrap_or(true));
+    let roomy = ui.ctx().screen_rect().height() >= AUDIO_OPEN_MIN_H;
+    let mut open = ui.data(|d| d.get_temp::<bool>(id).unwrap_or(roomy));
     ui.add_space(2.0);
     ui.spacing_mut().interact_size.y = 22.0;
     let inner = ui.horizontal(|ui| {
@@ -3799,17 +3807,18 @@ fn mail_gw_word(line: &str) -> &'static str {
     }
 }
 
-/// The mail gateway as its title over a bar of its four states (Tobias
+/// The mail gateway as a word and a bar of its four states (Tobias
 /// 2026-12-04, like the station state): Not asked, Asking, Ready and
 /// None heard, the current one filled in its colour. The full line is
 /// the hover tip.
 fn mail_gw_row(ui: &mut egui::Ui, line: &str) {
     let p = pal();
     let now = mail_gw_word(line);
-    let inner = ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = DUE_BAR_GAP;
-        ui.spacing_mut().interact_size.y = 18.0;
-        ui.label(RichText::new("Mail gateway").color(p.fg));
+    // Named in the Signal meters' word column, the bar beside it: one row,
+    // so the panel fits a small laptop without scrolling.
+    let inner = ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = 22.0;
+        meter_key(ui, "Gateway");
         segmented_bar(
             ui,
             &[
@@ -3820,7 +3829,7 @@ fn mail_gw_row(ui: &mut egui::Ui, line: &str) {
             ],
             now,
             22.0,
-            11.5,
+            11.0,
         );
     });
     let resp = ui.interact(
@@ -6076,6 +6085,14 @@ impl GuiApp {
     /// window puts the folders in a bar over the list, and the narrowest
     /// shows one pane at a time.
     fn paint_email(&mut self, ui: &mut egui::Ui) {
+        // modem73 draws its Email flat in its own colours (Tobias
+        // 2026-12-04); the native looks are unchanged by this.
+        look::set_modem73_mail(true);
+        self.paint_email_screen(ui);
+        look::set_modem73_mail(false);
+    }
+
+    fn paint_email_screen(&mut self, ui: &mut egui::Ui) {
         let mode = self
             .status
             .as_ref()
@@ -6088,15 +6105,24 @@ impl GuiApp {
             .unwrap_or(Preset::HfPoor);
         let full = ui.available_rect_before_wrap();
         let split = full.width() >= MAIL_SPLIT_W;
+        // modem73: no cards, the panes meet at thin lines like Station
+        // and Signal above them.
+        let gap = if m73() { 0.0 } else { MAIL_GAP };
+        let mut seams: Vec<f32> = Vec::new();
         let mut area = full;
         let gear = if full.width() >= MAIL_FOLDERS_W {
             let col =
                 egui::Rect::from_min_size(area.min, egui::vec2(MAIL_FOLDER_COL, area.height()));
-            area.min.x = col.right() + MAIL_GAP;
+            area.min.x = col.right() + gap;
+            seams.push(col.right());
             self.mail_folder_column(ui, col)
         } else {
             let bar = egui::Rect::from_min_size(area.min, egui::vec2(area.width(), MAIL_HEAD_H));
-            area.min.y = bar.bottom() + MAIL_GAP;
+            area.min.y = bar.bottom() + gap;
+            if m73() {
+                ui.painter()
+                    .hline(bar.x_range(), bar.bottom(), hairline(pal().line));
+            }
             self.mail_folder_bar(ui, bar)
         };
         if !self.mail_toast.is_empty() {
@@ -6125,13 +6151,19 @@ impl GuiApp {
             let list_w = (area.width() * 0.4).clamp(MAIL_LIST_MIN, MAIL_LIST_MAX);
             let list = egui::Rect::from_min_size(area.min, egui::vec2(list_w, area.height()));
             let pane =
-                egui::Rect::from_min_max(egui::pos2(list.right() + MAIL_GAP, area.top()), area.max);
+                egui::Rect::from_min_max(egui::pos2(list.right() + gap, area.top()), area.max);
+            seams.push(list.right());
             self.mail_list_pane(ui, list, mode);
             self.mail_right_pane(ui, pane, view, mode, preset, false);
         } else if view == MailPane::List {
             self.mail_list_pane(ui, area, mode);
         } else {
             self.mail_right_pane(ui, area, view, mode, preset, true);
+        }
+        if m73() {
+            for x in seams {
+                ui.painter().vline(x, full.y_range(), hairline(pal().line));
+            }
         }
         ui.advance_cursor_after_rect(full);
         if gear.clicked() {
@@ -6162,8 +6194,15 @@ impl GuiApp {
         let inner = rect.shrink(10.0);
         in_rect(ui, inner, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
+            if m73() {
+                ui.label(m73_label("FOLDERS"));
+                ui.add_space(8.0);
+            }
             if ui
-                .add_sized(egui::vec2(inner.width(), 32.0), mail_primary("✏ New mail"))
+                .add_sized(
+                    egui::vec2(inner.width(), 32.0),
+                    mail_primary(mail_word("✏ New mail", "+ new mail")),
+                )
                 .clicked()
             {
                 self.start_compose(String::new(), String::new());
@@ -6177,19 +6216,24 @@ impl GuiApp {
                     self.open_mail_folder(id);
                 }
             }
+            let foot_h = if m73() { 96.0 } else { 74.0 };
             let foot = egui::Rect::from_min_max(
-                egui::pos2(inner.left(), inner.bottom() - 74.0),
+                egui::pos2(inner.left(), inner.bottom() - foot_h),
                 inner.max,
             );
             in_rect(ui, foot, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
+                if m73() {
+                    ui.label(m73_label("ADDRESS"));
+                }
                 // Callsign and domain on two lines: the column is narrow.
                 let address = crate::mail::wcr_address(&self.callsign).replacen('@', "\n@", 1);
-                ui.add(egui::Label::new(RichText::new(address).color(pal().dim).size(11.0)).wrap())
+                let ink = if m73() { pal().orange } else { pal().dim };
+                ui.add(egui::Label::new(RichText::new(address).color(ink).size(11.0)).wrap())
                     .on_hover_text("Your mail address");
                 let gear = ui.add_sized(
                     egui::vec2(inner.width(), 26.0),
-                    hair_btn("⚙ Email settings", look::value()),
+                    hair_btn(mail_word("⚙ Email settings", "settings"), look::value()),
                 );
                 hover_tip(&gear, "Copy-to and the mail gateway");
                 gear
@@ -6214,10 +6258,13 @@ impl GuiApp {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(mail_primary("✏ New mail")).clicked() {
+                    if ui
+                        .add(mail_primary(mail_word("✏ New mail", "+ new mail")))
+                        .clicked()
+                    {
                         self.start_compose(String::new(), String::new());
                     }
-                    let gear = ui.add(hair_btn("⚙", look::value()));
+                    let gear = ui.add(hair_btn(mail_word("⚙", "settings"), look::value()));
                     hover_tip(&gear, "Email settings: Copy-to and the mail gateway");
                     gear
                 })
@@ -6236,14 +6283,30 @@ impl GuiApp {
         let check = mode == Mode::RadioPlus && self.mail_folder == "inbox";
         in_rect(ui, head.shrink2(egui::vec2(14.0, 0.0)), |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(
-                    RichText::new(folder_name(&self.mail_folder))
-                        .color(look::strong())
-                        .size(15.0),
-                );
+                if m73() {
+                    ui.label(m73_label(&folder_name(&self.mail_folder).to_uppercase()));
+                    if self.mail_folder == "inbox" && self.mail_unread > 0 {
+                        ui.label(
+                            RichText::new(format!("{} new", self.mail_unread))
+                                .color(M73_PLUS)
+                                .size(11.0),
+                        );
+                    }
+                } else {
+                    ui.label(
+                        RichText::new(folder_name(&self.mail_folder))
+                            .color(look::strong())
+                            .size(15.0),
+                    );
+                }
                 if check {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let b = ui.add(hair_btn("⟳ Check mail", look::value()));
+                        let (word, color) = if m73() {
+                            ("check mail", pal().orange)
+                        } else {
+                            ("⟳ Check mail", look::value())
+                        };
+                        let b = ui.add(hair_btn(word, color));
                         hover_tip(
                             &b,
                             "Ask the mail gateway over the radio which mail waits for you. Only the headers come back; Get pulls a mail in.",
@@ -6268,14 +6331,25 @@ impl GuiApp {
             let gw = self.mail_gateway_line();
             in_rect(ui, note.shrink2(egui::vec2(14.0, 0.0)), |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("Mail gateway: {gw}"))
-                                .color(pal().dim)
-                                .size(11.5),
-                        )
-                        .truncate(),
-                    );
+                    if m73() {
+                        ui.label(m73_label("MAIL GW"));
+                        ui.add_space(4.0);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(gw.to_lowercase()).color(pal().dim).size(11.5),
+                            )
+                            .truncate(),
+                        );
+                    } else {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("Mail gateway: {gw}"))
+                                    .color(pal().dim)
+                                    .size(11.5),
+                            )
+                            .truncate(),
+                        );
+                    }
                 });
             });
             top = note.bottom();
@@ -6510,21 +6584,39 @@ impl GuiApp {
                     );
                 }
             }
+            if !back && m73() {
+                ui.label(m73_label("MESSAGE"));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(hair_btn("🗑 Delete", pal().red)).clicked() {
+                if ui
+                    .add(hair_btn(mail_word("🗑 Delete", "delete"), pal().red))
+                    .clicked()
+                {
                     self.delete_mail(&row.id);
                 }
-                if row.folder == "inbox" && ui.add(hair_btn("↩ Reply", look::value())).clicked() {
+                if row.folder == "inbox"
+                    && ui
+                        .add(hair_btn(mail_word("↩ Reply", "reply"), look::value()))
+                        .clicked()
+                {
                     self.start_compose(row.from_addr.clone(), reply_subject(&row.subject));
                 }
-                if st.resend && ui.add(hair_btn("Re-send", pal().orange)).clicked() {
+                if st.resend
+                    && ui
+                        .add(hair_btn(mail_word("Re-send", "re-send"), pal().orange))
+                        .clicked()
+                {
                     self.start_compose(row.to_addr.clone(), row.subject.clone());
                     self.mail_body = row.body.clone();
                     self.mail_toast =
                         "New mail has it again. Check the address, then press Send.".into();
                     self.mail_toast_warn = false;
                 }
-                if st.retry && ui.add(hair_btn("Retry", pal().orange)).clicked() {
+                if st.retry
+                    && ui
+                        .add(hair_btn(mail_word("Retry", "retry"), pal().orange))
+                        .clicked()
+                {
                     self.retry_mail(row, preset);
                 }
             });
@@ -6552,9 +6644,13 @@ impl GuiApp {
             } else {
                 "New mail"
             };
-            ui.label(RichText::new(title).color(look::strong()).size(15.0));
+            if m73() {
+                ui.label(m73_label(&title.to_uppercase()));
+            } else {
+                ui.label(RichText::new(title).color(look::strong()).size(15.0));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let discard = ui.add(hair_btn("Discard", look::value()));
+                let discard = ui.add(hair_btn(mail_word("Discard", "discard"), look::value()));
                 hover_tip(&discard, "Throw this mail away");
                 if discard.clicked() && !self.mail_hold {
                     self.mail_to.clear();
@@ -6602,15 +6698,20 @@ impl GuiApp {
     /// the pane, the files, what sending costs, then Send and the padlock.
     fn paint_mail_compose(&mut self, ui: &mut egui::Ui, mode: Mode, preset: Preset) {
         ui.spacing_mut().item_spacing.y = 0.0;
+        let key_w = if m73() { 80.0 } else { MAIL_FIELD_KEY_W };
         for (label, hint, subject) in [("To", "name@example.com", false), ("Subject", "", true)] {
             ui.horizontal(|ui| {
                 ui.set_min_height(34.0);
                 ui.allocate_ui_with_layout(
-                    egui::vec2(MAIL_FIELD_KEY_W, 34.0),
+                    egui::vec2(key_w, 34.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        ui.set_min_width(MAIL_FIELD_KEY_W);
-                        ui.label(RichText::new(label).color(pal().dim));
+                        ui.set_min_width(key_w);
+                        if m73() {
+                            ui.label(m73_label(&label.to_uppercase()));
+                        } else {
+                            ui.label(RichText::new(label).color(pal().dim));
+                        }
                     },
                 );
                 let text = if subject {
@@ -6711,7 +6812,7 @@ impl GuiApp {
             .hline(r.x_range(), ui.cursor().top(), hairline(pal().line));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let send = ui.add_enabled(!blocked, mail_primary("Send"));
+            let send = ui.add_enabled(!blocked, mail_primary(mail_word("Send", "send")));
             if send.clicked() && !self.mail_hold && !blocked {
                 self.mail_toast.clear();
                 self.mail_confirm = Some(MailConfirm {
@@ -6731,9 +6832,9 @@ impl GuiApp {
                 let sealed = accepted && self.mail_sealed.unwrap_or(default_on);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (label, color) = if sealed {
-                        ("🔒 Encrypted", pal().accent)
+                        (mail_word("🔒 Encrypted", "🔒 encrypted"), pal().accent)
                     } else {
-                        ("🔓 Plain", look::value())
+                        (mail_word("🔓 Plain", "🔓 plain"), look::value())
                     };
                     let lock = ui.add(hair_btn(label, color));
                     let words = if sealed {
@@ -6899,37 +7000,6 @@ impl GuiApp {
             )
             .wrap(),
         );
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let who = row.from_addr.split('@').next().unwrap_or("");
-            mail_avatar(ui, who, if outgoing { p.purple } else { p.accent });
-            ui.add_space(4.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::Label::new(RichText::new(&row.from_addr).color(look::strong()))
-                            .truncate(),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let when = ui.label(
-                            RichText::new(local_day_time(row.ts))
-                                .color(p.dim)
-                                .size(11.5),
-                        );
-                        hover_tip(&when, local_stamp(row.ts));
-                    });
-                });
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("to {}", row.to_addr))
-                            .color(p.dim)
-                            .size(11.5),
-                    )
-                    .truncate(),
-                );
-            });
-        });
         // The mail's journey on one line, in local time.
         let mut steps: Vec<(i64, String)> = open
             .hops
@@ -6946,13 +7016,93 @@ impl GuiApp {
             steps.push((row.ts, "written".into()));
         }
         steps.sort_by_key(|(ts, _)| *ts);
-        if !steps.is_empty() {
-            let line = steps
-                .iter()
-                .map(|(ts, t)| format!("{} {t}", local_clock(*ts)))
-                .collect::<Vec<_>>()
-                .join("  ›  ");
-            ui.add(egui::Label::new(RichText::new(line).color(p.dim).size(11.5)).wrap());
+        if m73() {
+            // modem73: the header as key and value rows, like Station.
+            ui.add_space(4.0);
+            egui::Grid::new("m73_mail_head")
+                .num_columns(2)
+                .min_col_width(68.0)
+                .spacing(egui::vec2(12.0, 4.0))
+                .show(ui, |ui| {
+                    let key = |ui: &mut egui::Ui, k: &str| {
+                        ui.label(RichText::new(k).color(p.dim));
+                    };
+                    key(ui, "FROM");
+                    ui.label(RichText::new(&row.from_addr).color(p.purple));
+                    ui.end_row();
+                    key(ui, "TO");
+                    ui.label(RichText::new(&row.to_addr).color(p.fg));
+                    ui.end_row();
+                    key(ui, "DATE");
+                    let when = ui.label(RichText::new(local_day_time(row.ts)).color(p.fg));
+                    hover_tip(&when, local_stamp(row.ts));
+                    ui.end_row();
+                    if !steps.is_empty() {
+                        key(ui, "ROUTE");
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            let last = steps.len() - 1;
+                            for (n, (ts, t)) in steps.iter().enumerate() {
+                                // Held at a gateway gold, passed on cyan,
+                                // the last step green: modem73's colours.
+                                let color = if n == last {
+                                    p.green
+                                } else if t.starts_with("via ") {
+                                    p.call_cyan
+                                } else {
+                                    p.amber
+                                };
+                                if n > 0 {
+                                    ui.label(RichText::new("›").color(p.dim));
+                                }
+                                ui.label(
+                                    RichText::new(format!("{} {t}", local_clock(*ts))).color(color),
+                                );
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+        } else {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let who = row.from_addr.split('@').next().unwrap_or("");
+                mail_avatar(ui, who, if outgoing { p.purple } else { p.accent });
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(&row.from_addr).color(look::strong()))
+                                .truncate(),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let when = ui.label(
+                                RichText::new(local_day_time(row.ts))
+                                    .color(p.dim)
+                                    .size(11.5),
+                            );
+                            hover_tip(&when, local_stamp(row.ts));
+                        });
+                    });
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("to {}", row.to_addr))
+                                .color(p.dim)
+                                .size(11.5),
+                        )
+                        .truncate(),
+                    );
+                });
+            });
+            if !steps.is_empty() {
+                let line = steps
+                    .iter()
+                    .map(|(ts, t)| format!("{} {t}", local_clock(*ts)))
+                    .collect::<Vec<_>>()
+                    .join("  ›  ");
+                ui.add(egui::Label::new(RichText::new(line).color(p.dim).size(11.5)).wrap());
+            }
         }
         if st.key != "received" {
             ui.horizontal_wrapped(|ui| {
@@ -7339,8 +7489,12 @@ fn in_rect<R>(ui: &mut egui::Ui, rect: egui::Rect, add: impl FnOnce(&mut egui::U
     .inner
 }
 
-/// One pane of the Email screen: a card with the look's edge.
+/// One pane of the Email screen: a card with the look's edge. modem73
+/// draws none: its panes meet at the lines [`GuiApp::paint_email`] draws.
 fn mail_pane_frame(ui: &egui::Ui, rect: egui::Rect) {
+    if m73() {
+        return;
+    }
     let r = look::look().control_radius().max(4.0) + 2.0;
     ui.painter().rect(rect, r, pal().code, hairline(pal().line));
 }
@@ -7351,11 +7505,41 @@ fn mail_band_line(ui: &egui::Ui, band: egui::Rect) {
         .hline(band.x_range(), band.bottom(), hairline(pal().line));
 }
 
-/// The one strong button of the Email screen (New mail, Send).
+/// The one strong button of the Email screen (New mail, Send): filled in
+/// the native looks, an orange outline in modem73 (like its Send).
 fn mail_primary(label: &str) -> egui::Button<'_> {
+    if m73() {
+        return hair_btn(label, pal().orange);
+    }
     egui::Button::new(RichText::new(label).color(pal().on_accent))
         .fill(pal().accent)
         .stroke(Stroke::NONE)
+}
+
+/// The modem73 Email screen is on: drawn flat, in modem73's colours, its
+/// buttons in lower case.
+fn m73() -> bool {
+    look::look() == look::Look::Classic
+}
+
+/// A button's words: the native looks' or modem73's.
+fn mail_word(native: &'static str, modem73: &'static str) -> &'static str {
+    if m73() {
+        modem73
+    } else {
+        native
+    }
+}
+
+/// modem73's magenta, for unread counts and dots (`M_PLUS`).
+const M73_PLUS: Color32 = Color32::from_rgb(0xff, 0x4d, 0xff);
+
+/// A modem73 section heading: dim, small, letter-spaced (`FOLDERS`).
+fn m73_label(t: &str) -> RichText {
+    RichText::new(t)
+        .color(Color32::from_rgb(0x6e, 0x66, 0x6a))
+        .size(11.0)
+        .extra_letter_spacing(1.5)
 }
 
 /// A folder: its icon, name and unread count, filled when open.
@@ -7375,27 +7559,42 @@ fn mail_folder_row(
     } else if resp.hovered() {
         ui.painter().rect_filled(rect, r, with_opacity(p.fg, 0.06));
     }
-    let tone = if on { p.accent } else { p.dim };
-    paint_folder_icon(
-        ui.painter(),
-        rect.left_center() + egui::vec2(17.0, 0.0),
-        icon,
-        tone,
-    );
-    ui.painter().text(
-        rect.left_center() + egui::vec2(32.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        label,
-        FontId::proportional(13.0),
-        if on { look::strong() } else { p.fg },
-    );
+    if m73() {
+        // modem73 marks the open folder as it marks the open tab.
+        ui.painter().text(
+            rect.left_center() + egui::vec2(8.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            if on {
+                format!("> {label}")
+            } else {
+                format!("  {label}")
+            },
+            FontId::proportional(13.0),
+            if on { look::strong() } else { p.dim },
+        );
+    } else {
+        let tone = if on { p.accent } else { p.dim };
+        paint_folder_icon(
+            ui.painter(),
+            rect.left_center() + egui::vec2(17.0, 0.0),
+            icon,
+            tone,
+        );
+        ui.painter().text(
+            rect.left_center() + egui::vec2(32.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(13.0),
+            if on { look::strong() } else { p.fg },
+        );
+    }
     if count > 0 {
         ui.painter().text(
             rect.right_center() - egui::vec2(10.0, 0.0),
             egui::Align2::RIGHT_CENTER,
             count.to_string(),
             FontId::proportional(11.5),
-            p.accent,
+            if m73() { M73_PLUS } else { p.accent },
         );
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -7476,11 +7675,22 @@ fn mail_row(ui: &mut egui::Ui, r: &MailRowLook<'_>) -> MailRowAct {
     let left = rect.left() + 26.0;
     let right = rect.right() - 14.0;
     let (y1, y2, y3) = (rect.top() + 17.0, rect.top() + 38.0, rect.top() + 56.0);
-    if r.unread {
+    if m73() && r.selected {
+        ui.painter().text(
+            egui::pos2(rect.left() + 13.0, y1),
+            egui::Align2::CENTER_CENTER,
+            ">",
+            FontId::proportional(13.0),
+            p.purple,
+        );
+    } else if r.unread {
+        let dot = if m73() { M73_PLUS } else { p.accent };
         ui.painter()
-            .circle_filled(egui::pos2(rect.left() + 13.0, y1), 3.5, p.accent);
+            .circle_filled(egui::pos2(rect.left() + 13.0, y1), 3.5, dot);
     }
     let strong = if r.unread { look::strong() } else { p.fg };
+    // modem73 names a station or address in its peer lavender.
+    let who_ink = if m73() { p.purple } else { strong };
     // Line 1: who, and when (or Get for a waiting header).
     let mut end1 = right;
     if r.get {
@@ -7488,16 +7698,21 @@ fn mail_row(ui: &mut egui::Ui, r: &MailRowLook<'_>) -> MailRowAct {
             .scope(|ui| {
                 ui.spacing_mut().button_padding = egui::vec2(8.0, 0.0);
                 ui.spacing_mut().interact_size.y = 16.0;
-                ui.put(
-                    egui::Rect::from_min_max(
-                        egui::pos2(right - 48.0, y1 - 8.0),
-                        egui::pos2(right, y1 + 8.0),
-                    ),
-                    egui::Button::new(RichText::new("Get").color(p.accent).size(11.5))
-                        .fill(p.accent.gamma_multiply(0.16))
-                        .stroke(Stroke::NONE)
-                        .rounding(9.0),
-                )
+                let at = egui::Rect::from_min_max(
+                    egui::pos2(right - 48.0, y1 - 8.0),
+                    egui::pos2(right, y1 + 8.0),
+                );
+                if m73() {
+                    ui.put(at, hair_btn("get", p.call_cyan).rounding(0.0))
+                } else {
+                    ui.put(
+                        at,
+                        egui::Button::new(RichText::new("Get").color(p.accent).size(11.5))
+                            .fill(p.accent.gamma_multiply(0.16))
+                            .stroke(Stroke::NONE)
+                            .rounding(9.0),
+                    )
+                }
             })
             .inner;
         hover_tip(&get, "Pull this mail in over the radio through the gateway");
@@ -7512,16 +7727,30 @@ fn mail_row(ui: &mut egui::Ui, r: &MailRowLook<'_>) -> MailRowAct {
             p.dim,
         );
     }
-    let who = mail_line(ui, r.who, 13.5, strong, end1 - left);
+    let who = mail_line(ui, r.who, 13.5, who_ink, end1 - left);
     let at = egui::pos2(left, y1 - who.size().y / 2.0);
-    ui.painter().galley(at, who.clone(), strong);
+    ui.painter().galley(at, who.clone(), who_ink);
     if r.unread {
         // The UI font has no bold of its own here: twice, a hair apart.
-        ui.painter().galley(at + egui::vec2(0.5, 0.0), who, strong);
+        ui.painter().galley(at + egui::vec2(0.5, 0.0), who, who_ink);
     }
     // Line 2: the subject (and a clip), the chip at the right.
     let mut end2 = right;
-    if let Some((label, key)) = r.chip {
+    if let (Some((label, key)), true) = (r.chip, m73()) {
+        // modem73 tags a state in brackets, as Live chat does: [waiting].
+        let color = mail_chip_color(key);
+        let g = ui.fonts(|f| {
+            f.layout_no_wrap(
+                format!("[{}]", label.to_lowercase()),
+                FontId::proportional(11.5),
+                color,
+            )
+        });
+        let w = g.size().x;
+        ui.painter()
+            .galley(egui::pos2(right - w, y2 - g.size().y / 2.0), g, color);
+        end2 = right - w - 8.0;
+    } else if let Some((label, key)) = r.chip {
         let color = mail_chip_color(key);
         let g =
             ui.fonts(|f| f.layout_no_wrap(label.to_string(), FontId::proportional(11.0), color));
@@ -7537,16 +7766,20 @@ fn mail_row(ui: &mut egui::Ui, r: &MailRowLook<'_>) -> MailRowAct {
     } else {
         r.subject
     };
-    let clip = if r.files { 18.0 } else { 0.0 };
+    let (clip_word, clip) = match (r.files, m73()) {
+        (false, _) => ("", 0.0),
+        (true, false) => ("📎", 18.0),
+        (true, true) => ("[file]", 56.0),
+    };
     let g = mail_line(ui, subject, 13.0, strong, end2 - left - clip);
     let at = egui::pos2(left, y2 - g.size().y / 2.0);
     let w = g.size().x;
     ui.painter().galley(at, g, strong);
     if r.files {
         ui.painter().text(
-            egui::pos2(left + w + 5.0, y2),
+            egui::pos2(left + w + 6.0, y2),
             egui::Align2::LEFT_CENTER,
-            "📎",
+            clip_word,
             FontId::proportional(11.5),
             p.dim,
         );
@@ -7559,7 +7792,12 @@ fn mail_row(ui: &mut egui::Ui, r: &MailRowLook<'_>) -> MailRowAct {
                 egui::pos2(right - 52.0, y3 - 9.0),
                 egui::pos2(right, y3 + 9.0),
             ),
-            egui::Button::new(RichText::new("Delete").color(p.dim).size(11.5)).frame(false),
+            egui::Button::new(
+                RichText::new(mail_word("Delete", "del"))
+                    .color(if m73() { p.red } else { p.dim })
+                    .size(11.5),
+            )
+            .frame(false),
         );
         hover_tip(&del, "Delete this header: the mail stays at the gateway");
         act.deleted = del.clicked();
@@ -7616,6 +7854,21 @@ fn mail_avatar(ui: &mut egui::Ui, name: &str, color: Color32) {
 fn mail_file_card(ui: &mut egui::Ui, f: &crate::mail::FileView) -> Option<std::path::PathBuf> {
     let p = pal();
     let mut open = None;
+    if m73() {
+        // modem73: one line, FILE then the name, size and the button.
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.label(m73_label("FILE"));
+            ui.label(RichText::new(&f.name).color(p.accent));
+            ui.label(RichText::new(crate::proto::file::human_size(f.size)).color(p.dim));
+            if !f.path.is_empty() && ui.add(hair_btn("show in folder", p.purple)).clicked() {
+                open = std::path::Path::new(&f.path)
+                    .parent()
+                    .map(std::path::Path::to_path_buf);
+            }
+        });
+        return open;
+    }
     egui::Frame::none()
         .fill(p.bg)
         .stroke(hairline(p.line))
