@@ -1605,7 +1605,9 @@ impl GuiApp {
         }
         if text.starts_with('/') {
             self.chat.push(ChatLine::sys(
-                format!("▸ {text}"),
+                // "›", not "▸": the desktop UI fonts have no "▸" and
+                // drew an empty box (Tobias 2026-12-04).
+                format!("› {text}"),
                 self.active_channel.clone(),
             ));
         } else {
@@ -2345,9 +2347,39 @@ impl GuiApp {
                     } else {
                         ("Off by default", p.dim)
                     };
-                    let flip = card.row(ui, "Encryption", SetupRow::PLAIN, ENCRYPT_TIP, |ui, w| {
-                        row_button(ui, w, RichText::new(word).color(colour))
-                    });
+                    // With a direct chat open, its own padlock under the
+                    // default: a chat keeps its own setting, so "Off by
+                    // default" alone hid that this chat was encrypted
+                    // (Tobias 2026-12-04).
+                    let peer = self.active_channel.clone();
+                    let chat_note =
+                        (!peer.is_empty() && !peer.starts_with(['#', '&'])).then(|| {
+                            if s.sealed_for(&peer) {
+                                format!("This chat with {peer}: encrypted")
+                            } else {
+                                format!("This chat with {peer}: plain")
+                            }
+                        });
+                    let kind = if chat_note.is_some() {
+                        SetupRow::TALL
+                    } else {
+                        SetupRow::PLAIN
+                    };
+                    let flip =
+                        card.row(
+                            ui,
+                            "Encryption",
+                            kind,
+                            ENCRYPT_TIP,
+                            |ui, w| match &chat_note {
+                                Some(note) => {
+                                    let room = w - 2.0 * ui.spacing().button_padding.x;
+                                    let text = two_lines(ui, word, colour, note, room);
+                                    row_button(ui, w, text)
+                                }
+                                None => row_button(ui, w, RichText::new(word).color(colour)),
+                            },
+                        );
                     if flip.clicked() {
                         enc_cmd = Some(if on {
                             EncRow::Set(false)
@@ -2862,12 +2894,22 @@ fn state_bar(ui: &mut egui::Ui, s: &StatusSnapshot) {
         ("Waiting", p.amber),
         ("Sending", p.orange),
     ];
-    let resp = segmented_bar(ui, &parts, now, 24.0, 12.0);
+    // Room around and inside the bar (Tobias 2026-12-04, after rc6).
+    ui.add_space(STATE_BAR_PAD);
+    let resp = segmented_bar(ui, &parts, now, STATE_BAR_H, STATE_BAR_TEXT);
+    ui.add_space(STATE_BAR_PAD);
     hover_tip(
         &resp,
         "What the station is doing: Sending while the transmitter is keyed, Waiting while it holds off for a busy frequency, Receiving while a signal is on the channel, else Idle.",
     );
 }
+
+/// The space above and below the station state bar.
+const STATE_BAR_PAD: f32 = 5.0;
+/// The height and text size of the station state and mail gateway bars,
+/// kept the same so the two read as a pair.
+const STATE_BAR_H: f32 = 28.0;
+const STATE_BAR_TEXT: f32 = 12.0;
 
 /// The label column of the inspector's Operator mode row, level with the
 /// Setup values under it.
@@ -2941,6 +2983,108 @@ fn segmented_bar(
         }
     }
     resp
+}
+
+/// A padlock drawn as lines, `h` tall around `c`: the emoji lock is a
+/// blurred glyph in the desktop fonts (Tobias 2026-12-04). Open lifts
+/// the shackle off its right post.
+fn paint_padlock(painter: &egui::Painter, c: egui::Pos2, h: f32, open: bool, color: Color32) {
+    let w = h * 0.78;
+    let body = egui::Rect::from_min_max(
+        egui::pos2(c.x - w / 2.0, c.y - h / 2.0 + h * 0.42),
+        egui::pos2(c.x + w / 2.0, c.y + h / 2.0),
+    );
+    painter.rect_filled(body, h * 0.12, color);
+    let r = w * 0.31;
+    let lift = if open { h * 0.16 } else { 0.0 };
+    let top = body.top() - lift;
+    let stroke = Stroke::new((h * 0.13).max(1.2), color);
+    // The shackle: two posts and a half circle over them.
+    let mut pts = vec![egui::pos2(c.x - r, body.top())];
+    pts.push(egui::pos2(c.x - r, top - h * 0.12));
+    for i in 0..=12 {
+        let a = std::f32::consts::PI * (1.0 - i as f32 / 12.0);
+        pts.push(egui::pos2(c.x + r * a.cos(), top - h * 0.12 - r * a.sin()));
+    }
+    let right_end = if open { top - h * 0.12 } else { body.top() };
+    pts.push(egui::pos2(c.x + r, right_end));
+    painter.add(egui::Shape::line(pts, stroke));
+    // The keyhole, cut out of the body.
+    let hole = egui::pos2(c.x, body.center().y - h * 0.02);
+    painter.circle_filled(hole, (h * 0.09).max(1.0), pal().bg);
+}
+
+/// Spaces that leave room for a padlock in front of `word` in `font`.
+fn lock_room(ui: &egui::Ui, font: &FontId, word: &str) -> String {
+    let space = ui
+        .fonts(|f| f.layout_no_wrap(" ".into(), font.clone(), Color32::WHITE))
+        .size()
+        .x
+        .max(2.0);
+    let n = (LOCK_ROOM / space).ceil() as usize;
+    format!("{}{word}", " ".repeat(n))
+}
+
+/// The room a padlock takes before its word, gap included.
+const LOCK_ROOM: f32 = 17.0;
+
+/// A button whose word follows a drawn padlock: `make` builds the button
+/// from the spaced label, the padlock is painted in its gap.
+fn lock_button<'a>(
+    ui: &mut egui::Ui,
+    word: &str,
+    open: bool,
+    color: Color32,
+    make: impl FnOnce(String) -> egui::Button<'a>,
+) -> egui::Response {
+    let font = if m73() {
+        egui::TextStyle::Monospace.resolve(ui.style())
+    } else {
+        egui::TextStyle::Button.resolve(ui.style())
+    };
+    let label = lock_room(ui, &font, word);
+    let resp = ui.add(make(label));
+    let x = resp.rect.left() + ui.spacing().button_padding.x + 6.0;
+    paint_padlock(
+        ui.painter(),
+        egui::pos2(x, resp.rect.center().y),
+        12.0,
+        open,
+        color,
+    );
+    resp
+}
+
+/// A label that leads with a drawn padlock (a chat line about keys, or
+/// "Encrypted over the radio"), centred or not.
+fn lock_label(ui: &mut egui::Ui, text: &str, size: f32, open: bool, color: Color32, ink: Color32) {
+    // Laid out by hand: a label drops leading room on a centred, wrapped
+    // line, so the padlock would sit on the first letter.
+    let wrap = (ui.available_width() - LOCK_ROOM).max(40.0);
+    let galley = ui.fonts(|f| f.layout(text.to_string(), FontId::proportional(size), ink, wrap));
+    let size_all = egui::vec2(LOCK_ROOM + galley.size().x, galley.size().y);
+    let (rect, _) = ui.allocate_exact_size(size_all, egui::Sense::hover());
+    let first_row_h = galley.rows.first().map_or(size, |r| r.rect.height());
+    paint_padlock(
+        ui.painter(),
+        egui::pos2(rect.left() + 6.0, rect.top() + first_row_h / 2.0),
+        size * 0.95,
+        open,
+        color,
+    );
+    ui.painter()
+        .galley(egui::pos2(rect.left() + LOCK_ROOM, rect.top()), galley, ink);
+}
+
+/// A line from the station that starts with a padlock emoji: the emoji
+/// (closed or open) and the words after it.
+fn split_lock(text: &str) -> Option<(bool, &str)> {
+    if let Some(rest) = text.strip_prefix('\u{1f512}') {
+        Some((false, rest.trim_start()))
+    } else {
+        text.strip_prefix('\u{1f513}')
+            .map(|rest| (true, rest.trim_start()))
+    }
 }
 
 /// A mode in plain words for the inspector ("Internet radio"); the
@@ -3807,35 +3951,25 @@ fn mail_gw_word(line: &str) -> &'static str {
     }
 }
 
-/// The mail gateway as a word and a bar of its four states (Tobias
-/// 2026-12-04, like the station state): Not asked, Asking, Ready and
-/// None heard, the current one filled in its colour. The full line is
-/// the hover tip.
+/// The mail gateway as a bar of its four states (Tobias 2026-12-04, like
+/// the station state): Not asked, Asking, Ready and None heard, the
+/// current one filled in its colour. The same size as the station state
+/// bar, under its own heading. The full line is the hover tip.
 fn mail_gw_row(ui: &mut egui::Ui, line: &str) {
     let p = pal();
     let now = mail_gw_word(line);
-    // Named in the Signal meters' word column, the bar beside it: one row,
-    // so the panel fits a small laptop without scrolling.
-    let inner = ui.horizontal(|ui| {
-        ui.spacing_mut().interact_size.y = 22.0;
-        meter_key(ui, "Gateway");
-        segmented_bar(
-            ui,
-            &[
-                ("Not asked", p.dim),
-                ("Asking", p.purple),
-                ("Ready", p.green),
-                ("None heard", p.orange),
-            ],
-            now,
-            22.0,
-            11.0,
-        );
-    });
-    let resp = ui.interact(
-        inner.response.rect,
-        ui.id().with("mail_gw_bar"),
-        egui::Sense::hover(),
+    inspector_group(ui, "Mail gateway");
+    let resp = segmented_bar(
+        ui,
+        &[
+            ("Not asked", p.dim),
+            ("Asking", p.purple),
+            ("Ready", p.green),
+            ("None heard", p.orange),
+        ],
+        now,
+        STATE_BAR_H,
+        STATE_BAR_TEXT,
     );
     hover_tip(
         &resp,
@@ -6170,7 +6304,7 @@ impl GuiApp {
             self.mail_settings = !self.mail_settings;
         }
         if self.mail_settings {
-            self.paint_mail_settings(ui, gear.rect);
+            self.paint_mail_settings(ui);
         }
         if let Some(confirm) = self.mail_confirm.clone() {
             self.paint_mail_confirm(ui, &confirm, mode, preset);
@@ -6832,11 +6966,15 @@ impl GuiApp {
                 let sealed = accepted && self.mail_sealed.unwrap_or(default_on);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (label, color) = if sealed {
-                        (mail_word("🔒 Encrypted", "🔒 encrypted"), pal().accent)
+                        (mail_word("Encrypted", "encrypted"), pal().accent)
                     } else {
-                        (mail_word("🔓 Plain", "🔓 plain"), look::value())
+                        (mail_word("Plain", "plain"), look::value())
                     };
-                    let lock = ui.add(hair_btn(label, color));
+                    let lock = lock_button(ui, label, !sealed, color, |l| {
+                        egui::Button::new(RichText::new(l).color(color).monospace())
+                            .fill(btn_fill())
+                            .stroke(btn_stroke(color))
+                    });
                     let words = if sealed {
                         crate::mail::seal::words::honest(&gateway)
                     } else {
@@ -6864,8 +7002,8 @@ impl GuiApp {
         }
     }
 
-    /// Copy-to and the mail gateway, under the gear, out of the main view.
-    fn paint_mail_settings(&mut self, ui: &mut egui::Ui, gear: egui::Rect) {
+    /// Copy-to and the mail gateway, in a modal opened by the gear.
+    fn paint_mail_settings(&mut self, ui: &mut egui::Ui) {
         self.take_copy_reply();
         let busy = self.copy_rx.is_some();
         let gateway = self
@@ -6884,97 +7022,83 @@ impl GuiApp {
                     now
                 }
             });
-        let mut close = false;
-        egui::Area::new(egui::Id::new("mail_settings"))
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::RIGHT_TOP)
-            .fixed_pos(gear.right_bottom() + egui::vec2(0.0, 6.0))
+        // A modal in the middle of the window, like every other one
+        // (Tobias 2026-12-04).
+        let mut open = true;
+        let p = pal();
+        egui::Window::new("Email settings")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            // The look's own window frame: border and shadow, like Software.
             .show(ui.ctx(), |ui| {
-                egui::Frame::none()
-                    .fill(pal().shell)
-                    .stroke(hairline(look::value()))
-                    .inner_margin(egui::Margin::same(10.0))
-                    .show(ui, |ui| {
-                        ui.set_width(440.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("⚙ Email settings")
-                                    .color(look::value())
-                                    .monospace(),
-                            );
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui.add(hair_btn("x", pal().dim)).clicked() {
-                                        close = true;
-                                    }
-                                },
-                            );
-                        });
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Copy-to: a copy of every mail you send and get")
-                                .color(pal().dim)
-                                .monospace(),
+                ui.set_width(MAIL_SETTINGS_W);
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
+                ui.label(RichText::new("Copy-to").color(look::strong()));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "A copy of every mail you send and get goes to this address. Leave it empty to turn copies off.",
+                        )
+                        .color(p.dim)
+                        .size(12.0),
+                    )
+                    .wrap(),
+                );
+                // Two rows of a field and its button, the buttons one size.
+                let field_w = MAIL_SETTINGS_W - MAIL_SETTINGS_BTN_W - 8.0;
+                let btn = egui::vec2(MAIL_SETTINGS_BTN_W, ui.spacing().interact_size.y);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.copy_addr)
+                            .margin(field_margin(ui))
+                            .desired_width(field_w)
+                            .hint_text(placeholder("name@example.com")),
+                    );
+                    if ui.add_sized(btn, hair_btn("Save", look::value())).clicked() && !busy {
+                        let body =
+                            serde_json::json!({ "address": self.copy_addr.trim() }).to_string();
+                        self.copy_note = "Asking the hub…".into();
+                        self.copy_rx = Some(spawn_copy_call(false, body));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.copy_code)
+                            .margin(field_margin(ui))
+                            .desired_width(field_w)
+                            .hint_text(placeholder("Code from the mail the hub sends")),
+                    );
+                    if ui.add_sized(btn, hair_btn("Confirm", p.orange)).clicked() && !busy {
+                        let body =
+                            serde_json::json!({ "code": self.copy_code.trim() }).to_string();
+                        self.copy_note = "Asking the hub…".into();
+                        self.copy_rx = Some(spawn_copy_call(true, body));
+                    }
+                });
+                let state = if self.copy_state.is_empty() {
+                    String::new()
+                } else {
+                    format!("Copy-to is {}.", self.copy_state)
+                };
+                for line in [state, self.copy_note.clone()] {
+                    if !line.is_empty() {
+                        ui.add(
+                            egui::Label::new(RichText::new(line).color(p.dim).size(12.0)).wrap(),
                         );
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.copy_addr)
-                                    .margin(field_margin(ui))
-                                    .desired_width(200.0)
-                                    .hint_text(placeholder("address, empty = off"))
-                                    .font(FontId::monospace(13.0)),
-                            );
-                            if ui.add(hair_btn("save", look::value())).clicked() && !busy {
-                                let body = serde_json::json!({ "address": self.copy_addr.trim() })
-                                    .to_string();
-                                self.copy_note = "Asking the hub…".into();
-                                self.copy_rx = Some(spawn_copy_call(false, body));
-                            }
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.copy_code)
-                                    .margin(field_margin(ui))
-                                    .desired_width(70.0)
-                                    .hint_text(placeholder("code"))
-                                    .font(FontId::monospace(13.0)),
-                            );
-                            if ui.add(hair_btn("confirm", pal().orange)).clicked() && !busy {
-                                let body = serde_json::json!({ "code": self.copy_code.trim() })
-                                    .to_string();
-                                self.copy_note = "Asking the hub…".into();
-                                self.copy_rx = Some(spawn_copy_call(true, body));
-                            }
-                        });
-                        if !self.copy_state.is_empty() {
-                            ui.label(
-                                RichText::new(format!("copy-to: {}", self.copy_state))
-                                    .color(pal().dim)
-                                    .small()
-                                    .monospace(),
-                            );
-                        }
-                        if !self.copy_note.is_empty() {
-                            ui.label(
-                                RichText::new(&self.copy_note)
-                                    .color(pal().dim)
-                                    .small()
-                                    .monospace(),
-                            );
-                        }
-                        if let Some(gw) = &gateway {
-                            ui.add_space(6.0);
-                            ui.label(RichText::new("Mail gateway").color(pal().dim).monospace());
-                            ui.label(RichText::new(gw).color(pal().fg).monospace());
-                            ui.label(
-                                RichText::new("Change it in Setup.")
-                                    .color(pal().dim)
-                                    .small()
-                                    .monospace(),
-                            );
-                        }
-                    });
+                    }
+                }
+                if let Some(gw) = &gateway {
+                    ui.add_space(4.0);
+                    ui.separator();
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Mail gateway").color(look::strong()));
+                    ui.label(RichText::new(gw).color(p.fg));
+                    ui.label(RichText::new("Change it in Setup.").color(p.dim).size(12.0));
+                }
             });
-        if close {
+        if !open {
             self.mail_settings = false;
         }
     }
@@ -7121,11 +7245,7 @@ impl GuiApp {
             ui.add(egui::Label::new(RichText::new(&st.reason).color(color).size(11.5)).wrap());
         }
         if open.sealed {
-            ui.label(
-                RichText::new("🔒 Encrypted over the radio")
-                    .color(p.dim)
-                    .size(11.5),
-            );
+            lock_label(ui, "Encrypted over the radio", 11.5, false, p.green, p.dim);
         }
         ui.add_space(4.0);
         let r = ui.max_rect();
@@ -7423,6 +7543,9 @@ const MAIL_HEAD_H: f32 = 48.0;
 const MAIL_ROW_H: f32 = 70.0;
 /// The label column of New mail's To and Subject.
 const MAIL_FIELD_KEY_W: f32 = 64.0;
+/// The Email settings modal's width, and its buttons' (Save, Confirm).
+const MAIL_SETTINGS_W: f32 = 420.0;
+const MAIL_SETTINGS_BTN_W: f32 = 84.0;
 
 /// The folders, with the icon each shows.
 const MAIL_FOLDERS: [(&str, FolderIcon, &str); 3] = [
