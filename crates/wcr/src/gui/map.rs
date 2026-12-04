@@ -6,6 +6,7 @@
 //! beside it opens a direct chat. The 24-hour replay and the stats stay on
 //! the website, one link away.
 
+use super::icons::{self, Icon};
 use super::{hair_btn, hairline, look, pal, CenterView, GuiApp};
 use crate::status::StatusSnapshot;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, TextureHandle};
@@ -432,7 +433,8 @@ fn ago(secs: i64) -> String {
 
 /// The corner of the map and its list: square in modem73, like its boxes.
 fn map_radius() -> f32 {
-    if super::m73() {
+    // macOS: the map runs edge to edge under the toolbar (Mac polish).
+    if super::m73() || look::mac() {
         0.0
     } else {
         look::look().control_radius().max(4.0) + 2.0
@@ -461,7 +463,7 @@ impl GuiApp {
             self.map.zoom = if me.is_some() { HOME_ZOOM } else { 5 };
         }
         let full = ui.available_rect_before_wrap();
-        let gap = 12.0;
+        let gap = if look::mac() { 0.0 } else { 12.0 };
         let list = full.width() >= LIST_MIN_PANE_W;
         let map_rect = if list {
             Rect::from_min_max(
@@ -545,13 +547,16 @@ impl GuiApp {
         }
 
         // Buttons in the top right corner: zoom and back to our station.
-        let bw = 30.0;
-        let pad = 10.0;
+        // macOS: one floating group of three, split by hairlines.
+        let mac = look::mac();
+        let bw = if mac { 34.0 } else { 30.0 };
+        let pad = if mac { 14.0 } else { 10.0 };
+        let step_y = if mac { bw } else { bw + 6.0 };
         let button = |i: usize| {
             Rect::from_min_size(
                 egui::pos2(
                     rect.right() - pad - bw,
-                    rect.top() + pad + i as f32 * (bw + 6.0),
+                    rect.top() + pad + i as f32 * step_y,
                 ),
                 egui::vec2(bw, bw),
             )
@@ -721,7 +726,28 @@ impl GuiApp {
         }
 
         // The buttons, drawn over the map.
+        if mac {
+            let n = if me.is_some() { 3 } else { 2 };
+            let group = button(0).union(button(n - 1));
+            mac_float(&painter, group);
+            let icons = [Icon::Plus, Icon::Minus, Icon::Locate];
+            for (i, icon) in icons.iter().enumerate().take(n) {
+                let b = button(i);
+                if i > 0 {
+                    painter.hline(
+                        b.x_range().shrink(6.0),
+                        b.top(),
+                        hairline(super::mac::edge()),
+                    );
+                }
+                icons::paint(&painter, b.shrink(9.0), *icon, p.fg);
+            }
+            mac_legend(&painter, rect, dark);
+        }
         for (i, (word, _)) in controls.iter().enumerate() {
+            if mac {
+                break;
+            }
             if i == 2 && me.is_none() {
                 continue;
             }
@@ -738,7 +764,13 @@ impl GuiApp {
         // Credit the map data, as the tiles' licence asks.
         let credit = "© OpenStreetMap © CARTO";
         let g = ui.fonts(|f| f.layout_no_wrap(credit.into(), FontId::proportional(10.0), p.dim));
-        let at = egui::pos2(rect.left() + 8.0, rect.bottom() - 8.0 - g.size().y);
+        // macOS: bottom right, since the legend sits bottom left.
+        let x = if mac {
+            rect.right() - 8.0 - g.size().x
+        } else {
+            rect.left() + 8.0
+        };
+        let at = egui::pos2(x, rect.bottom() - 8.0 - g.size().y);
         painter.rect_filled(
             Rect::from_min_size(at, g.size()).expand2(egui::vec2(5.0, 2.0)),
             3.0,
@@ -757,7 +789,9 @@ impl GuiApp {
             );
             painter.galley(at, g, p.fg);
         }
-        painter.rect_stroke(rect, r, hairline(p.line));
+        if !mac {
+            painter.rect_stroke(rect, r, hairline(p.line));
+        }
     }
 
     /// The stations beside the map. Returns a call to open a chat with.
@@ -771,9 +805,20 @@ impl GuiApp {
         let p = pal();
         let rect = ui.max_rect();
         let r = map_radius();
-        ui.painter().rect(rect, r, p.code, hairline(p.line));
+        if look::mac() {
+            // A plain pane beside the map, split from it by a hairline.
+            ui.painter().rect_filled(rect, 0.0, p.bg);
+            ui.painter()
+                .vline(rect.left(), rect.y_range(), hairline(p.line));
+        } else {
+            ui.painter().rect(rect, r, p.code, hairline(p.line));
+        }
         let mut chat = None;
-        let inner = rect.shrink2(egui::vec2(14.0, 12.0));
+        let inner = if look::mac() {
+            rect.shrink2(egui::vec2(16.0, 14.0))
+        } else {
+            rect.shrink2(egui::vec2(14.0, 12.0))
+        };
         ui.allocate_new_ui(
             egui::UiBuilder::new()
                 .max_rect(inner)
@@ -820,8 +865,23 @@ impl GuiApp {
                         }
                     });
                 ui.add_space(6.0);
-                if ui
-                    .add(hair_btn("Replay and stats on the website", p.accent))
+                let site = if look::mac() {
+                    egui::Button::new(RichText::new("Replay and stats on the website").color(p.accent))
+                        .frame(false)
+                } else {
+                    hair_btn("Replay and stats on the website", p.accent)
+                };
+                let link = ui.add(site);
+                if look::mac() {
+                    // The outward arrow macOS puts on a link that leaves the app.
+                    let r = link.rect;
+                    let at = egui::Rect::from_min_size(
+                        egui::pos2(r.right() + 2.0, r.center().y - 6.5),
+                        egui::vec2(13.0, 13.0),
+                    );
+                    icons::paint(ui.painter(), at, Icon::External, p.accent);
+                }
+                if link
                     .on_hover_text("The website's map has the 24-hour replay, the bands and the hubs.")
                     .clicked()
                 {
@@ -1012,6 +1072,58 @@ impl GuiApp {
     pub(super) fn open_map(&mut self) {
         self.center = CenterView::Map;
         self.leave_setup();
+    }
+}
+
+/// The macOS map's floating card: white (or dark grey) with a soft shadow.
+fn mac_float(painter: &egui::Painter, r: Rect) {
+    let p = pal();
+    let fill = if p.dark {
+        Color32::from_rgb(0x2c, 0x2c, 0x2e)
+    } else {
+        Color32::WHITE
+    };
+    let shadow = egui::epaint::Shadow {
+        offset: egui::vec2(0.0, 2.0),
+        blur: 10.0,
+        spread: 0.0,
+        color: Color32::from_black_alpha(if p.dark { 110 } else { 36 }),
+    };
+    let round = (r.width().min(r.height()) / 2.0).min(10.0);
+    painter.add(shadow.as_shape(r, round));
+    painter.rect(r, round, fill, hairline(super::mac::edge()));
+}
+
+/// The macOS map's key to the dot colours, as a pill at the bottom left.
+fn mac_legend(painter: &egui::Painter, map: Rect, dark: bool) {
+    let p = pal();
+    let font = FontId::proportional(12.0);
+    let items = ["radio", "radio-plus", "internet-radio", "internet"];
+    let galleys: Vec<_> = items
+        .iter()
+        .map(|m| painter.layout_no_wrap(mode_name(m).to_string(), font.clone(), p.fg))
+        .collect();
+    let (dot, gap, pad) = (8.0, 14.0, 12.0);
+    let w: f32 = galleys.iter().map(|g| dot + 6.0 + g.size().x).sum::<f32>()
+        + gap * (items.len() - 1) as f32
+        + pad * 2.0;
+    let h = 28.0;
+    let r = Rect::from_min_size(
+        egui::pos2(map.left() + 14.0, map.bottom() - 14.0 - h),
+        egui::vec2(w, h),
+    );
+    mac_float(painter, r);
+    let mut x = r.left() + pad;
+    for (m, g) in items.iter().zip(galleys) {
+        painter.circle_filled(
+            egui::pos2(x + dot / 2.0, r.center().y),
+            dot / 2.0,
+            mode_color(m, dark),
+        );
+        x += dot + 6.0;
+        let gw = g.size().x;
+        painter.galley(egui::pos2(x, r.center().y - g.size().y / 2.0), g, p.fg);
+        x += gw + gap;
     }
 }
 

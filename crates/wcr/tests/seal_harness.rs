@@ -544,7 +544,7 @@ async fn the_receiver_without_encryption_is_told_its_replies_go_plain() {
                 .any(|l| l.contains(&format!("\u{1f512} {SECRET}")))
                 && lines
                     .iter()
-                    .any(|l| l.contains("Your replies still go as plain text"))
+                    .any(|l| l.contains("Your replies still go unencrypted"))
         })
         .await;
     pair.clients[1]
@@ -574,9 +574,7 @@ async fn the_receiver_without_encryption_is_told_its_replies_go_plain() {
         "A's sealed text went on the air in the clear{trace}"
     );
     assert_eq!(
-        b_lines
-            .matches("Your replies still go as plain text")
-            .count(),
+        b_lines.matches("Your replies still go unencrypted").count(),
         1,
         "the note shows once\n{b_lines}"
     );

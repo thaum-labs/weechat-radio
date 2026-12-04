@@ -25,7 +25,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 mod emoji_names;
+mod icons;
 mod look;
+mod mac;
 mod map;
 mod modem73;
 mod native;
@@ -58,7 +60,13 @@ pub fn run() -> Result<()> {
             .with_title(&app_window_title())
             .with_icon(icon)
             // Files dropped on the window go to the open direct chat.
-            .with_drag_and_drop(true),
+            .with_drag_and_drop(true)
+            // macOS: the window's own buttons sit over our sidebar and the
+            // toolbar takes the title bar's row (macOS 26 layout, Mac
+            // polish 2026-12). Every screen leaves room for them.
+            .with_fullsize_content_view(cfg!(target_os = "macos"))
+            .with_titlebar_shown(!cfg!(target_os = "macos"))
+            .with_title_shown(!cfg!(target_os = "macos")),
         // Ignore previously saved huge sizes so the default above always applies.
         persist_window: false,
         ..Default::default()
@@ -790,6 +798,10 @@ struct GuiApp {
     mail_toast_warn: bool,
     mail_notice: String,
     mail_open: Option<crate::mail::MailView>,
+    /// Rooms whose one-line note (macOS look) the operator closed.
+    hint_closed: std::collections::HashSet<String>,
+    /// macOS On air: which kinds of frame show (All, Chat, Beacons, Mail).
+    traffic_filter: usize,
     /// The compose form is open (New, Reply, Re-send or a dropped file).
     mail_compose: bool,
     /// The Email settings panel under the gear is open.
@@ -951,6 +963,8 @@ impl GuiApp {
             mail_toast_warn: false,
             mail_notice: String::new(),
             mail_open: None,
+            hint_closed: Default::default(),
+            traffic_filter: 0,
             mail_compose: false,
             mail_settings: false,
             mail_rows: Vec::new(),
@@ -2268,10 +2282,13 @@ impl eframe::App for GuiApp {
         }
 
         if self.layout == modem73::Layout::Modem73 {
+            mac::title_strip(ctx, look::MODEM73.bg, look::MODEM73.dim);
             self.update_modem73(ctx, &suggestions, enter);
             return;
         }
-
+        if !look::mac() {
+            mac::title_strip(ctx, pal().topbar, pal().dim);
+        }
         self.update_native(ctx, &suggestions, enter);
     }
 }
@@ -2436,7 +2453,7 @@ impl GuiApp {
                             if s.sealed_for(&peer) {
                                 format!("This chat with {peer}: encrypted")
                             } else {
-                                format!("This chat with {peer}: plain")
+                                format!("This chat with {peer}: unencrypted")
                             }
                         });
                     let kind = if chat_note.is_some() {
@@ -2606,9 +2623,28 @@ impl GuiApp {
 
     /// The setup page: Save and start bar and the form (first run, or the
     /// setup link). Both layouts show it.
+    /// Setup's Save and start: write wcr.toml, then start the station, or
+    /// restart it when Setup was opened on a running station.
+    fn save_and_start(&mut self, reopened: bool) {
+        self.save_setup();
+        if self.error.is_empty() {
+            if reopened {
+                // The node reads wcr.toml at start: restart it on the new path.
+                self.stop_station();
+                self.show_setup = false;
+            }
+            self.auto_started = true;
+            self.start_station();
+        }
+    }
+
     fn paint_setup(&mut self, ctx: &egui::Context, fill: Color32) {
         self.poll_hardware_probe();
         let reopened = self.configured();
+        if look::mac() {
+            self.mac_setup(ctx, reopened);
+            return;
+        }
         // Save and start stays on screen however long the form is (#232).
         egui::TopBottomPanel::bottom("setup_actions")
             .frame(chrome(fill))
@@ -2629,16 +2665,7 @@ impl GuiApp {
                         )
                         .clicked()
                     {
-                        self.save_setup();
-                        if self.error.is_empty() {
-                            if reopened {
-                                // The node reads wcr.toml at start: restart it on the new path.
-                                self.stop_station();
-                                self.show_setup = false;
-                            }
-                            self.auto_started = true;
-                            self.start_station();
-                        }
+                        self.save_and_start(reopened);
                     }
                     if reopened
                         && ui
@@ -2912,6 +2939,8 @@ const SETUP_KEY_W: f32 = 86.0;
 /// Room inside the Setup card: before the keys, and after the values
 /// (whose own padding carries the chevrons in from the edge).
 const SETUP_PAD: f32 = 12.0;
+/// Width of a button beside a Setup field on a Mac (Detect).
+const SETUP_BTN_W: f32 = 84.0;
 const SETUP_PAD_RIGHT: f32 = 3.0;
 /// A Setup switch (Tower, BT fast), and the room it takes from the words
 /// beside it.
@@ -2948,6 +2977,8 @@ fn inspector_group(ui: &mut egui::Ui, title: &str) {
 }
 
 /// A warning in the inspector, in the small print of the Setup rows.
+/// macOS: a short card with a warning sign; the words in brackets (the
+/// raw error) move to its hover tip.
 fn inspector_warning(ui: &mut egui::Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).color(pal().orange).size(11.0));
 }
@@ -4159,6 +4190,11 @@ fn pick_icon(
     _open: bool,
     _side: egui::AboveOrBelow,
 ) {
+    if look::mac() {
+        // The blue pop-up mark, as on the station inspector's rows.
+        mac::popup_mark(ui.painter(), rect.center());
+        return;
+    }
     paint_pick_arrow(ui.painter(), rect, visuals.fg_stroke.color);
 }
 
@@ -4258,7 +4294,21 @@ const SETUP_PICK_W: f32 = 220.0;
 
 /// A device row's text box: 160 wide, narrower only when the column is.
 fn setup_box_w(ui: &egui::Ui) -> f32 {
+    if look::mac() {
+        // macOS: fields fill their grouped box.
+        return (ui.available_width() - field_margin(ui).sum().x).max(80.0);
+    }
     (ui.available_width() - 8.0).clamp(80.0, 160.0)
+}
+
+/// Width of a Setup text box with `beside` points of buttons after it:
+/// 160 in most looks, the rest of the row on a Mac.
+fn setup_text_w(ui: &egui::Ui, beside: f32) -> f32 {
+    if look::mac() {
+        (ui.available_width() - beside - field_margin(ui).sum().x).max(80.0)
+    } else {
+        160.0
+    }
 }
 
 /// A Setup note under the fields: indented like them, and only as tall as
@@ -4414,7 +4464,7 @@ const TOWER_TIP: &str = "While internet-radio is on, show this station as a towe
 const FILES_TIP: &str =
     "How a file in a direct chat goes out. Saved in wcr.toml as [rf] file_send.";
 const DUTY_TIP: &str = "Radio type. A handheld rests 20 s after each 2 min block of mail TX so it does not heat-fade, a mobile 10 s, a base not at all. Saved in wcr.toml as [rf] duty.";
-const ENCRYPT_TIP: &str = "Whether new direct chats and Radio+ mail start encrypted. Each chat and each new mail has its own padlock too. Groups stay plain. Saved in wcr.toml as [encryption] default_on.";
+const ENCRYPT_TIP: &str = "Whether new direct chats and Radio+ mail start encrypted. Each chat and each new mail has its own padlock too. Groups are never encrypted. Saved in wcr.toml as [encryption] default_on.";
 
 /// The BT FAST row's hover tip (QA #392).
 fn bt_fast_tip() -> String {
@@ -5751,6 +5801,10 @@ impl GuiApp {
     /// The all-traffic monitor: every frame heard or sent, newest first.
     /// Read only; nothing is ever posted from here.
     fn paint_traffic(&mut self, ui: &mut egui::Ui) {
+        if look::mac() {
+            self.mac_traffic(ui);
+            return;
+        }
         module_title(ui, "ON THE AIR", &format!("{} frames", self.traffic.len()));
         ui.label(
             RichText::new(
@@ -6259,41 +6313,61 @@ impl GuiApp {
             self.mail_new = None;
             return;
         }
+        // A sheet is up: the alert waits behind it.
+        if look::mac() && self.mail_settings {
+            return;
+        }
         let mut open = false;
         let mut dismiss = false;
-        egui::Area::new(egui::Id::new("mail_new_alert"))
-            .order(egui::Order::Foreground)
-            .anchor(egui::Align2::RIGHT_TOP, [-12.0, 44.0])
-            .show(ctx, |ui| {
-                chrome(pal().topbar).show(ui, |ui| {
-                    ui.set_max_width(420.0);
-                    ui.horizontal(|ui| {
-                        let text = ui
-                            .add(
-                                egui::Label::new(
-                                    RichText::new(new.line()).color(pal().orange).monospace(),
+        if look::mac() {
+            let beside = matches!(self.center, CenterView::Chat | CenterView::Traffic);
+            let right = if beside {
+                native::INSPECTOR_W + 16.0
+            } else {
+                16.0
+            };
+            let bottom = if self.center == CenterView::Chat {
+                66.0
+            } else {
+                16.0
+            };
+            (open, dismiss) =
+                mac::mail_toast(ctx, &new.from, &new.subject, egui::vec2(-right, -bottom));
+        } else {
+            egui::Area::new(egui::Id::new("mail_new_alert"))
+                .order(egui::Order::Foreground)
+                .anchor(egui::Align2::RIGHT_TOP, [-12.0, 44.0])
+                .show(ctx, |ui| {
+                    chrome(pal().topbar).show(ui, |ui| {
+                        ui.set_max_width(420.0);
+                        ui.horizontal(|ui| {
+                            let text = ui
+                                .add(
+                                    egui::Label::new(
+                                        RichText::new(new.line()).color(pal().orange).monospace(),
+                                    )
+                                    .truncate()
+                                    .sense(egui::Sense::click()),
                                 )
-                                .truncate()
-                                .sense(egui::Sense::click()),
-                            )
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Open this mail");
-                        if text.clicked() {
-                            open = true;
-                        }
-                        if ui.add(hair_btn("Open", pal().orange)).clicked() {
-                            open = true;
-                        }
-                        if ui
-                            .add(hair_btn("x", pal().dim))
-                            .on_hover_text("Hide this alert")
-                            .clicked()
-                        {
-                            dismiss = true;
-                        }
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text("Open this mail");
+                            if text.clicked() {
+                                open = true;
+                            }
+                            if ui.add(hair_btn("Open", pal().orange)).clicked() {
+                                open = true;
+                            }
+                            if ui
+                                .add(hair_btn("x", pal().dim))
+                                .on_hover_text("Hide this alert")
+                                .clicked()
+                            {
+                                dismiss = true;
+                            }
+                        });
                     });
                 });
-            });
+        }
         if open {
             self.open_mail(&new.id);
         } else if dismiss {
@@ -6329,7 +6403,7 @@ impl GuiApp {
         let split = full.width() >= MAIL_SPLIT_W;
         // modem73: no cards, the panes meet at thin lines like Station
         // and Signal above them.
-        let gap = if m73() { 0.0 } else { MAIL_GAP };
+        let gap = if mail_flat() { 0.0 } else { MAIL_GAP };
         let mut seams: Vec<f32> = Vec::new();
         let mut area = full;
         let gear = if full.width() >= MAIL_FOLDERS_W {
@@ -6341,7 +6415,7 @@ impl GuiApp {
         } else {
             let bar = egui::Rect::from_min_size(area.min, egui::vec2(area.width(), MAIL_HEAD_H));
             area.min.y = bar.bottom() + gap;
-            if m73() {
+            if mail_flat() {
                 ui.painter()
                     .hline(bar.x_range(), bar.bottom(), hairline(pal().line));
             }
@@ -6382,7 +6456,7 @@ impl GuiApp {
         } else {
             self.mail_right_pane(ui, area, view, mode, preset, true);
         }
-        if m73() {
+        if mail_flat() {
             for x in seams {
                 ui.painter().vline(x, full.y_range(), hairline(pal().line));
             }
@@ -6420,16 +6494,20 @@ impl GuiApp {
                 ui.label(m73_label("FOLDERS"));
                 ui.add_space(8.0);
             }
-            if ui
-                .add_sized(
-                    egui::vec2(inner.width(), 32.0),
-                    mail_primary(mail_word("✏ New mail", "+ new mail")),
-                )
-                .clicked()
+            // macOS: New mail is in the toolbar, as in Mail.
+            if !look::mac()
+                && ui
+                    .add_sized(
+                        egui::vec2(inner.width(), 32.0),
+                        mail_primary(mail_word("✏ New mail", "+ new mail")),
+                    )
+                    .clicked()
             {
                 self.start_compose(String::new(), String::new());
             }
-            ui.add_space(10.0);
+            if !look::mac() {
+                ui.add_space(10.0);
+            }
             for (id, icon, label) in MAIL_FOLDERS {
                 let count = if id == "inbox" { self.mail_unread } else { 0 };
                 let on = self.mail_folder == id;
@@ -6455,7 +6533,14 @@ impl GuiApp {
                     .on_hover_text("Your mail address");
                 let gear = ui.add_sized(
                     egui::vec2(inner.width(), 26.0),
-                    hair_btn(mail_word("⚙ Email settings", "settings"), look::value()),
+                    hair_btn(
+                        if look::mac() {
+                            "Email settings"
+                        } else {
+                            mail_word("⚙ Email settings", "settings")
+                        },
+                        look::value(),
+                    ),
                 );
                 hover_tip(&gear, "Copy-to and the mail gateway");
                 gear
@@ -6480,9 +6565,10 @@ impl GuiApp {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(mail_primary(mail_word("✏ New mail", "+ new mail")))
-                        .clicked()
+                    if !look::mac()
+                        && ui
+                            .add(mail_primary(mail_word("✏ New mail", "+ new mail")))
+                            .clicked()
                     {
                         self.start_compose(String::new(), String::new());
                     }
@@ -6502,7 +6588,8 @@ impl GuiApp {
         mail_pane_frame(ui, rect);
         let head = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), MAIL_HEAD_H));
         mail_band_line(ui, head);
-        let check = mode == Mode::RadioPlus && self.mail_folder == "inbox";
+        // macOS: Check mail is in the toolbar.
+        let check = mode == Mode::RadioPlus && self.mail_folder == "inbox" && !look::mac();
         in_rect(ui, head.shrink2(egui::vec2(14.0, 0.0)), |ui| {
             ui.horizontal_centered(|ui| {
                 if m73() {
@@ -6748,10 +6835,18 @@ impl GuiApp {
                 let Some(open) = self.mail_open.clone() else {
                     return;
                 };
-                mail_band_line(ui, head);
-                in_rect(ui, head.shrink2(egui::vec2(14.0, 0.0)), |ui| {
-                    self.paint_mail_read_bar(ui, &open, preset, back)
-                });
+                // macOS: Reply and Delete are in the toolbar, so the bar
+                // only shows when it has something (Back, Retry, Re-send).
+                let bar = !look::mac() || back || open.status.retry || open.status.resend;
+                let body = if bar {
+                    mail_band_line(ui, head);
+                    in_rect(ui, head.shrink2(egui::vec2(14.0, 0.0)), |ui| {
+                        self.paint_mail_read_bar(ui, &open, preset, back)
+                    });
+                    body
+                } else {
+                    rect
+                };
                 in_rect(ui, body.shrink2(egui::vec2(2.0, 2.0)), |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("mail_read")
@@ -6810,13 +6905,17 @@ impl GuiApp {
                 ui.label(m73_label("MESSAGE"));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(hair_btn(mail_word("🗑 Delete", "delete"), pal().red))
-                    .clicked()
+                // macOS: Reply and Delete are in the toolbar.
+                let mac = look::mac();
+                if !mac
+                    && ui
+                        .add(hair_btn(mail_word("🗑 Delete", "delete"), pal().red))
+                        .clicked()
                 {
                     self.delete_mail(&row.id);
                 }
-                if row.folder == "inbox"
+                if !mac
+                    && row.folder == "inbox"
                     && ui
                         .add(hair_btn(mail_word("↩ Reply", "reply"), look::value()))
                         .clicked()
@@ -7056,7 +7155,7 @@ impl GuiApp {
                     let (label, color) = if sealed {
                         (mail_word("Encrypted", "encrypted"), pal().accent)
                     } else {
-                        (mail_word("Plain", "plain"), look::value())
+                        (mail_word("Unencrypted", "unencrypted"), look::value())
                     };
                     let lock = lock_button(ui, label, !sealed, color, |l| {
                         egui::Button::new(RichText::new(l).color(color).monospace())
@@ -7110,6 +7209,10 @@ impl GuiApp {
                     now
                 }
             });
+        if look::mac() {
+            self.mac_mail_sheet(ui.ctx(), busy, gateway);
+            return;
+        }
         // A modal in the middle of the window, like every other one
         // (Tobias 2026-12-04).
         let mut open = true;
@@ -7703,7 +7806,7 @@ fn in_rect<R>(ui: &mut egui::Ui, rect: egui::Rect, add: impl FnOnce(&mut egui::U
 /// One pane of the Email screen: a card with the look's edge. modem73
 /// draws none: its panes meet at the lines [`GuiApp::paint_email`] draws.
 fn mail_pane_frame(ui: &egui::Ui, rect: egui::Rect) {
-    if m73() {
+    if mail_flat() {
         return;
     }
     let r = look::look().control_radius().max(4.0) + 2.0;
@@ -7725,6 +7828,12 @@ fn mail_primary(label: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(label).color(pal().on_accent))
         .fill(pal().accent)
         .stroke(Stroke::NONE)
+}
+
+/// Email's panes meet at hairlines with no cards or gaps between them:
+/// modem73, and macOS (as Mail draws them, Mac polish 2026-12).
+fn mail_flat() -> bool {
+    m73() || look::mac()
 }
 
 /// The modem73 Email screen is on: drawn flat, in modem73's colours, its
@@ -8407,28 +8516,32 @@ impl GuiApp {
         let native = look::Look::native();
         let mut layout = self.layout;
         let mut appearance = self.appearance;
-        ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            setup_key(ui, "Look");
-            for (value, label) in [
-                (modem73::Layout::Native, self.look.label()),
-                (modem73::Layout::Modem73, "modem73"),
-            ] {
-                ui.radio_value(&mut layout, value, label);
-            }
-        });
-        if layout == modem73::Layout::Native {
+        if look::mac() {
+            mac::appearance_rows(ui, self.look.label(), &mut layout, &mut appearance);
+        } else {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                setup_key(ui, "Light or dark");
-                for value in [
-                    look::Appearance::System,
-                    look::Appearance::Light,
-                    look::Appearance::Dark,
+                setup_key(ui, "Look");
+                for (value, label) in [
+                    (modem73::Layout::Native, self.look.label()),
+                    (modem73::Layout::Modem73, "modem73"),
                 ] {
-                    ui.radio_value(&mut appearance, value, value.label());
+                    ui.radio_value(&mut layout, value, label);
                 }
             });
+            if layout == modem73::Layout::Native {
+                ui.horizontal(|ui| {
+                    ui.add_space(20.0);
+                    setup_key(ui, "Light or dark");
+                    for value in [
+                        look::Appearance::System,
+                        look::Appearance::Light,
+                        look::Appearance::Dark,
+                    ] {
+                        ui.radio_value(&mut appearance, value, value.label());
+                    }
+                });
+            }
         }
         if layout != self.layout || appearance != self.appearance {
             self.layout = layout;
@@ -8448,12 +8561,38 @@ impl GuiApp {
     /// station in a browser. The page runs beside the station while it is
     /// on (`[web] run_with_app`), behind its own password.
     fn setup_web_page_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            setup_key(ui, "Web page");
-            ui.radio_value(&mut self.web_page, false, "Off");
-            ui.radio_value(&mut self.web_page, true, "On");
-        });
+        if look::mac() {
+            // macOS: a switch, its words saying what it does.
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                setup_key(ui, "Phone access");
+                let (word, note) = if self.web_page {
+                    ("On", "Open this station in a browser on your network")
+                } else {
+                    ("Off", "On: use it from a phone or another computer")
+                };
+                let w = ui.available_width();
+                let row = egui::Layout::left_to_right(egui::Align::Center)
+                    .with_main_align(egui::Align::Min);
+                ui.with_layout(row, |ui| {
+                    flat_controls(ui);
+                    let on = self.web_page;
+                    if switch_button(ui, w, word, pal().fg, note, on, pal().green).clicked() {
+                        self.web_page = !on;
+                    }
+                });
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                setup_key(ui, "Web page");
+                ui.radio_value(&mut self.web_page, false, "Off");
+                ui.radio_value(&mut self.web_page, true, "On");
+            });
+        }
+        if !self.web_page && look::mac() {
+            return;
+        }
         if !self.web_page {
             setup_note(ui, |ui| {
                 ui.add(
@@ -8479,7 +8618,7 @@ impl GuiApp {
                 egui::TextEdit::singleline(&mut self.web_password)
                     .password(true)
                     .margin(field_margin(ui))
-                    .desired_width(160.0)
+                    .desired_width(setup_text_w(ui, 0.0))
                     .hint_text(placeholder(hint)),
             );
         });
@@ -8535,7 +8674,7 @@ impl GuiApp {
             setup_key(ui, "Callsign");
             let edit = egui::TextEdit::singleline(&mut self.callsign)
                 .margin(field_margin(ui))
-                .desired_width(160.0)
+                .desired_width(setup_text_w(ui, 0.0))
                 .hint_text(placeholder("M7TJF or ~NICK"));
             if ui.add(edit).changed() {
                 self.callsign = self.callsign.to_ascii_uppercase();
@@ -8550,17 +8689,19 @@ impl GuiApp {
             ui.add(
                 egui::TextEdit::singleline(&mut self.grid)
                     .margin(field_margin(ui))
-                    .desired_width(160.0)
+                    .desired_width(setup_text_w(ui, SETUP_BTN_W + 8.0))
                     .hint_text(placeholder("IO81UF")),
             );
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Detect").color(look::value()).monospace())
-                        .fill(btn_fill())
-                        .stroke(btn_stroke(pal().line)),
-                )
-                .clicked()
-            {
+            let detect =
+                egui::Button::new(RichText::new("Detect").color(look::value()).monospace())
+                    .fill(btn_fill())
+                    .stroke(btn_stroke(pal().line));
+            let detect = if look::mac() {
+                detect.min_size(egui::vec2(SETUP_BTN_W, 0.0))
+            } else {
+                detect
+            };
+            if ui.add(detect).clicked() {
                 self.grid_note = "detecting from IP…".into();
                 self.grid_overwrite = true;
                 self.grid_rx = Some(spawn_grid_detect());
@@ -8705,7 +8846,12 @@ impl GuiApp {
         } else {
             None
         };
-        let width = (ui.available_width() - 140.0).clamp(160.0, 380.0);
+        let width = if look::mac() {
+            // macOS: the pickers fill their grouped box.
+            ui.available_width() - setup_note_indent(ui)
+        } else {
+            (ui.available_width() - 140.0).clamp(160.0, 380.0)
+        };
         let mode = if maker.is_some() { RADIO } else { INTERNET };
         let mut pick_mode = None;
         ui.horizontal(|ui| {

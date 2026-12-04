@@ -212,11 +212,11 @@ function drawLock() {
   b.hidden = isGroup(id) || !enc.known;
   if (b.hidden) return;
   const on = sealedFor(id);
-  b.replaceChildren(document.createTextNode(on ? "\u{1f512}" : "\u{1f513}"), el("span", "label", on ? " Encrypted" : " Plain"));
-  b.setAttribute("aria-label", on ? "Encrypted" : "Plain");
+  b.replaceChildren(document.createTextNode(on ? "\u{1f512}" : "\u{1f513}"), el("span", "label", on ? " Encrypted" : " Unencrypted"));
+  b.setAttribute("aria-label", on ? "Encrypted" : "Unencrypted");
   b.classList.toggle("on", on);
   b.title = on
-    ? "Messages and files to this station are encrypted. Click to send plain text instead."
+    ? "Messages and files to this station are encrypted. Click to send them unencrypted instead."
     : "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message.";
 }
 
@@ -249,11 +249,11 @@ function drawMailLock() {
   $("m-lock-words").hidden = row.hidden;
   if (row.hidden) return;
   const on = mailSealedNow();
-  $("m-lock").textContent = on ? "\u{1f512} Encrypted" : "\u{1f513} Plain";
+  $("m-lock").textContent = on ? "\u{1f512} Encrypted" : "\u{1f513} Unencrypted";
   $("m-lock").classList.toggle("on", on);
   $("m-lock-words").textContent = on
     ? "Encrypted over the radio. Your mail gateway opens it to send it on, like any mail server."
-    : "Goes as plain text over the radio.";
+    : "Goes unencrypted over the radio.";
 }
 $("m-lock").onclick = () => {
   const on = !mailSealedNow();

@@ -7,11 +7,12 @@
 //! and On air an inspector with the station's settings and signal. Every
 //! action is the same one modem73 and the old classic window call.
 
+use super::icons::{self, Icon};
 use super::*;
 use look::Tone;
 
 const SIDEBAR_W: f32 = 236.0;
-const INSPECTOR_W: f32 = 360.0;
+pub(super) const INSPECTOR_W: f32 = 360.0;
 /// Height of one station inspector row.
 const INSPECTOR_ROW_H: f32 = 22.0;
 /// Gap round the floating macOS sidebar.
@@ -21,12 +22,12 @@ const FILE_BAR_W: f32 = 140.0;
 /// One block per piece of a long message.
 const BLOCK: f32 = 10.0;
 
-fn words(t: impl Into<String>, color: Color32) -> RichText {
+pub(super) fn words(t: impl Into<String>, color: Color32) -> RichText {
     RichText::new(t).color(color)
 }
 
 /// A plain button in the look: its own fill and edge, text in `color`.
-fn button(label: &str, color: Color32) -> egui::Button<'_> {
+pub(super) fn button(label: &str, color: Color32) -> egui::Button<'_> {
     egui::Button::new(words(label, color))
         .fill(pal().control)
         .stroke(hairline(pal().line))
@@ -78,7 +79,7 @@ fn weighty_tool_button(label: &str, color: Color32) -> egui::Button<'_> {
 }
 
 /// The one strong button of a screen (Send).
-fn primary(label: &str) -> egui::Button<'_> {
+pub(super) fn primary(label: &str) -> egui::Button<'_> {
     egui::Button::new(words(label, pal().on_accent).strong())
         .fill(pal().accent)
         .stroke(Stroke::NONE)
@@ -109,6 +110,71 @@ fn heading(ui: &mut egui::Ui, t: &str) {
     ui.add_space(10.0);
     ui.label(words(t, pal().dim).size(11.5).strong());
     ui.add_space(2.0);
+}
+
+/// A sidebar heading. macOS: a small + at its right end opens the box
+/// to add one (a popover, so the sidebar stays a plain list); returns it.
+fn side_heading(ui: &mut egui::Ui, t: &str) -> Option<egui::Response> {
+    if !look::mac() {
+        heading(ui, t);
+        return None;
+    }
+    mac_side_heading(ui, t, true)
+}
+
+/// The macOS sidebar heading: small grey words, with a + when `plus`.
+fn mac_side_heading(ui: &mut egui::Ui, t: &str, plus: bool) -> Option<egui::Response> {
+    let p = pal();
+    ui.add_space(10.0);
+    let (row, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::hover());
+    ui.painter().text(
+        row.left_center() + egui::vec2(8.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        t,
+        FontId::proportional(11.0),
+        p.dim,
+    );
+    if !plus {
+        ui.add_space(2.0);
+        return None;
+    }
+    let plus = egui::Rect::from_center_size(
+        row.right_center() - egui::vec2(14.0, 0.0),
+        egui::vec2(20.0, 20.0),
+    );
+    let resp = ui.interact(plus, ui.id().with(("plus", t)), egui::Sense::click());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(plus, 5.0, p.fg.gamma_multiply(0.07));
+    }
+    icons::paint(ui.painter(), plus.shrink(4.0), Icon::Plus, p.dim);
+    ui.add_space(2.0);
+    Some(resp.on_hover_cursor(egui::CursorIcon::PointingHand))
+}
+
+/// A popover under a sidebar heading's +.
+fn side_popover(
+    ui: &mut egui::Ui,
+    id: &str,
+    plus: &egui::Response,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    let pop = ui.id().with(id);
+    if plus.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(pop));
+    }
+    egui::popup::popup_below_widget(
+        ui,
+        pop,
+        plus,
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            ui.set_min_width(240.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
+            add(ui);
+        },
+    );
 }
 
 /// Two letters of a callsign in a filled circle.
@@ -160,7 +226,40 @@ fn side_row(
     }
     let fg = if enabled { p.fg } else { p.dim };
     let tone = if on { p.accent } else { p.dim };
-    if icon == SIDE_LOCK {
+    // macOS: line icons in the accent colour, as Finder and Mail draw
+    // their sidebars (Mac polish 2026-12).
+    let line_icon = match icon {
+        "💬" => Some(Icon::Chat),
+        "✉" => Some(Icon::Mail),
+        "📶" => Some(Icon::Antenna),
+        "⚙" => Some(Icon::Gear),
+        "👤" => Some(Icon::Person),
+        SIDE_LOCK => Some(Icon::Lock),
+        _ => None,
+    };
+    if look::mac() {
+        let ink = if enabled { p.accent } else { p.dim };
+        match line_icon {
+            Some(i) => icons::paint(
+                ui.painter(),
+                egui::Rect::from_center_size(
+                    rect.left_center() + egui::vec2(16.0, 0.0),
+                    egui::vec2(16.0, 16.0),
+                ),
+                i,
+                ink,
+            ),
+            None => {
+                ui.painter().text(
+                    rect.left_center() + egui::vec2(16.0, 0.0),
+                    egui::Align2::CENTER_CENTER,
+                    icon,
+                    FontId::proportional(14.0),
+                    ink,
+                );
+            }
+        }
+    } else if icon == SIDE_LOCK {
         // A drawn padlock: the emoji one is a blur in the UI fonts.
         paint_padlock(
             ui.painter(),
@@ -328,15 +427,17 @@ impl GuiApp {
         // sits over the content only, as in Mail and Messages (HIG
         // Sidebars). The other looks keep a toolbar across the top.
         let mac = look::look() == look::Look::MacOs;
-        if !(mac && self.configured()) {
+        if !mac {
             self.n_toolbar(ctx);
+        } else if !self.configured() {
+            self.mac_toolbar(ctx, enter);
         }
         self.software.window(ctx);
         let setup = !self.configured() || self.show_setup;
         if self.configured() {
             self.n_sidebar(ctx, enter);
             if mac {
-                self.n_toolbar(ctx);
+                self.mac_toolbar(ctx, enter);
             }
         }
         if setup {
@@ -365,6 +466,10 @@ impl GuiApp {
         let frame = egui::Frame::none()
             .fill(pal().bg)
             .inner_margin(egui::Margin::symmetric(16.0, 12.0));
+        // macOS: Email, On air and the map run edge to edge under the
+        // toolbar, their panes split by hairlines (Mac polish 2026-12).
+        let flat = egui::Frame::none().fill(pal().bg);
+        let frame = if mac { flat } else { frame };
         match self.center {
             CenterView::Email => {
                 egui::CentralPanel::default()
@@ -538,6 +643,11 @@ impl GuiApp {
             )
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
+                if float > 0.0 {
+                    // The window's own close, minimise and zoom buttons
+                    // sit here, inside the sidebar (macOS 26).
+                    ui.add_space(super::mac::TRAFFIC_LIGHTS_H);
+                }
                 self.n_station_card(ui);
                 ui.add_space(10.0);
                 self.n_nav(ui);
@@ -691,7 +801,7 @@ impl GuiApp {
         let in_chat = !self.show_setup && self.center == CenterView::Chat;
         let mut switch_to = None;
         let mut open_direct = None;
-        heading(ui, "Rooms");
+        let rooms_plus = side_heading(ui, "Rooms");
         for ch in self.joined.clone() {
             let on = in_chat && ch.eq_ignore_ascii_case(&self.active_channel);
             let shown = ch.trim_start_matches(['#', '&']).to_string();
@@ -699,26 +809,18 @@ impl GuiApp {
                 switch_to = Some(ch);
             }
         }
-        // A gap between the list and its box, so the box does not sit
-        // on the last row (Tobias 2026-12-03).
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let typed = ui.add(
-                egui::TextEdit::singleline(&mut self.chan_new)
-                    .margin(field_margin(ui))
-                    .desired_width(SIDE_BOX_W)
-                    .hint_text(words("New room", p.dim)),
-            );
-            if ui
-                .add_sized(side_button_size(ui), button("Create", p.fg))
-                .on_hover_text("Make a closed room of up to 8 letters and invite people to it.")
-                .clicked()
-                || (enter && typed.has_focus())
-            {
-                self.create_channel();
-            }
-        });
-        heading(ui, "Direct chats");
+        if let Some(plus) = rooms_plus {
+            side_popover(ui, "rooms_pop", &plus, |ui| {
+                ui.label(words("New room", p.fg).strong());
+                self.room_box(ui, enter, 150.0);
+            });
+        } else {
+            // A gap between the list and its box, so the box does not sit
+            // on the last row (Tobias 2026-12-03).
+            ui.add_space(6.0);
+            self.room_box(ui, enter, SIDE_BOX_W);
+        }
+        let direct_plus = side_heading(ui, "Direct chats");
         for peer in self.direct.clone() {
             let n = self.direct_unread.get(&peer).copied().unwrap_or(0) as u64;
             let on = in_chat && peer.eq_ignore_ascii_case(&self.active_channel);
@@ -740,29 +842,38 @@ impl GuiApp {
                 open_direct = Some(peer);
             }
         }
-        // A gap between the list and its box, so the box does not sit
-        // on the last row (Tobias 2026-12-03).
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let typed = ui.add(
-                egui::TextEdit::singleline(&mut self.direct_new)
-                    .margin(field_margin(ui))
-                    .desired_width(SIDE_BOX_W)
-                    .hint_text(words("Callsign", p.dim)),
-            );
-            let enter = enter && typed.has_focus();
-            if ui
-                .add_sized(side_button_size(ui), button("Open", p.fg))
-                .on_hover_text("Start a direct chat with this callsign.")
-                .clicked()
-                || enter
-            {
-                let peer = self.direct_new.trim().to_string();
-                if !peer.is_empty() {
+        if let Some(plus) = direct_plus {
+            side_popover(ui, "direct_pop", &plus, |ui| {
+                ui.label(words("New direct chat", p.fg).strong());
+                if let Some(peer) = self.direct_box(ui, enter, 150.0) {
                     open_direct = Some(peer);
                 }
+            });
+        } else {
+            // A gap between the list and its box, so the box does not sit
+            // on the last row (Tobias 2026-12-03).
+            ui.add_space(6.0);
+            if let Some(peer) = self.direct_box(ui, enter, SIDE_BOX_W) {
+                open_direct = Some(peer);
             }
-        });
+        }
+        // macOS: the stations heard sit here, under the chats (Tobias
+        // 2026-12-04), not in the station panel.
+        let mut heard_call = None;
+        if look::mac() {
+            if let Some(s) = self.status.clone().filter(|s| !s.heard.is_empty()) {
+                mac_side_heading(ui, "Heard", false);
+                let now = crate::status::unix_now_f64() as i64;
+                for h in s.heard.iter().take(30) {
+                    if heard_row(ui, &h.callsign, &heard_note(h, now)).clicked() {
+                        heard_call = Some(h.callsign.clone());
+                    }
+                }
+            }
+        }
+        if let Some(call) = heard_call {
+            self.heard_clicked(&call);
+        }
         if let Some(ch) = switch_to {
             self.center = CenterView::Chat;
             self.leave_setup();
@@ -774,6 +885,56 @@ impl GuiApp {
             self.leave_setup();
             self.open_direct(&peer);
         }
+    }
+
+    /// The New room box and Create.
+    fn room_box(&mut self, ui: &mut egui::Ui, enter: bool, w: f32) {
+        let p = pal();
+        ui.horizontal(|ui| {
+            let typed = ui.add(
+                egui::TextEdit::singleline(&mut self.chan_new)
+                    .margin(field_margin(ui))
+                    .desired_width(w)
+                    .hint_text(words("New room", p.dim)),
+            );
+            if ui
+                .add_sized(side_button_size(ui), button("Create", p.fg))
+                .on_hover_text("Make a closed room of up to 8 letters and invite people to it.")
+                .clicked()
+                || (enter && typed.has_focus())
+            {
+                self.create_channel();
+                ui.memory_mut(|m| m.close_popup());
+            }
+        });
+    }
+
+    /// The Callsign box and Open: the callsign to open a chat with.
+    fn direct_box(&mut self, ui: &mut egui::Ui, enter: bool, w: f32) -> Option<String> {
+        let p = pal();
+        let mut out = None;
+        ui.horizontal(|ui| {
+            let typed = ui.add(
+                egui::TextEdit::singleline(&mut self.direct_new)
+                    .margin(field_margin(ui))
+                    .desired_width(w)
+                    .hint_text(words("Callsign", p.dim)),
+            );
+            let enter = enter && typed.has_focus();
+            if ui
+                .add_sized(side_button_size(ui), button("Open", p.fg))
+                .on_hover_text("Start a direct chat with this callsign.")
+                .clicked()
+                || enter
+            {
+                let peer = self.direct_new.trim().to_string();
+                if !peer.is_empty() {
+                    out = Some(peer);
+                    ui.memory_mut(|m| m.close_popup());
+                }
+            }
+        });
+        out
     }
 
     fn n_inspector(&mut self, ctx: &egui::Context) {
@@ -804,7 +965,8 @@ impl GuiApp {
                             // station, so it never makes the panel scroll.
                             let fits = ui.clip_rect().bottom() - ui.cursor().top()
                                 >= 34.0 + INSPECTOR_ROW_H;
-                            if !s.heard.is_empty() && fits {
+                            // macOS shows Heard in the sidebar instead.
+                            if !s.heard.is_empty() && fits && !look::mac() {
                                 inspector_group(ui, "Heard");
                                 // Heard takes the room left below the
                                 // station and scrolls on its own.
@@ -873,7 +1035,11 @@ impl GuiApp {
                 if in_direct {
                     self.direct_unread.remove(&self.active_channel);
                 }
-                self.n_banner(ui, in_direct, enter);
+                if look::mac() {
+                    self.mac_hint(ui, in_direct);
+                } else {
+                    self.n_banner(ui, in_direct, enter);
+                }
                 let panel_top = ui.max_rect().top();
                 let mut input_rect = None;
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -994,7 +1160,7 @@ impl GuiApp {
                         let (label, color) = if sealed {
                             ("Encrypted", p.green)
                         } else {
-                            ("Plain", p.dim)
+                            ("Unencrypted", p.dim)
                         };
                         let lock = lock_button(ui, label, !sealed, color, |l| {
                             egui::Button::new(words(l, color))
@@ -1002,7 +1168,7 @@ impl GuiApp {
                                 .stroke(hairline(pal().line))
                         })
                         .on_hover_text(if sealed {
-                            "Messages and files to this station are encrypted. Click to send plain text instead."
+                            "Messages and files to this station are encrypted. Click to send them unencrypted instead."
                         } else {
                             "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
                         });
@@ -1434,6 +1600,53 @@ fn under_bubble(ui: &mut egui::Ui, mine: bool, mut add: impl FnMut(&mut egui::Ui
             add(ui, false);
         });
     }
+}
+
+/// One heard station in the macOS sidebar: an antenna, the callsign, and
+/// how it was heard on the right. A click opens a chat with it.
+fn heard_row(ui: &mut egui::Ui, call: &str, note: &str) -> egui::Response {
+    let p = pal();
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, 6.0, p.fg.gamma_multiply(0.06));
+    }
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            rect.left_center() + egui::vec2(16.0, 0.0),
+            egui::vec2(16.0, 16.0),
+        ),
+        Icon::Antenna,
+        p.dim,
+    );
+    let note_g = ui
+        .painter()
+        .layout_no_wrap(note.to_string(), FontId::proportional(11.0), p.dim);
+    let note_w = note_g.size().x;
+    ui.painter().galley(
+        egui::pos2(
+            rect.right() - 8.0 - note_w,
+            rect.center().y - note_g.size().y / 2.0,
+        ),
+        note_g,
+        p.dim,
+    );
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        call.to_string(),
+        FontId::proportional(13.0),
+        p.fg,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 32.0 - note_w - 16.0);
+    let g = ui.painter().layout_job(job);
+    ui.painter().galley(
+        egui::pos2(rect.left() + 32.0, rect.center().y - g.size().y / 2.0),
+        g,
+        p.fg,
+    );
+    resp.on_hover_text("Open a direct chat")
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// `2m · 4 min · 12 dB` for a heard station.

@@ -80,7 +80,7 @@
       <section class="article-section" aria-labelledby="onH">
         <h2 id="onH">How to switch it on</h2>
         <ul class="cards">
-          <li><strong>One chat</strong><span>The padlock at the top of a direct chat: <strong>encrypted</strong> or <strong>plain</strong>. Desktop app, Pi page and Android all have it. In WeeChat, type <code>/encrypt on</code> or <code>/encrypt off</code> in the private buffer.</span></li>
+          <li><strong>One chat</strong><span>The padlock at the top of a direct chat: <strong>encrypted</strong> or <strong>unencrypted</strong>. Desktop app, Pi page and Android all have it. In WeeChat, type <code>/encrypt on</code> or <code>/encrypt off</code> in the private buffer.</span></li>
           <li><strong>One email</strong><span>New mail on Radio+ has its own padlock, under the message.</span></li>
           <li><strong>Everything by default</strong><span>Desktop: <strong>ENCRYPT</strong> in the STATION panel. Pi: <em>Dial, mode and preset</em> › Encryption on the Station page. Android: Settings › Encryption. WeeChat: <code>/encrypt default on</code>. It is saved in <code>wcr.toml</code> as <code>[encryption] default_on</code>. Each chat's padlock still wins.</span></li>
         </ul>
@@ -133,7 +133,7 @@
 <path class="laptop-base" d="M250 100 H430 L438 110 H242 Z" />
 <text class="sub" x="272" y="31">G4XYZ</text>
 <g data-show="b-msg"><use class="enc-lock" href="#encLock" x="272" y="45" width="9" height="11" /><text class="scr" x="285" y="54">&lt;M7ABC&gt; hut 8?</text></g>
-<text class="scr-dim" data-show="b-plain" x="272" y="72">your replies: plain</text>
+<text class="scr-dim" data-show="b-plain" x="272" y="72">your replies: unencrypted</text>
 <text class="scr-input" x="272" y="91">&gt; _</text>
 </g>
 <g data-node="keys-b">
@@ -194,7 +194,7 @@
                 { "say": "Each station mixes its own private key with the other's public key. Both get the same secret, without sending it.", "on": ["keys-a", "keys-b"], "show": ["a-kb", "a-sec", "b-sec"], "ms": 3200 },
                 { "say": "Keys swapped. The message goes out sealed. A listener hears the callsigns and scrambled bytes.", "segs": ["a-link", "rf", "b-link"], "chain": true, "on": ["radio-a", "ear"], "show": ["a-swapped", "air-msg", "ear-msg"], "ms": 3400 },
                 { "say": "G4XYZ opens it with the same secret and shows it with a padlock.", "on": ["pc-b", "keys-b"], "show": ["b-msg"], "ms": 2400 },
-                { "say": "Its receipt comes back and M7ABC shows [ok]. G4XYZ's own replies stay plain until its operator switches on the padlock too.", "segs": ["b-link", "<rf", "<a-link"], "chain": true, "on": ["radio-b"], "show": ["air-ack", "a-ok", "b-plain"], "ms": 3400 }
+                { "say": "Its receipt comes back and M7ABC shows [ok]. G4XYZ's own replies stay unencrypted until its operator switches on the padlock too.", "segs": ["b-link", "<rf", "<a-link"], "chain": true, "on": ["radio-b"], "show": ["air-ack", "a-ok", "b-plain"], "ms": 3400 }
               ]
             }
           }
@@ -207,7 +207,7 @@
           <li><p class="step-title">Both work out the same secret, separately</p><p>Your private key with their public key gives exactly the same secret as their private key with your public key. Someone listening hears both public keys but cannot make the secret from them.</p></li>
           <li><p class="step-title">Your message goes, sealed</p><p>The chat says <em>Keys swapped with G4XYZ</em>. From now on every direct line between you is sealed with no extra frames. The keys are kept, so the swap happens only once.</p></li>
         </ol>
-        <p>The other operator does not have to switch anything on to read you. Their station answers the key ask and opens your messages by itself, and they show with a 🔒. Their replies still go as plain text until they switch on the padlock in that chat themselves (and accept the warning once), because each operator decides about their own transmissions. The first time, their chat tells them so.</p>
+        <p>The other operator does not have to switch anything on to read you. Their station answers the key ask and opens your messages by itself, and they show with a 🔒. Their replies still go unencrypted until they switch on the padlock in that chat themselves (and accept the warning once), because each operator decides about their own transmissions. The first time, their chat tells them so.</p>
         <p>If the other station never answers (out of range, or an older version), the message is <strong>not sent</strong>. It never falls back to plain text by itself. The chat tells you, and you can open the padlock to send it plain.</p>
       </section>
 

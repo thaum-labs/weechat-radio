@@ -1570,11 +1570,11 @@ impl GuiApp {
                     .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
                 let lock = ui
                     .add(flat_btn(
-                        if sealed { "encrypted" } else { "plain" },
+                        if sealed { "encrypted" } else { "unencrypted" },
                         if sealed { M_GOLD } else { M_DIM },
                     ))
                     .on_hover_text(if sealed {
-                        "Messages and files to this station are encrypted. Click to send plain text instead."
+                        "Messages and files to this station are encrypted. Click to send them unencrypted instead."
                     } else {
                         "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
                     });
