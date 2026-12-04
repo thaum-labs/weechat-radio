@@ -391,6 +391,12 @@ pub(crate) fn look() -> Look {
     Look::from_index(LOOK.load(Ordering::Relaxed))
 }
 
+/// The macOS look is on (the 2026-12 Mac polish draws some screens its
+/// own way: toolbar in the title bar, grouped boxes, line icons).
+pub(crate) fn mac() -> bool {
+    look() == Look::MacOs
+}
+
 pub(crate) fn set_look(look: Look) {
     LOOK.store(look.index(), Ordering::Relaxed);
 }
