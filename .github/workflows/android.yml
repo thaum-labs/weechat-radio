@@ -113,8 +113,7 @@ jobs:
         run: |
           cd android/app/build/screens
           for f in */01b-chats-update.png */01c-chats-update-360dp.png */13b-radio-update.png */21b-settings-update.png; do
-            convert "$f" -resize 50% -quality 80 /tmp/p.jpg
-            echo "PREVIEW-BEGIN $f"; base64 -w0 /tmp/p.jpg; echo; echo "PREVIEW-END"
+            echo "PREVIEW-BEGIN $f"; base64 -w0 "$f"; echo; echo "PREVIEW-END"
           done
       - uses: actions/upload-artifact@v4
         with:
