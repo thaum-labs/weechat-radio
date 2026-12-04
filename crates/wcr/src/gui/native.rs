@@ -119,6 +119,11 @@ fn side_heading(ui: &mut egui::Ui, t: &str) -> Option<egui::Response> {
         heading(ui, t);
         return None;
     }
+    mac_side_heading(ui, t, true)
+}
+
+/// The macOS sidebar heading: small grey words, with a + when `plus`.
+fn mac_side_heading(ui: &mut egui::Ui, t: &str, plus: bool) -> Option<egui::Response> {
     let p = pal();
     ui.add_space(10.0);
     let (row, _) =
@@ -130,6 +135,10 @@ fn side_heading(ui: &mut egui::Ui, t: &str) -> Option<egui::Response> {
         FontId::proportional(11.0),
         p.dim,
     );
+    if !plus {
+        ui.add_space(2.0);
+        return None;
+    }
     let plus = egui::Rect::from_center_size(
         row.right_center() - egui::vec2(14.0, 0.0),
         egui::vec2(20.0, 20.0),
@@ -848,6 +857,23 @@ impl GuiApp {
                 open_direct = Some(peer);
             }
         }
+        // macOS: the stations heard sit here, under the chats (Tobias
+        // 2026-12-04), not in the station panel.
+        let mut heard_call = None;
+        if look::mac() {
+            if let Some(s) = self.status.clone().filter(|s| !s.heard.is_empty()) {
+                mac_side_heading(ui, "Heard", false);
+                let now = crate::status::unix_now_f64() as i64;
+                for h in s.heard.iter().take(30) {
+                    if heard_row(ui, &h.callsign, &heard_note(h, now)).clicked() {
+                        heard_call = Some(h.callsign.clone());
+                    }
+                }
+            }
+        }
+        if let Some(call) = heard_call {
+            self.heard_clicked(&call);
+        }
         if let Some(ch) = switch_to {
             self.center = CenterView::Chat;
             self.leave_setup();
@@ -939,7 +965,8 @@ impl GuiApp {
                             // station, so it never makes the panel scroll.
                             let fits = ui.clip_rect().bottom() - ui.cursor().top()
                                 >= 34.0 + INSPECTOR_ROW_H;
-                            if !s.heard.is_empty() && fits {
+                            // macOS shows Heard in the sidebar instead.
+                            if !s.heard.is_empty() && fits && !look::mac() {
                                 inspector_group(ui, "Heard");
                                 // Heard takes the room left below the
                                 // station and scrolls on its own.
@@ -1573,6 +1600,53 @@ fn under_bubble(ui: &mut egui::Ui, mine: bool, mut add: impl FnMut(&mut egui::Ui
             add(ui, false);
         });
     }
+}
+
+/// One heard station in the macOS sidebar: an antenna, the callsign, and
+/// how it was heard on the right. A click opens a chat with it.
+fn heard_row(ui: &mut egui::Ui, call: &str, note: &str) -> egui::Response {
+    let p = pal();
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, 6.0, p.fg.gamma_multiply(0.06));
+    }
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            rect.left_center() + egui::vec2(16.0, 0.0),
+            egui::vec2(16.0, 16.0),
+        ),
+        Icon::Antenna,
+        p.dim,
+    );
+    let note_g = ui
+        .painter()
+        .layout_no_wrap(note.to_string(), FontId::proportional(11.0), p.dim);
+    let note_w = note_g.size().x;
+    ui.painter().galley(
+        egui::pos2(
+            rect.right() - 8.0 - note_w,
+            rect.center().y - note_g.size().y / 2.0,
+        ),
+        note_g,
+        p.dim,
+    );
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        call.to_string(),
+        FontId::proportional(13.0),
+        p.fg,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 32.0 - note_w - 16.0);
+    let g = ui.painter().layout_job(job);
+    ui.painter().galley(
+        egui::pos2(rect.left() + 32.0, rect.center().y - g.size().y / 2.0),
+        g,
+        p.fg,
+    );
+    resp.on_hover_text("Open a direct chat")
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// `2m · 4 min · 12 dB` for a heard station.
