@@ -202,6 +202,31 @@ pub(crate) const CLASSIC: Palette = Palette {
     on_accent: rgb(7, 7, 10),
 };
 
+/// modem73's own colours (the `M_` constants in `modem73.rs`), for the
+/// Email screen it draws flat on its wine-black ground (Tobias
+/// 2026-12-04: keep it close to modem73's colour scheme).
+pub(crate) const MODEM73: Palette = Palette {
+    dark: true,
+    bg: rgb(0x10, 0x00, 0x08),
+    topbar: rgb(0x10, 0x00, 0x08),
+    shell: rgb(0x10, 0x00, 0x08),
+    fg: rgb(0xe8, 0xe0, 0xe4),
+    accent: rgb(0x7d, 0x9b, 0xff),
+    orange: rgb(0xff, 0x7a, 0x3d),
+    purple: rgb(0xc8, 0xb4, 0xf0),
+    dim: rgb(0x8a, 0x82, 0x86),
+    pending: rgb(0xe3, 0xcf, 0x96),
+    line: rgb(0x3a, 0x32, 0x36),
+    green: rgb(0x18, 0xfc, 0x7c),
+    amber: rgb(0xe6, 0xb8, 0x00),
+    red: rgb(0xff, 0x4d, 0x4d),
+    call_cyan: rgb(0x00, 0xd0, 0xd0),
+    code: rgb(0x10, 0x00, 0x08),
+    select: rgb(0x2a, 0x10, 0x30),
+    control: rgb(0x0a, 0x00, 0x05),
+    on_accent: rgb(0x10, 0x00, 0x08),
+};
+
 // Apple HIG (developer.apple.com/design/human-interface-guidelines/color,
 // macOS 26): systemBlue for the accent and our own bubbles; AppKit's
 // dynamic colours for the rest: labelColor (85% black / white),
@@ -358,6 +383,8 @@ impl Look {
 
 static LOOK: AtomicU8 = AtomicU8::new(0);
 static DARK: AtomicBool = AtomicBool::new(true);
+/// Set while modem73 draws its Email screen, which takes [`MODEM73`].
+static MODEM73_MAIL: AtomicBool = AtomicBool::new(false);
 
 /// The look the window draws with now.
 pub(crate) fn look() -> Look {
@@ -375,7 +402,15 @@ pub(crate) fn set_dark(dark: bool) {
 
 /// The colours to draw with this frame.
 pub(crate) fn pal() -> Palette {
+    if look() == Look::Classic && MODEM73_MAIL.load(Ordering::Relaxed) {
+        return MODEM73;
+    }
     look().palette(DARK.load(Ordering::Relaxed))
+}
+
+/// modem73's own colours on (around its Email screen) or off.
+pub(crate) fn set_modem73_mail(on: bool) {
+    MODEM73_MAIL.store(on, Ordering::Relaxed);
 }
 
 /// A setting's value or a reading: purple in modem73, plain text in the

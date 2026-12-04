@@ -1134,11 +1134,11 @@ impl GuiApp {
             let pending = crate::chat_line::unconfirmed(line, &self.callsign);
             let (fill, ink) = if mine {
                 let fill = if pending {
-                    p.accent.gamma_multiply(0.55)
+                    my_bubble(p).gamma_multiply(0.55)
                 } else {
-                    p.accent
+                    my_bubble(p)
                 };
-                (fill, p.on_accent)
+                (fill, Color32::WHITE)
             } else {
                 (their_bubble(p), p.fg)
             };
@@ -1149,7 +1149,7 @@ impl GuiApp {
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| path.to_string());
                     let text = format!("{} 📎 {name}", lead.trim_end());
-                    if bubble(ui, &text, fill, ink, max_w, true)
+                    if bubble(ui, &text, fill, ink, max_w, true, mine)
                         .on_hover_text(format!("{path}\nOpen the folder it is in"))
                         .clicked()
                     {
@@ -1157,7 +1157,15 @@ impl GuiApp {
                     }
                 }
                 None => {
-                    bubble(ui, &shown_text(ui, &line.text), fill, ink, max_w, false);
+                    bubble(
+                        ui,
+                        &shown_text(ui, &line.text),
+                        fill,
+                        ink,
+                        max_w,
+                        false,
+                        mine,
+                    );
                 }
             }
             if !line.progress.is_empty() {
@@ -1248,6 +1256,43 @@ impl GuiApp {
     }
 }
 
+/// The fill of our own bubble, which always carries white words (Tobias
+/// 2026-12-04): the accent, except Windows dark, whose light-blue accent
+/// is too pale for white, so it takes Windows' own deeper blue.
+fn my_bubble(p: look::Palette) -> Color32 {
+    if look::look() == look::Look::Windows && p.dark {
+        Color32::from_rgb(0x00, 0x67, 0xc0)
+    } else {
+        p.accent
+    }
+}
+
+/// A bubble's corners. Windows 11 draws rounded squares with one tighter
+/// corner on the speaker's side, as in the Windows mock-ups (Tobias
+/// 2026-12-04); macOS and elementary keep the round iMessage bubble.
+fn bubble_rounding(height: f32, mine: bool) -> egui::Rounding {
+    if look::look() == look::Look::Windows {
+        let (big, small) = (8.0, 3.0);
+        if mine {
+            egui::Rounding {
+                nw: big,
+                ne: small,
+                sw: big,
+                se: big,
+            }
+        } else {
+            egui::Rounding {
+                nw: small,
+                ne: big,
+                sw: big,
+                se: big,
+            }
+        }
+    } else {
+        egui::Rounding::same((height / 2.0).min(17.0))
+    }
+}
+
 /// The grey of another station's bubble (iMessage's received grey).
 fn their_bubble(p: look::Palette) -> Color32 {
     if p.dark {
@@ -1266,6 +1311,7 @@ fn bubble(
     ink: Color32,
     max_w: f32,
     link: bool,
+    mine: bool,
 ) -> egui::Response {
     let pad = egui::vec2(12.0, 7.0);
     let galley = ui.fonts(|f| {
@@ -1284,7 +1330,7 @@ fn bubble(
     };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
     ui.painter()
-        .rect_filled(rect, (size.y / 2.0).min(17.0), fill);
+        .rect_filled(rect, bubble_rounding(size.y, mine), fill);
     ui.painter().galley(rect.min + pad, galley, ink);
     if link {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
