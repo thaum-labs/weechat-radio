@@ -2200,7 +2200,7 @@ impl GuiApp {
     /// now the native inspector.
     fn station_panel(&mut self, ui: &mut egui::Ui) {
         module_title(ui, "STATION", "");
-        ui.add_space(8.0);
+        ui.add_space(2.0);
         let mut mode_cmd = None;
         let mut preset_cmd = None;
         let mut file_cmd = None;
@@ -2213,8 +2213,24 @@ impl GuiApp {
         let mut want_radio_confirm = false;
         if let Some(s) = &self.status {
             let display_khz = self.freq_pending.unwrap_or(s.freq_khz);
-            kv(ui, "CALL", &s.callsign, pal().accent);
-            kv(ui, "GRID", &s.grid, look::value());
+            // Call and grid share a row so the station fits a laptop
+            // screen without scrolling (Tobias 2026-12-04).
+            ui.horizontal(|ui| {
+                station_key(ui, "CALL");
+                let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+                ui.allocate_ui_with_layout(
+                    size,
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.add_space(6.0);
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.label(RichText::new(&s.callsign).color(pal().accent).monospace());
+                        ui.label(RichText::new("·").color(pal().dim));
+                        ui.label(RichText::new(&s.grid).color(look::value()).monospace())
+                            .on_hover_text("Grid square");
+                    },
+                );
+            });
             if !s.gps.is_empty() {
                 let colour = match crate::gps::light(&s.gps) {
                     crate::gps::Light::Green => pal().green,
@@ -2280,7 +2296,9 @@ impl GuiApp {
             if let Some(c) = encrypt_row(ui, s, station_key) {
                 enc_cmd = Some(c);
             }
-            if let Some(note) = s.preset_pending_note() {
+            // A modem that is down is said once, by the warning at the
+            // foot of the panel, not here as well.
+            if let Some(note) = s.preset_pending_note().filter(|_| s.modem_down.is_empty()) {
                 ui.label(RichText::new(note).color(pal().orange).small());
             }
             if !s.builtin_tnc() && !s.modem73.is_empty() {
@@ -2294,11 +2312,46 @@ impl GuiApp {
             } else {
                 s.channel.to_uppercase()
             };
-            kv(
+            // PTT, SNR, Busy and the TX rung as one row of tiles: four
+            // rows fewer, so the panel fits a small laptop screen (Tobias
+            // 2026-12-04).
+            let rung = if s.tx_rung.is_empty() {
+                "—".to_string()
+            } else {
+                s.tx_rung.clone()
+            };
+            count_tiles(
                 ui,
-                "PTT",
-                &ptt_label,
-                if s.ptt_on { pal().orange } else { pal().dim },
+                &[
+                    Tile {
+                        word: "PTT",
+                        value: ptt_label,
+                        color: if s.ptt_on { pal().orange } else { pal().dim },
+                        weight: 1.0,
+                        tip: "Transmitter: TX while keyed, WAIT while holding off for a busy frequency.",
+                    },
+                    Tile {
+                        word: "SNR",
+                        value: format!("{:.0}", s.snr),
+                        color: look::value(),
+                        weight: 1.0,
+                        tip: "Signal to noise of the last frame heard, in dB.",
+                    },
+                    Tile {
+                        word: "Busy",
+                        value: format!("{}%", s.occupancy_pct),
+                        color: look::value(),
+                        weight: 1.0,
+                        tip: "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
+                    },
+                    Tile {
+                        word: "TX rung",
+                        value: rung,
+                        color: look::value(),
+                        weight: 1.6,
+                        tip: "The modem speed this station sends at right now.",
+                    },
+                ],
             );
             // The level hint lives in IN's hover tip: as a line
             // here its changing length moved every row below
@@ -2349,45 +2402,40 @@ impl GuiApp {
                     }
                 });
             }
-            kv(ui, "SNR", &format!("{:.0}", s.snr), look::value());
-            kv(
-                ui,
-                "TX",
-                if s.tx_rung.is_empty() {
-                    "—"
-                } else {
-                    &s.tx_rung
-                },
-                look::value(),
-            );
-            kv_tip(
-                ui,
-                "OCC",
-                &format!("{}%", s.occupancy_pct),
-                look::value(),
-                Some(
-                    "Channel occupancy 0–100 from the modem CSMA sense. High values mean the frequency is busy, so beacons slow down and relays wait.",
-                ),
-            );
             inspector_group(ui, "Traffic");
-            kv(ui, "RETRY", &format!("{}", s.retries), look::value());
-            kv_tip(
+            let (hub_text, hub_color) = hub_row(s.mode, s.hub_ok);
+            count_tiles(
                 ui,
-                "QUEUE",
-                &format!("{}", s.queue_out),
-                look::value(),
-                Some(
-                    "Your outbound messages still in the store (status queued or sent, not yet delivered). This is not the chat draft. It stays up until the other station ACKs, or a relay is still holding the copy.",
-                ),
-            );
-            kv_tip(
-                ui,
-                "AIR",
-                &format!("{}", s.queue_air),
-                look::value(),
-                Some(
-                    "Radio frames waiting to leave this station’s TNC right now. Grows when the frequency is busy (PTT shows WAIT) or the modem is pacing. 0 means nothing is keyed or about to key.",
-                ),
+                &[
+                    Tile {
+                        word: "Retries",
+                        value: s.retries.to_string(),
+                        color: look::value(),
+                        weight: 1.0,
+                        tip: "How many times the last line was sent again because no receipt came back yet.",
+                    },
+                    Tile {
+                        word: "Queue",
+                        value: s.queue_out.to_string(),
+                        color: look::value(),
+                        weight: 1.0,
+                        tip: "Your outbound messages still in the store (status queued or sent, not yet delivered). This is not the chat draft. It stays up until the other station ACKs, or a relay is still holding the copy.",
+                    },
+                    Tile {
+                        word: "On air",
+                        value: s.queue_air.to_string(),
+                        color: look::value(),
+                        weight: 1.0,
+                        tip: "Radio frames waiting to leave this station’s TNC right now. Grows when the frequency is busy (PTT shows WAIT) or the modem is pacing. 0 means nothing is keyed or about to key.",
+                    },
+                    Tile {
+                        word: "Hub",
+                        value: hub_text.to_string(),
+                        color: hub_color,
+                        weight: 1.0,
+                        tip: "The internet hub: UP when connected, DOWN when it cannot be reached, OFF in modes that do not use it.",
+                    },
+                ],
             );
             let now = crate::status::unix_now_f64();
             let beacon = s.beacon_lane(now);
@@ -2413,11 +2461,8 @@ impl GuiApp {
                 "HOLD",
                 &hold,
                 hold_color,
-                "Next store-and-forward relay or your own unacked retry. The ring empties as the hold timer runs out.",
+                "Next store-and-forward relay or your own unacked retry. The bar empties as the hold timer runs out.",
             );
-            inspector_group(ui, "Internet");
-            let (hub_text, hub_color) = hub_row(s.mode, s.hub_ok);
-            kv(ui, "HUB", hub_text, hub_color);
             if s.mode == Mode::RadioPlus && !s.mail_gateway.is_empty() {
                 mail_gw_row(ui, &s.mail_gateway);
             }
@@ -2851,10 +2896,22 @@ fn schedule_row(
     let inner = ui.horizontal(|ui| {
         station_key(ui, k);
         let h = ui.spacing().interact_size.y;
-        let pie = 18.0;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(pie, h), egui::Sense::hover());
-        paint_due_ring(ui.painter(), rect.center(), 6.5, lane, color);
-        station_value(ui, RichText::new(&lane.label).color(color).monospace());
+        let gap = ui.spacing().item_spacing.x;
+        let bar_w = (ui.available_width() - gap - METER_NOTE_W).max(28.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(bar_w, h), egui::Sense::hover());
+        let bar = egui::Rect::from_center_size(
+            rect.center(),
+            egui::vec2(rect.width(), (h - 8.0).clamp(6.0, 10.0)),
+        );
+        // A plain-text colour would make a heavy black bar: amber, the
+        // waiting colour, instead.
+        let fill = if color == look::value() {
+            pal().amber
+        } else {
+            color
+        };
+        paint_due_bar(ui.painter(), bar, lane, fill);
+        meter_note(ui, h, RichText::new(&lane.label).color(color).monospace());
     });
     let resp = ui.interact(
         inner.response.rect,
@@ -2864,14 +2921,33 @@ fn schedule_row(
     hover_tip(&resp, tip);
 }
 
-fn paint_due_ring(
+/// Room for the words after a station bar ("retry 0:38", "-38"): one
+/// width for In, Out, Beacon, Hold and Mail gateway, so every bar in the
+/// panel starts and ends on the same lines.
+const METER_NOTE_W: f32 = 74.0;
+
+/// The words after a station bar, left-aligned in their column.
+fn meter_note(ui: &mut egui::Ui, h: f32, text: RichText) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(METER_NOTE_W, h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(METER_NOTE_W);
+            ui.add(egui::Label::new(text).truncate());
+        },
+    );
+}
+
+/// A countdown as a horizontal bar that empties as the time runs out, in
+/// the same track as the In and Out meters (Tobias 2026-12-04: bars, not
+/// the old rings).
+fn paint_due_bar(
     painter: &egui::Painter,
-    c: egui::Pos2,
-    r: f32,
+    bar: egui::Rect,
     lane: &crate::status::DueLane,
     color: Color32,
 ) {
-    painter.circle_stroke(c, r, Stroke::new(1.6_f32, pal().line));
+    painter.rect_filled(bar, 0.0, pal().line);
     if !lane.live {
         return;
     }
@@ -2880,28 +2956,13 @@ fn paint_due_ring(
     } else {
         1.0
     };
-    let stroke = Stroke::new(2.2_f32, with_opacity(color, pulse));
-    paint_remaining_arc(painter, c, r, lane.frac, stroke);
-    if lane.frac < 0.08 {
-        painter.circle_filled(c, 2.2, with_opacity(color, pulse));
-    }
-}
-
-fn paint_remaining_arc(painter: &egui::Painter, c: egui::Pos2, r: f32, frac: f32, stroke: Stroke) {
-    let frac = frac.clamp(0.0, 1.0);
-    if frac < 0.02 {
-        return;
-    }
-    let n = 48;
-    let sweep = frac * std::f32::consts::TAU;
-    let mut pts = Vec::with_capacity(n + 1);
-    for i in 0..=n {
-        let t = i as f32 / n as f32;
-        let ang = -std::f32::consts::FRAC_PI_2 - t * sweep;
-        pts.push(egui::pos2(c.x + r * ang.cos(), c.y + r * ang.sin()));
-    }
-    for w in pts.windows(2) {
-        painter.line_segment([w[0], w[1]], stroke);
+    let w = bar.width() * lane.frac.clamp(0.0, 1.0);
+    if w >= 1.0 {
+        painter.rect_filled(
+            egui::Rect::from_min_size(bar.min, egui::vec2(w, bar.height())),
+            0.0,
+            with_opacity(color, pulse),
+        );
     }
 }
 
@@ -2955,7 +3016,7 @@ fn input_meter_row(ui: &mut egui::Ui, s: &StatusSnapshot) {
     let inner = ui.horizontal(|ui| {
         station_key(ui, "IN");
         let h = ui.spacing().interact_size.y;
-        let db_w = 36.0;
+        let db_w = METER_NOTE_W;
         let gap = ui.spacing().item_spacing.x;
         let bar_w = (ui.available_width() - gap - db_w).max(28.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(bar_w, h), egui::Sense::hover());
@@ -2999,13 +3060,12 @@ fn input_meter_row(ui: &mut egui::Ui, s: &StatusSnapshot) {
                 egui::Stroke::new(1.5_f32, pal().fg),
             );
         }
-        ui.add_sized(
-            [db_w, h],
-            egui::Label::new(
-                RichText::new(format!("{:.0}", s.audio_in_db))
-                    .color(color)
-                    .monospace(),
-            ),
+        meter_note(
+            ui,
+            h,
+            RichText::new(format!("{:.0}", s.audio_in_db))
+                .color(color)
+                .monospace(),
         );
     });
     let resp = ui.interact(
@@ -3175,7 +3235,7 @@ fn mail_gw_row(ui: &mut egui::Ui, line: &str) {
     let inner = ui.horizontal(|ui| {
         station_key(ui, "MAIL GW");
         let h = ui.spacing().interact_size.y;
-        let db_w = 36.0;
+        let db_w = METER_NOTE_W;
         let gap = ui.spacing().item_spacing.x;
         let bar_w = (ui.available_width() - gap - db_w).max(28.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(bar_w, h), egui::Sense::hover());
@@ -3212,7 +3272,7 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
     let inner = ui.horizontal(|ui| {
         station_key(ui, k);
         let h = ui.spacing().interact_size.y;
-        let db_w = 36.0;
+        let db_w = METER_NOTE_W;
         // Leave room for the gap before the dB label too. Without it the row
         // overflows, egui widens the panel, and the next meter's bar is longer.
         let gap = ui.spacing().item_spacing.x;
@@ -3271,10 +3331,7 @@ fn audio_meter_row(ui: &mut egui::Ui, k: &str, db: f32, live: bool, tip: &str) {
         } else {
             pal().green
         };
-        ui.add_sized(
-            [db_w, h],
-            egui::Label::new(RichText::new(db_text).color(db_color).monospace()),
-        );
+        meter_note(ui, h, RichText::new(db_text).color(db_color).monospace());
     });
     let resp = ui.interact(
         inner.response.rect,
@@ -3290,10 +3347,136 @@ const SETUP_TWO_COLUMNS_PX: f32 = 900.0;
 /// A quiet heading over one group of the station panel, with a line above
 /// it, so the long list reads as Station, Signal, Traffic and Internet.
 fn inspector_group(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(8.0);
-    ui.separator();
+    ui.add_space(3.0);
+    ui.add(egui::Separator::default().spacing(5.0));
     ui.label(RichText::new(title).color(pal().dim).size(12.0).strong());
-    ui.add_space(2.0);
+}
+
+/// One tile of the station inspector: a value over its word.
+struct Tile {
+    word: &'static str,
+    value: String,
+    color: Color32,
+    /// Share of the row's width (a long value gets more).
+    weight: f32,
+    tip: &'static str,
+}
+
+/// Small values side by side as tiles, value over word, each with its
+/// hover tip (the station inspector's Signal and Traffic groups).
+fn count_tiles(ui: &mut egui::Ui, tiles: &[Tile]) {
+    let p = pal();
+    let gap = 6.0;
+    let total: f32 = tiles.iter().map(|t| t.weight).sum::<f32>().max(1.0);
+    let room = ui.available_width() - gap * (tiles.len().max(1) as f32 - 1.0);
+    let h = 36.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for t in tiles {
+            let w = (room * t.weight / total).max(36.0);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+            ui.painter()
+                .rect_filled(rect, look::look().control_radius(), p.shell);
+            let pad = egui::vec2(7.0, 4.0);
+            ui.painter().text(
+                rect.left_top() + pad,
+                egui::Align2::LEFT_TOP,
+                &t.value,
+                FontId::proportional(13.0),
+                t.color,
+            );
+            ui.painter().text(
+                egui::pos2(rect.left() + pad.x, rect.bottom() - pad.y),
+                egui::Align2::LEFT_BOTTOM,
+                t.word,
+                FontId::proportional(10.5),
+                p.dim,
+            );
+            hover_tip(&resp, t.tip);
+        }
+    });
+}
+
+/// A pick list's arrow, drawn the way each platform draws it: macOS pop-up
+/// buttons show up and down chevrons (HIG Pop-up buttons), elementary and
+/// Windows 11 a down chevron, modem73 egui's filled triangle.
+fn pick_icon(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    visuals: &egui::style::WidgetVisuals,
+    _open: bool,
+    _side: egui::AboveOrBelow,
+) {
+    paint_pick_arrow(ui.painter(), rect, visuals.fg_stroke.color);
+}
+
+fn paint_pick_arrow(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let c = rect.center();
+    let w = rect.width() * 0.32;
+    match look::look() {
+        look::Look::Classic => {
+            let (hw, hh) = (rect.width() * 0.35, rect.height() * 0.225);
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(c.x - hw, c.y - hh),
+                    egui::pos2(c.x + hw, c.y - hh),
+                    egui::pos2(c.x, c.y + hh),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+        }
+        look::Look::MacOs => {
+            let stroke = Stroke::new(1.4_f32, color);
+            let (h, gap) = (w * 0.62, 2.2);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - w, c.y - gap),
+                    egui::pos2(c.x, c.y - gap - h),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y - gap - h),
+                    egui::pos2(c.x + w, c.y - gap),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - w, c.y + gap),
+                    egui::pos2(c.x, c.y + gap + h),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y + gap + h),
+                    egui::pos2(c.x + w, c.y + gap),
+                ],
+                stroke,
+            );
+        }
+        _ => {
+            let stroke = Stroke::new(1.3_f32, color);
+            let h = w * 0.55;
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - w, c.y - h / 2.0),
+                    egui::pos2(c.x, c.y + h / 2.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y + h / 2.0),
+                    egui::pos2(c.x + w, c.y - h / 2.0),
+                ],
+                stroke,
+            );
+        }
+    }
 }
 
 /// The setups that work with any radio, under "Any other radio" in Setup:
@@ -3388,6 +3571,7 @@ fn audio_device_row(
                 value.clone()
             };
             egui::ComboBox::from_id_salt(salt)
+                .icon(pick_icon)
                 .selected_text(shown)
                 .width(SETUP_PICK_W)
                 .show_ui(ui, |ui| {
@@ -3475,6 +3659,7 @@ fn mode_pick(ui: &mut egui::Ui, current: Mode, key: KeyFn) -> Option<Mode> {
         key(ui, "MODE");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("mode_pick")
+            .icon(pick_icon)
             .selected_text(
                 RichText::new(current.as_str())
                     .color(mode_text(current))
@@ -3594,6 +3779,7 @@ fn file_send_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<St
         key(ui, "FILES");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("file_send_pick")
+            .icon(pick_icon)
             .selected_text(RichText::new(&current).color(look::value()).monospace())
             .width(w)
             .truncate()
@@ -3739,6 +3925,7 @@ fn duty_row(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<String>
         key(ui, "RADIO");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("duty_pick")
+            .icon(pick_icon)
             .selected_text(RichText::new(&rf.duty).color(look::value()).monospace())
             .width(w)
             .truncate()
@@ -3776,6 +3963,7 @@ fn preset_pick(ui: &mut egui::Ui, s: &StatusSnapshot, key: KeyFn) -> Option<Stri
         key(ui, "PRESET");
         let w = row_width(ui);
         egui::ComboBox::from_id_salt("preset_pick")
+            .icon(pick_icon)
             .selected_text(RichText::new(shown).color(look::value()).monospace())
             .width(w)
             .truncate()
@@ -3867,20 +4055,18 @@ fn freq_pick(
         // The same arrow, in the same place, as the MODE and PRESET pickers.
         let r = button.rect;
         let sp = ui.spacing();
-        let c = egui::pos2(
-            r.right() - sp.button_padding.x - sp.icon_width / 2.0,
-            r.center().y,
+        let icon = egui::Rect::from_center_size(
+            egui::pos2(
+                r.right() - sp.button_padding.x - sp.icon_width / 2.0,
+                r.center().y,
+            ),
+            egui::vec2(sp.icon_width, sp.icon_width),
         );
-        let (hw, hh) = (sp.icon_width * 0.35, sp.icon_width * 0.225);
-        ui.painter().add(egui::Shape::convex_polygon(
-            vec![
-                egui::pos2(c.x - hw, c.y - hh),
-                egui::pos2(c.x + hw, c.y - hh),
-                egui::pos2(c.x, c.y + hh),
-            ],
+        paint_pick_arrow(
+            ui.painter(),
+            icon,
             ui.visuals().widgets.inactive.fg_stroke.color,
-            Stroke::NONE,
-        ));
+        );
         if button.clicked() {
             ui.memory_mut(|m| m.toggle_popup(popup_id));
         }
@@ -4154,6 +4340,7 @@ fn prio_pick(ui: &mut egui::Ui, current: &str) -> Option<&'static str> {
     ui.horizontal(|ui| {
         ui.label(RichText::new("priority").color(pal().dim).monospace());
         let combo = egui::ComboBox::from_id_salt("chan_prio_pick")
+            .icon(pick_icon)
             .selected_text(RichText::new(&selected).color(pal().orange).monospace())
             .width(120.0)
             .show_ui(ui, |ui| {
@@ -6865,6 +7052,7 @@ impl GuiApp {
             ui.add_space(20.0);
             setup_key(ui, "Operator mode");
             egui::ComboBox::from_id_salt("setup_operator_mode")
+                .icon(pick_icon)
                 .selected_text(mode)
                 .width(width)
                 .show_ui(ui, |ui| {
@@ -6895,6 +7083,7 @@ impl GuiApp {
             ui.add_space(20.0);
             setup_key(ui, "Make");
             egui::ComboBox::from_id_salt("setup_maker")
+                .icon(pick_icon)
                 .height(420.0)
                 .selected_text(maker)
                 .width(width)
@@ -6931,6 +7120,7 @@ impl GuiApp {
             ui.add_space(20.0);
             setup_key(ui, "Model");
             egui::ComboBox::from_id_salt("setup_model")
+                .icon(pick_icon)
                 .height(420.0)
                 .selected_text(model)
                 .width(width)
@@ -7059,6 +7249,7 @@ impl GuiApp {
                 if let Some(hw) = &self.hw {
                     if !hw.rigctld.is_empty() {
                         egui::ComboBox::from_id_salt("rigctl_pick")
+                            .icon(pick_icon)
                             .selected_text(self.rigctl.as_str())
                             .width(SETUP_PICK_W)
                             .show_ui(ui, |ui| {
@@ -7213,6 +7404,7 @@ fn port_combo_ui(
         value.clone()
     };
     egui::ComboBox::from_id_salt(id)
+        .icon(pick_icon)
         .selected_text(current)
         .width(SETUP_PICK_W)
         .show_ui(ui, |ui| {
@@ -8057,7 +8249,9 @@ pub(crate) fn chat_input(
     let edit = egui::TextEdit::multiline(draft)
         .id(id)
         .desired_rows(1)
-        .desired_width(width)
+        // egui's width is inside the margin: keep the whole box at `width`,
+        // as chat_input_rows wraps it, so it never pushes the row wider.
+        .desired_width((width - margin.sum().x).max(40.0))
         .return_key(egui::KeyboardShortcut::new(
             egui::Modifiers::SHIFT,
             egui::Key::Enter,

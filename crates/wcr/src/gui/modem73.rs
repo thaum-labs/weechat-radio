@@ -514,19 +514,13 @@ impl GuiApp {
         }
     }
 
-    fn m73_weechat(&mut self) {
-        if let Err(e) = crate::weechat_app::run(false, &Config::active_path()) {
-            self.error = e.to_string();
-        }
-    }
-
     /// Footer keys. F1 and F2 always work; the letters and Tab only while
     /// no text box has the keyboard, so typing a message never fires them.
     fn m73_keys(&mut self, ctx: &egui::Context) {
         let typing = ctx.wants_keyboard_input();
         let none = egui::Modifiers::NONE;
-        let (mut f1, mut f2, mut tab, mut s, mut m, mut w, mut q) =
-            (false, false, false, false, false, false, false);
+        let (mut f1, mut f2, mut tab, mut s, mut m, mut q) =
+            (false, false, false, false, false, false);
         ctx.input_mut(|i| {
             f1 = i.consume_key(none, egui::Key::F1);
             f2 = i.consume_key(none, egui::Key::F2);
@@ -534,7 +528,6 @@ impl GuiApp {
                 tab = i.consume_key(none, egui::Key::Tab);
                 s = i.consume_key(none, egui::Key::S);
                 m = i.consume_key(none, egui::Key::M);
-                w = i.consume_key(none, egui::Key::W);
                 q = i.consume_key(none, egui::Key::Q);
             }
         });
@@ -565,9 +558,6 @@ impl GuiApp {
         }
         if m {
             let _ = open::that(crate::config::PUBLIC_MAP);
-        }
-        if w {
-            self.m73_weechat();
         }
         if q {
             self.m73.quit_ask = true;
@@ -836,9 +826,6 @@ impl GuiApp {
                     }
                     if hint(ui, "M", "map", "Open the public map in the browser") {
                         let _ = open::that(crate::config::PUBLIC_MAP);
-                    }
-                    if hint(ui, "W", "weechat", "Open WeeChat on this station") {
-                        self.m73_weechat();
                     }
                     if hint(ui, "Q", "quit", "Stop the station and quit") {
                         self.m73.quit_ask = true;
