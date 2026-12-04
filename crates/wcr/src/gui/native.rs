@@ -11,7 +11,7 @@ use super::*;
 use look::Tone;
 
 const SIDEBAR_W: f32 = 236.0;
-const INSPECTOR_W: f32 = 312.0;
+const INSPECTOR_W: f32 = 360.0;
 /// Height of one station inspector row.
 const INSPECTOR_ROW_H: f32 = 22.0;
 /// Gap round the floating macOS sidebar.
@@ -42,6 +42,39 @@ fn tool_button(label: &str, color: Color32) -> egui::Button<'_> {
     } else {
         b
     }
+}
+
+/// A quiet toolbar action (Map, Quit): words only, a soft box on hover.
+fn quiet_tool_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    ui.scope(|ui| {
+        let hover = pal().control;
+        let w = &mut ui.visuals_mut().widgets;
+        for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+            state.weak_bg_fill = Color32::TRANSPARENT;
+            state.bg_stroke = Stroke::NONE;
+            state.expansion = 0.0;
+        }
+        w.hovered.weak_bg_fill = hover;
+        w.active.weak_bg_fill = hover;
+        let b = egui::Button::new(words(label, pal().dim));
+        ui.add(if look::look() == look::Look::MacOs {
+            b.rounding(egui::Rounding::same(14.0))
+                .min_size(egui::vec2(0.0, 28.0))
+        } else {
+            b
+        })
+    })
+    .inner
+}
+
+/// The toolbar's one weighty action, Stop station or Start station: the
+/// look's toolbar button tinted and edged in `color` (red for Stop), so
+/// it cannot be taken for Map or Quit beside it.
+fn weighty_tool_button(label: &str, color: Color32) -> egui::Button<'_> {
+    let tint = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 36);
+    tool_button(label, color)
+        .fill(tint)
+        .stroke(Stroke::new(1.0_f32, color))
 }
 
 /// The one strong button of a screen (Send).
@@ -398,32 +431,47 @@ impl GuiApp {
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(tool_button("Quit", p.fg))
+                        // Map and Quit are quiet; Stop station is the one
+                        // red action, set apart by a line (Tobias 2026-12-04).
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if quiet_tool_button(ui, "Quit")
                             .on_hover_text("Stop the station and close the app.")
                             .clicked()
                         {
                             self.quit_app(ctx);
                         }
-                        if ui
-                            .add(tool_button("Map", p.fg))
+                        if quiet_tool_button(ui, "Map")
                             .on_hover_text("Open the live station map in your browser.")
                             .clicked()
                         {
                             let _ = open::that(crate::config::PUBLIC_MAP);
                         }
                         if self.configured() {
+                            ui.add_space(6.0);
+                            let (line, _) =
+                                ui.allocate_exact_size(egui::vec2(1.0, 26.0), egui::Sense::hover());
+                            ui.painter().vline(
+                                line.center().x,
+                                line.y_range(),
+                                Stroke::new(1.0_f32, p.line),
+                            );
+                            ui.add_space(10.0);
                             if self.status.is_some() {
                                 if ui
-                                    .add(tool_button("■ Stop", p.red))
+                                    .add(weighty_tool_button("■ Stop station", p.red))
                                     .on_hover_text("Stop the station: nothing is sent or heard.")
                                     .clicked()
                                 {
                                     self.stop_station();
                                 }
-                            } else if ui.add(tool_button("▶ Start", p.green)).clicked() {
+                            } else if ui
+                                .add(weighty_tool_button("▶ Start station", p.green))
+                                .on_hover_text("Start the station.")
+                                .clicked()
+                            {
                                 self.start_station();
                             }
+                            ui.add_space(4.0);
                         }
                         self.software.top_link(ui);
                     });
@@ -731,9 +779,7 @@ impl GuiApp {
                             let fits = ui.clip_rect().bottom() - ui.cursor().top()
                                 >= 34.0 + INSPECTOR_ROW_H;
                             if !s.heard.is_empty() && fits {
-                                ui.add_space(10.0);
-                                module_title(ui, "Heard", "");
-                                ui.add_space(2.0);
+                                inspector_group(ui, "Heard");
                                 // Heard takes the room left below the
                                 // station and scrolls on its own.
                                 let room = (ui.clip_rect().bottom() - ui.cursor().top())
