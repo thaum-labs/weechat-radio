@@ -112,7 +112,7 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
                 com.weechatradio.app.AppUpdate.offer?.let { offer ->
                     val context = androidx.compose.ui.platform.LocalContext.current
                     val get = { com.weechatradio.app.AppUpdate.download(context, offer) }
-                    if (m73) Setting("UPDATE") { ConsoleButton("GET ${offer.version}", color = Console.green, border = Console.green, onClick = get) } else Setting("Update available", sub = "Version ${offer.version}") { Button(get) { Text("Update") } }
+                    if (m73) Setting("UPDATE") { ConsoleButton("GET ${offer.version}", Modifier.height(32.dp).widthIn(min = 120.dp), color = Console.green, border = Console.green, onClick = get) } else Setting("Update available", sub = "Version ${offer.version}") { Button(get) { Text("Update") } }
                 }
                 Setting(if (m73) "LICENCES" else "Open-source licences", { licences = true }) { Value(if (m73) "view >" else "View") }
                 Spacer(Modifier.height(16.dp))
