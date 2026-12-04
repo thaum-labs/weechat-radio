@@ -22,6 +22,25 @@ pub struct Suggestion {
     pub hint: String,
     pub insert: String,
     pub send_now: bool,
+    /// The word the picker types after `insert` and selects, so the user
+    /// can type over it (`CALLSIGN`, `#room`). None for no placeholder.
+    pub fill: Option<&'static str>,
+    /// The argument is a callsign: in a direct chat it is filled with that
+    /// chat's station instead of `fill` (Tobias 2026-12-04).
+    pub call: bool,
+}
+
+/// What the picker types after a command name: a placeholder, and whether
+/// the argument is a callsign. Only commands whose argument is free text;
+/// the ones with a list of choices show that list instead.
+fn fill_for(name: &str) -> (Option<&'static str>, bool) {
+    match name {
+        "invite" | "mute" | "rangetest" => (Some("CALLSIGN"), true),
+        // CALL is optional here: filled only in a direct chat.
+        "report" | "wx" => (None, true),
+        "join" => (Some("#room"), false),
+        _ => (None, false),
+    }
 }
 
 const MODE_ARGS: &[Arg] = &[
@@ -988,13 +1007,18 @@ pub fn suggestions(draft: &str) -> Vec<Suggestion> {
                 hint: a.hint.to_string(),
                 insert,
                 send_now,
+                fill: None,
+                call: false,
             }
         })
         .collect()
 }
 
 fn cmd_suggestion(c: &Cmd) -> Suggestion {
+    let (fill, call) = fill_for(c.name);
     Suggestion {
+        fill,
+        call,
         label: format!("/{}", c.name),
         hint: format!("{}  ·  {}", c.usage, c.summary),
         insert: if c.send_bare {

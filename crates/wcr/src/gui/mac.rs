@@ -519,7 +519,7 @@ impl GuiApp {
                 let mut sub = vec![kind.to_string()];
                 if crate::chat_line::is_direct(ch) {
                     let sealed = s.is_some_and(|s| s.sealed_for(ch));
-                    sub.push(if sealed { "Encrypted" } else { "Not encrypted" }.into());
+                    sub.push(if sealed { "Encrypted" } else { "Unencrypted" }.into());
                 }
                 if let Some(s) = s {
                     sub.push(
@@ -1299,6 +1299,15 @@ fn setup_box(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         });
 }
 
+/// Space between Setup's two columns.
+const SETUP_GUTTER: f32 = 24.0;
+/// Setup's margin on the left, from the edge of its pane.
+const SETUP_SIDE: f32 = 20.0;
+/// Extra margin on the right. The floating sidebar leaves a clear strip
+/// beside it, so the left side already looks this much wider; with this
+/// the space is the same on both sides (Tobias 2026-12-04).
+const SETUP_SIDE_EXTRA: f32 = 8.0;
+
 impl GuiApp {
     /// Setup in the macOS look: Station, Appearance and Radio as grouped
     /// boxes under small headings, Back and Save and start at the bottom
@@ -1306,11 +1315,12 @@ impl GuiApp {
     pub(super) fn mac_setup(&mut self, ctx: &egui::Context, reopened: bool) {
         let p = pal();
         egui::TopBottomPanel::bottom("setup_actions")
-            .frame(
-                egui::Frame::none()
-                    .fill(p.bg)
-                    .inner_margin(egui::Margin::symmetric(20.0, 12.0)),
-            )
+            .frame(egui::Frame::none().fill(p.bg).inner_margin(egui::Margin {
+                left: SETUP_SIDE,
+                right: SETUP_SIDE + SETUP_SIDE_EXTRA,
+                top: 12.0,
+                bottom: 12.0,
+            }))
             .show_separator_line(true)
             .show(ctx, |ui| {
                 if !self.error.is_empty() {
@@ -1345,11 +1355,12 @@ impl GuiApp {
                 });
             });
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::none()
-                    .fill(p.bg)
-                    .inner_margin(egui::Margin::symmetric(20.0, 8.0)),
-            )
+            .frame(egui::Frame::none().fill(p.bg).inner_margin(egui::Margin {
+                left: SETUP_SIDE,
+                right: SETUP_SIDE + SETUP_SIDE_EXTRA,
+                top: 8.0,
+                bottom: 8.0,
+            }))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("setup_scroll")
@@ -1371,9 +1382,15 @@ impl GuiApp {
                             setup_box(ui, |ui| app.setup_web_page_ui(ui));
                         };
                         if ui.available_width() >= SETUP_TWO_COLUMNS_PX {
+                            // A clear gutter between the two columns
+                            // (Tobias 2026-12-04).
+                            let gap = ui.spacing().item_spacing.x;
+                            ui.spacing_mut().item_spacing.x = SETUP_GUTTER;
                             ui.columns(2, |cols| {
-                                cols[0].spacing_mut().item_spacing.y = 6.0;
-                                cols[1].spacing_mut().item_spacing.y = 6.0;
+                                for col in cols.iter_mut() {
+                                    // Back to the usual gap inside a column.
+                                    col.spacing_mut().item_spacing = egui::vec2(gap, 6.0);
+                                }
                                 left(self, &mut cols[0]);
                                 right(self, &mut cols[1]);
                             });

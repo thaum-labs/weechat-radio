@@ -629,82 +629,97 @@ impl GuiApp {
                 p.bg,
             );
         }
+        // The floating gap is the panel's own (clear) margin, with the
+        // rounded pane drawn inside it. egui's panel does not count a
+        // frame's outer margin, so an outer margin got clipped and the
+        // pane lost its right-hand corners and edge.
+        let pane = egui::Frame::none()
+            .fill(p.shell)
+            .stroke(hairline(p.line))
+            .rounding(if float > 0.0 { 12.0 } else { 0.0 })
+            .inner_margin(egui::Margin::symmetric(10.0, 12.0));
         egui::SidePanel::left("n_sidebar")
             .exact_width(SIDEBAR_W + 2.0 * float)
             .resizable(false)
             .show_separator_line(float == 0.0)
-            .frame(
-                egui::Frame::none()
-                    .fill(p.shell)
-                    .stroke(hairline(p.line))
-                    .outer_margin(egui::Margin::same(float))
-                    .rounding(if float > 0.0 { 12.0 } else { 0.0 })
-                    .inner_margin(egui::Margin::symmetric(10.0, 12.0)),
-            )
+            .frame(egui::Frame::none().inner_margin(egui::Margin::same(float)))
             .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                if float > 0.0 {
-                    // The window's own close, minimise and zoom buttons
-                    // sit here, inside the sidebar (macOS 26).
-                    ui.add_space(super::mac::TRAFFIC_LIGHTS_H);
-                }
-                self.n_station_card(ui);
-                ui.add_space(10.0);
-                self.n_nav(ui);
-                // Footer first so the lists can take the rest.
-                egui::TopBottomPanel::bottom("n_side_foot")
-                    .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(4.0, 6.0)))
-                    .show_inside(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let v = ui
-                                .add(
-                                    egui::Label::new(words(version_label(), p.dim).size(11.0))
-                                        .sense(egui::Sense::click()),
-                                )
-                                .on_hover_text("Software: updates and restarts");
-                            if v.clicked() {
-                                self.software.open = true;
-                            }
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    let help = ui
-                                        .add(
-                                            egui::Label::new(
-                                                words(
-                                                    if self.help_open {
-                                                        "Hide help"
-                                                    } else {
-                                                        "Help"
-                                                    },
-                                                    p.accent,
-                                                )
-                                                .size(11.0),
-                                            )
-                                            .sense(egui::Sense::click()),
-                                        )
-                                        .on_hover_text("Keys and commands");
-                                    if help.clicked() {
-                                        self.help_open = !self.help_open;
-                                        self.center = CenterView::Chat;
-                                        self.leave_setup();
-                                    }
-                                    if let Some(s) = &self.status {
-                                        let (hub, _) = hub_row(s.mode, s.hub_ok);
-                                        ui.label(
-                                            words(format!("Hub {}", hub.to_lowercase()), p.dim)
-                                                .size(11.0),
-                                        );
-                                    }
-                                },
-                            );
-                        });
-                    });
-                egui::ScrollArea::vertical()
-                    .id_salt("n_side_lists")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| self.n_lists(ui, enter));
+                pane.show(ui, |ui| self.n_sidebar_body(ui, float, enter));
             });
+    }
+
+    fn n_sidebar_body(&mut self, ui: &mut egui::Ui, float: f32, enter: bool) {
+        let p = pal();
+        ui.spacing_mut().item_spacing.y = 2.0;
+        if float > 0.0 {
+            // The window's own close, minimise and zoom buttons
+            // sit here, inside the sidebar (macOS 26).
+            ui.add_space(super::mac::TRAFFIC_LIGHTS_H);
+        }
+        self.n_station_card(ui);
+        ui.add_space(10.0);
+        self.n_nav(ui);
+        // Footer first so the lists can take the rest.
+        egui::TopBottomPanel::bottom("n_side_foot")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(4.0, 6.0)))
+            .show_inside(ui, |ui| {
+                // Hub state on the left, version and a round help button
+                // on the right (Tobias 2026-12-04: the old three bits of
+                // small text read as one line).
+                ui.horizontal(|ui| {
+                    if let Some(st) = &self.status {
+                        let (hub, color) = hub_row(st.mode, st.hub_ok);
+                        let r = ui
+                            .horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                let (dot, _) = ui.allocate_exact_size(
+                                    egui::vec2(7.0, 7.0),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter().circle_filled(dot.center(), 3.5, color);
+                                let word = match hub {
+                                    "UP" => "Hub connected",
+                                    "DOWN" => "Hub not reachable",
+                                    _ => "Hub not used",
+                                };
+                                ui.label(words(word, p.dim).size(11.5));
+                            })
+                            .response;
+                        hover_tip(
+                            &ui.interact(r.rect, ui.id().with("hub_foot"), egui::Sense::hover()),
+                            "The internet hub links you to the map and to internet stations. Radio and Radio+ do not use it.",
+                        );
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if help_button(ui, self.help_open)
+                            .on_hover_text(if self.help_open {
+                                "Hide keys and commands"
+                            } else {
+                                "Keys and commands"
+                            })
+                            .clicked()
+                        {
+                            self.help_open = !self.help_open;
+                            self.center = CenterView::Chat;
+                            self.leave_setup();
+                        }
+                        ui.add_space(2.0);
+                        let v = ui
+                            .add(
+                                egui::Label::new(words(version_label(), p.dim).size(11.5))
+                                    .sense(egui::Sense::click()),
+                            )
+                            .on_hover_text("Software: updates and restarts");
+                        if v.clicked() {
+                            self.software.open = true;
+                        }
+                    });
+                });
+            });
+        egui::ScrollArea::vertical()
+            .id_salt("n_side_lists")
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.n_lists(ui, enter));
     }
 
     fn n_station_card(&mut self, ui: &mut egui::Ui) {
@@ -1255,7 +1270,10 @@ impl GuiApp {
                 ui.style_mut().interaction.selectable_labels = true;
                 ui.spacing_mut().item_spacing.y = 2.0;
                 if self.help_open {
-                    cheat_sheet(ui);
+                    ui.add_space(8.0);
+                    if help_card(ui) {
+                        self.help_open = false;
+                    }
                     ui.add_space(12.0);
                 }
                 for line in &self.chat {
@@ -1681,6 +1699,131 @@ fn capital(t: &str) -> String {
         Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
         None => String::new(),
     }
+}
+
+/// The sidebar's round help button: a "?" in a ring, filled while the
+/// help card is open (the HIG help button's shape).
+fn help_button(ui: &mut egui::Ui, open: bool) -> egui::Response {
+    let p = pal();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
+    let (fill, fg) = if open {
+        (p.accent, egui::Color32::WHITE)
+    } else if resp.hovered() {
+        (super::mac::tint(p.shell, p.fg, 0.08), p.fg)
+    } else {
+        (p.shell, p.fg)
+    };
+    let painter = ui.painter();
+    painter.circle(rect.center(), 9.5, fill, hairline(super::mac::edge()));
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "?",
+        egui::FontId::proportional(12.0),
+        fg,
+    );
+    resp
+}
+
+/// Keys and commands, as a card at the top of the chat (native looks; the
+/// modem73 layout keeps its own one-line cheat sheet). One shared column
+/// for the keys, plain words beside them.
+fn help_card(ui: &mut egui::Ui) -> bool {
+    let p = pal();
+    const SECTIONS: &[(&str, &[(&str, &str)])] = &[
+        (
+            "Chat",
+            &[
+                ("Return", "Send the line"),
+                ("Shift Return", "Start a new line"),
+                ("/", "Show the commands. Tab, Space or Return picks one"),
+                ("! or !!", "At the start of a line: priority or emergency"),
+            ],
+        ),
+        (
+            "Rooms",
+            &[
+                ("/join #room", "Open or create a room"),
+                ("/invite CALLSIGN", "Add a station to this room"),
+                ("/part", "Leave this room on this computer"),
+                ("/prio", "This room's usual priority"),
+            ],
+        ),
+        (
+            "Good to know",
+            &[
+                ("+", "Beside Direct chats: start a chat with a callsign"),
+                (
+                    "Padlock",
+                    "Direct chats and Radio+ mail can be encrypted. Rooms never are",
+                ),
+                ("#bulletin", "Open to everyone. Other rooms are by invite"),
+                (
+                    "Close",
+                    "Hides the window. Quit stops the station and its beacons",
+                ),
+            ],
+        ),
+    ];
+    let mut close = false;
+    let width = ui.available_width().min(620.0);
+    ui.vertical_centered(|ui| {
+        ui.set_max_width(width);
+        egui::Frame::none()
+            .fill(p.shell)
+            .stroke(hairline(super::mac::edge()))
+            .rounding(10.0)
+            .inner_margin(egui::Margin::symmetric(16.0, 12.0))
+            .show(ui, |ui| {
+                ui.set_width(width - 32.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(words("Keys and commands", p.fg).size(14.0).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            close = ui
+                                .add(
+                                    egui::Label::new(words("Done", p.accent).size(12.5))
+                                        .sense(egui::Sense::click()),
+                                )
+                                .clicked();
+                        });
+                    });
+                    for (i, (title, rows)) in SECTIONS.iter().enumerate() {
+                        ui.add_space(if i == 0 { 6.0 } else { 10.0 });
+                        ui.label(words(title.to_uppercase(), p.dim).size(10.5));
+                        ui.add_space(2.0);
+                        egui::Grid::new(("help_card", i))
+                            .num_columns(2)
+                            .spacing(egui::vec2(12.0, 6.0))
+                            .min_col_width(130.0)
+                            .show(ui, |ui| {
+                                for (key, what) in rows.iter() {
+                                    key_chip(ui, key);
+                                    ui.add(egui::Label::new(words(*what, p.fg).size(12.5)).wrap());
+                                    ui.end_row();
+                                }
+                            });
+                    }
+                });
+            });
+    });
+    close
+}
+
+/// A key or command in a small rounded chip, as in the help card.
+fn key_chip(ui: &mut egui::Ui, key: &str) {
+    let p = pal();
+    egui::Frame::none()
+        .fill(super::mac::tint(p.shell, p.fg, 0.07))
+        .rounding(5.0)
+        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(key)
+                    .font(egui::FontId::monospace(11.5))
+                    .color(p.fg),
+            );
+        });
 }
 
 #[cfg(test)]
