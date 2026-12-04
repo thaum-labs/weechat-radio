@@ -153,6 +153,9 @@ fun App(radio: Radio, start: Start = Start(), look: Look = Look.Material, onLook
                                 null -> {}
                             }
                         }
+                        // A newer release (website and GitHub copies only): on the tabs, not over a chat or a mail.
+                        val update = com.weechatradio.app.AppUpdate.offer
+                        if (update != null && page == null && sheet == null && update.version != com.weechatradio.app.AppUpdate.later) UpdateBanner(update)
                         val onTab = { t: HomeTab -> tab = t; page = null; sheet = null }
                         if (look == Look.Modem73) ConsoleBar(radio, tab, onTab) else BottomBar(radio, tab, onTab)
                     }

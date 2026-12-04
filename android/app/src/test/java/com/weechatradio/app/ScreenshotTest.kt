@@ -92,4 +92,16 @@ class ScreenshotTest(private val look: String) {
     @Test fun setupLevels() = shot("19-onboarding-3-levels", Start(full = FullScreen.Setup(SetupStep.Levels)))
     @Test fun setupPermissions() = shot("20-onboarding-4-permissions", Start(full = FullScreen.Setup(SetupStep.Permissions)))
     @Test fun settings() = shot("21-settings", Start(full = FullScreen.Settings))
+
+    // A newer release is out (website and GitHub copies of the app only).
+    private fun withUpdate(version: String = "1.0.29", block: () -> Unit) {
+        AppUpdate.offer = AppUpdate.Offer(version, "https://github.com/thaum-labs/weechat-radio/releases")
+        try { block() } finally { AppUpdate.offer = null }
+    }
+    @Test fun chatsUpdate() = withUpdate { shot("01b-chats-update", Start()) }
+    @Test fun radioUpdate() = withUpdate { shot("13b-radio-update", Start(HomeTab.Radio)) }
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h780dp-xxhdpi")
+    fun chatsUpdateNarrow() = withUpdate("1.0.29-rc10") { shot("01c-chats-update-360dp", Start()) }
+    @Test @Config(sdk = [34], qualifiers = "w412dp-h1400dp-xxhdpi")
+    fun settingsUpdate() = withUpdate { shot("21b-settings-update", Start(full = FullScreen.Settings)) }
 }

@@ -22,6 +22,9 @@ import com.weechatradio.app.radio.Station
 import com.weechatradio.app.ui.App
 import com.weechatradio.app.ui.theme.Look
 import com.weechatradio.app.ui.theme.WeechatTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 fun hasBluetooth(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -49,6 +52,16 @@ class MainActivity : ComponentActivity() {
             val listen = s.setUp && s.listenInBackground && s.listening
             LaunchedEffect(listen) {
                 if (listen) ListeningService.start(this@MainActivity) else ListeningService.stop(this@MainActivity)
+            }
+            // Website and GitHub copies look for a newer release now and every 6 hours.
+            LaunchedEffect(Unit) {
+                if (!AppUpdate.enabled(this@MainActivity)) return@LaunchedEffect
+                AppUpdate.load(this@MainActivity)
+                while (true) {
+                    // No network or GitHub busy: try again next time.
+                    withContext(Dispatchers.IO) { runCatching { AppUpdate.check() } }.onSuccess { AppUpdate.offer = it }
+                    delay(AppUpdate.CHECK_EVERY_MS)
+                }
             }
             // Material: dark first, light when the phone is in light mode. modem73 is always dark.
             WeechatTheme(look = look) {

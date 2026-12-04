@@ -55,6 +55,16 @@ Signing, "use existing key"), so website installs also update from Play.
 Moving a phone from a test build to a release build needs one uninstall.
 Never commit the release key. Losing it means existing installs cannot be updated.
 
+## Update check
+
+Copies signed with the release key look at the GitHub releases when the app
+opens and every 6 hours (`AppUpdate.kt`), like the desktop app. When a newer
+release has an APK, the tabs show "Update available" and Settings > About an
+Update button, which opens the APK in the browser; opening the download
+brings up Android's installer. Test versions (rc) are offered only to a phone
+that already runs one. No check in test-key builds (a release would not
+install over them) or when Google Play installed the app (Play updates it).
+
 ## Store listing
 
 `store/` holds the Google Play icon, feature graphic, screenshots and the

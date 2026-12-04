@@ -108,6 +108,15 @@ fun SettingsScreen(radio: Radio, look: Look, onLook: (Look) -> Unit, onBack: () 
 
                 Head("About")
                 Setting(if (m73) "VERSION" else "App version") { Text(BuildConfig.VERSION_NAME, fontSize = if (m73) 14.sp else 15.sp, color = if (m73) colors().onSurface else colors().onSurfaceVariant) }
+                // Only when a newer release is out (website and GitHub copies of the app).
+                com.weechatradio.app.AppUpdate.offer?.let { offer ->
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val get = { com.weechatradio.app.AppUpdate.download(context, offer) }
+                    if (m73) Setting("UPDATE") {
+                        Text(offer.version, Modifier.weight(1f), fontSize = 14.sp, color = Console.orange)
+                        ConsoleButton("UPDATE", color = Console.green, border = Console.green, onClick = get)
+                    } else Setting("Update available", sub = "Version ${offer.version}") { Button(get) { Text("Update") } }
+                }
                 Setting(if (m73) "LICENCES" else "Open-source licences", { licences = true }) { Value(if (m73) "view >" else "View") }
                 Spacer(Modifier.height(16.dp))
             }
