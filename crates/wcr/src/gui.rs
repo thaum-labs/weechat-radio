@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 mod emoji_names;
 mod look;
+mod map;
 mod modem73;
 mod native;
 mod software;
@@ -584,6 +585,8 @@ enum CenterView {
     Email,
     /// Every frame heard or sent on air, read only (#243).
     Traffic,
+    /// The station map (Tobias 2026-12-04, in place of the website's).
+    Map,
 }
 
 /// One email being sent. The send window stays up, and the rest of the app
@@ -818,6 +821,8 @@ struct GuiApp {
     appearance: look::Appearance,
     /// State only the modem73 layout uses (ACTIVITY samples, ON AIR filter).
     m73: modem73::State,
+    /// The Map screen's place, tiles and stations.
+    map: map::MapState,
 }
 
 /// A copy-to save or confirm, answered off the UI thread.
@@ -960,6 +965,7 @@ impl GuiApp {
             look: look::Look::parse(&cfg_ui.look),
             appearance: look::Appearance::parse(&cfg_ui.appearance),
             m73: modem73::State::default(),
+            map: map::MapState::default(),
         };
         app.install_tray();
         crate::service::soften_keep_alive();

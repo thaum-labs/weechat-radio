@@ -344,7 +344,8 @@ impl GuiApp {
             self.sync_tray();
             return;
         }
-        if self.center != CenterView::Email {
+        // Email and the map take the whole width, like the Pi's.
+        if !matches!(self.center, CenterView::Email | CenterView::Map) {
             self.n_inspector(ctx);
         }
         self.paint_mail_send(ctx);
@@ -375,6 +376,11 @@ impl GuiApp {
                     .frame(frame)
                     .show(ctx, |ui| self.paint_traffic(ui));
             }
+            CenterView::Map => {
+                egui::CentralPanel::default()
+                    .frame(frame)
+                    .show(ctx, |ui| self.paint_map(ui));
+            }
             CenterView::Chat => self.n_chat(ctx, suggestions, enter),
         }
         self.sync_tray();
@@ -393,6 +399,10 @@ impl GuiApp {
             CenterView::Traffic => (
                 "On the air".into(),
                 "Every frame this station heard or sent".into(),
+            ),
+            CenterView::Map => (
+                "Map".into(),
+                "Stations heard by this radio and on the network map".into(),
             ),
             CenterView::Chat => {
                 let (access, crypto) = self.n_security();
@@ -457,10 +467,12 @@ impl GuiApp {
                             self.quit_app(ctx);
                         }
                         if quiet_tool_button(ui, "Map")
-                            .on_hover_text("Open the live station map in your browser.")
+                            .on_hover_text(
+                                "The station map: who this radio heard, and the network.",
+                            )
                             .clicked()
                         {
-                            let _ = open::that(crate::config::PUBLIC_MAP);
+                            self.open_map();
                         }
                         if self.configured() {
                             ui.add_space(6.0);

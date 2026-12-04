@@ -337,6 +337,7 @@ enum Tab {
     Chat,
     Email,
     OnAir,
+    Map,
     Setup,
 }
 
@@ -437,6 +438,16 @@ impl GuiApp {
                     .show(ctx, |ui| self.paint_email(ui));
             }
             CenterView::Traffic => self.m73_on_air(ctx),
+            CenterView::Map => {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::none().fill(M_BG).inner_margin(PAD))
+                    .show(ctx, |ui| {
+                        // modem73's own colours, as on its Email screen.
+                        super::look::set_modem73_mail(true);
+                        self.paint_map(ui);
+                        super::look::set_modem73_mail(false);
+                    });
+            }
             CenterView::Chat => self.m73_chat(ctx, suggestions, enter),
         }
         self.sync_tray();
@@ -450,6 +461,7 @@ impl GuiApp {
             CenterView::Chat => Tab::Chat,
             CenterView::Email => Tab::Email,
             CenterView::Traffic => Tab::OnAir,
+            CenterView::Map => Tab::Map,
         }
     }
 
@@ -491,6 +503,7 @@ impl GuiApp {
                 self.last_traffic_poll = Instant::now() - Duration::from_secs(5);
                 self.leave_setup();
             }
+            Tab::Map => self.open_map(),
             Tab::Setup => {
                 if self.configured() {
                     self.error.clear();
@@ -543,7 +556,8 @@ impl GuiApp {
                 Tab::Chat if blocked => Tab::OnAir,
                 Tab::Chat => Tab::Email,
                 Tab::Email => Tab::OnAir,
-                Tab::OnAir => Tab::Setup,
+                Tab::OnAir => Tab::Map,
+                Tab::Map => Tab::Setup,
                 Tab::Setup => Tab::Chat,
             };
             if next == Tab::Chat && self.show_setup {
@@ -556,8 +570,8 @@ impl GuiApp {
         if s {
             self.m73_start_stop();
         }
-        if m {
-            let _ = open::that(crate::config::PUBLIC_MAP);
+        if m && self.configured() {
+            self.m73_go(Tab::Map);
         }
         if q {
             self.m73.quit_ask = true;
@@ -707,6 +721,7 @@ impl GuiApp {
             (Tab::Chat, chat),
             (Tab::Email, email),
             (Tab::OnAir, "ON AIR".to_string()),
+            (Tab::Map, "MAP".to_string()),
             (Tab::Setup, "SETUP".to_string()),
         ];
         let full = ui.max_rect();
@@ -806,7 +821,8 @@ impl GuiApp {
                         self.m73_go(match self.m73_tab() {
                             Tab::Chat => Tab::Email,
                             Tab::Email => Tab::OnAir,
-                            Tab::OnAir => Tab::Setup,
+                            Tab::OnAir => Tab::Map,
+                            Tab::Map => Tab::Setup,
                             Tab::Setup => Tab::Chat,
                         });
                     }
@@ -824,8 +840,8 @@ impl GuiApp {
                     if hint(ui, "S", word, tip) {
                         self.m73_start_stop();
                     }
-                    if hint(ui, "M", "map", "Open the public map in the browser") {
-                        let _ = open::that(crate::config::PUBLIC_MAP);
+                    if configured && hint(ui, "M", "map", "The station map") {
+                        self.m73_go(Tab::Map);
                     }
                     if hint(ui, "Q", "quit", "Stop the station and quit") {
                         self.m73.quit_ask = true;
