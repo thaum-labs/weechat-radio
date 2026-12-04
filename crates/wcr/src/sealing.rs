@@ -252,7 +252,7 @@ pub mod words {
     /// encryption is per sender, each operator decides for their own TX.
     pub fn replies_plain(peer: &str) -> String {
         format!(
-            "\u{1f512} {peer} is sending you encrypted messages. Your replies still go as plain text: \
+            "\u{1f512} {peer} is sending you encrypted messages. Your replies still go unencrypted: \
              switch on the padlock in this chat to encrypt yours too."
         )
     }
@@ -261,7 +261,7 @@ pub mod words {
         if on {
             format!("\u{1f512} Encryption on for {peer}.")
         } else {
-            format!("\u{1f513} Encryption off for {peer}. Messages go as plain text.")
+            format!("\u{1f513} Encryption off for {peer}. Messages go unencrypted.")
         }
     }
 

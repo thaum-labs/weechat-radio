@@ -2319,17 +2319,12 @@ impl GuiApp {
             }
 
             inspector_group(ui, "Signal");
-            group_box(ui, |ui| signal_strip(ui, s));
+            signal_strip(ui, s);
 
             inspector_group(ui, "Setup");
             egui::Frame::none()
                 .fill(p.shell)
-                .stroke(if look::mac() {
-                    hairline(mac::edge())
-                } else {
-                    Stroke::NONE
-                })
-                .rounding(if look::mac() { 9.0 } else { 8.0 })
+                .rounding(8.0)
                 .inner_margin(egui::Margin {
                     left: SETUP_PAD,
                     right: SETUP_PAD_RIGHT,
@@ -2458,7 +2453,7 @@ impl GuiApp {
                             if s.sealed_for(&peer) {
                                 format!("This chat with {peer}: encrypted")
                             } else {
-                                format!("This chat with {peer}: plain")
+                                format!("This chat with {peer}: unencrypted")
                             }
                         });
                     let kind = if chat_note.is_some() {
@@ -2536,12 +2531,11 @@ impl GuiApp {
             }
 
             inspector_group(ui, "Traffic");
-            group_box(ui, |ui| {
-                traffic_line(ui, s);
-                let now = crate::status::unix_now_f64();
-                let beacon = s.beacon_lane(now);
-                let (title, clock) = s.beacon_words(now);
-                countdown_row(
+            traffic_line(ui, s);
+            let now = crate::status::unix_now_f64();
+            let beacon = s.beacon_lane(now);
+            let (title, clock) = s.beacon_words(now);
+            countdown_row(
                 ui,
                 "beacon",
                 title,
@@ -2550,16 +2544,16 @@ impl GuiApp {
                 p.accent,
                 "Next automatic identity beacon. Counts down to the scheduled key-up. Off on VOX so the tone does not walk on inbound chat.",
             );
-                let hold = s.hold_lane(now);
-                // A retry, or a hold about to run out, is our own transmitter:
-                // orange. A relay waiting its turn is amber.
-                let hold_color = if hold.frac < 0.08 || s.hold_kind == "retry" {
-                    p.orange
-                } else {
-                    p.amber
-                };
-                let (title, clock) = s.hold_words(now);
-                countdown_row(
+            let hold = s.hold_lane(now);
+            // A retry, or a hold about to run out, is our own transmitter:
+            // orange. A relay waiting its turn is amber.
+            let hold_color = if hold.frac < 0.08 || s.hold_kind == "retry" {
+                p.orange
+            } else {
+                p.amber
+            };
+            let (title, clock) = s.hold_words(now);
+            countdown_row(
                 ui,
                 "hold",
                 title,
@@ -2568,7 +2562,6 @@ impl GuiApp {
                 hold_color,
                 "Next store-and-forward relay or your own unacked retry. The bar empties as the hold timer runs out.",
             );
-            });
             if s.mode == Mode::RadioPlus && !s.mail_gateway.is_empty() {
                 mail_gw_row(ui, &s.mail_gateway);
             }
@@ -2973,20 +2966,6 @@ fn db_text(db: f32, decimals: usize) -> String {
 /// A quiet capital heading over one group of the station inspector, with
 /// a line above it: Signal, Setup, Traffic.
 fn inspector_group(ui: &mut egui::Ui, title: &str) {
-    if look::mac() {
-        // macOS: a small heading over a grouped box, no rule (System
-        // Settings), Mac polish 2026-12.
-        ui.add_space(9.0);
-        ui.label(
-            RichText::new(title.to_uppercase())
-                .color(pal().dim)
-                .size(10.5)
-                .strong()
-                .extra_letter_spacing(0.3),
-        );
-        ui.add_space(1.0);
-        return;
-    }
     ui.add_space(2.0);
     ui.add(egui::Separator::default().spacing(7.0));
     ui.label(
@@ -3001,84 +2980,7 @@ fn inspector_group(ui: &mut egui::Ui, title: &str) {
 /// macOS: a short card with a warning sign; the words in brackets (the
 /// raw error) move to its hover tip.
 fn inspector_warning(ui: &mut egui::Ui, text: impl Into<String>) {
-    let text: String = text.into();
-    if !look::mac() {
-        ui.label(RichText::new(text).color(pal().orange).size(11.0));
-        return;
-    }
-    let p = pal();
-    let (title, rest, detail) = warning_parts(&text);
-    ui.add_space(6.0);
-    let fill = mac::tint(p.bg, p.amber, if p.dark { 0.16 } else { 0.10 });
-    let inner = egui::Frame::none()
-        .fill(fill)
-        .stroke(hairline(mac::tint(p.bg, p.amber, 0.35)))
-        .rounding(9.0)
-        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                icons::show(ui, icons::Icon::Warning, 15.0, p.amber);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.add(
-                        egui::Label::new(RichText::new(title).color(p.fg).size(12.0).strong())
-                            .wrap(),
-                    );
-                    if !rest.is_empty() {
-                        ui.add(
-                            egui::Label::new(RichText::new(rest).color(p.dim).size(11.0)).wrap(),
-                        );
-                    }
-                });
-            });
-        });
-    if !detail.is_empty() {
-        hover_tip(&inner.response, detail);
-    }
-}
-
-/// A warning's short title, the sentence after it, and the words in
-/// brackets after the title (the raw error, kept for the hover tip):
-/// "Modem not running (modem: …). Lines wait …".
-fn warning_parts(text: &str) -> (String, String, String) {
-    if let Some((title, after)) = text.split_once(" (") {
-        if let Some((detail, rest)) = after.rsplit_once(").") {
-            return (
-                title.to_string(),
-                rest.trim().to_string(),
-                detail.to_string(),
-            );
-        }
-    }
-    match text.split_once(". ") {
-        Some((a, b)) => (format!("{a}."), b.to_string(), String::new()),
-        None => (text.to_string(), String::new(), String::new()),
-    }
-}
-
-/// macOS: a grouped box round some inspector rows, like the Setup card
-/// (System Settings). The other looks draw the rows as they are.
-fn group_box<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    if !look::mac() {
-        return add(ui);
-    }
-    egui::Frame::none()
-        .fill(pal().shell)
-        .stroke(hairline(mac::edge()))
-        .rounding(9.0)
-        .inner_margin(egui::Margin {
-            left: SETUP_PAD,
-            right: SETUP_PAD,
-            top: 6.0,
-            bottom: 7.0,
-        })
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui)
-        })
-        .inner
+    ui.label(RichText::new(text).color(pal().orange).size(11.0));
 }
 
 /// What the station is doing right now, as the header's bar names it.
@@ -3144,31 +3046,14 @@ fn segmented_bar(
     let (rect, resp) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::hover());
     let r = look::look().control_radius().max(4.0);
-    let mac = look::mac();
     let painter = ui.painter();
-    if mac {
-        // A macOS segmented control: a sunken track, the current part a
-        // raised chip (Mac polish 2026-12).
-        painter.rect_filled(
-            rect,
-            7.0,
-            mac::tint(p.bg, p.fg, if p.dark { 0.10 } else { 0.07 }),
-        );
-    } else {
-        painter.rect(rect, r, p.control, hairline(p.line));
-    }
+    painter.rect(rect, r, p.control, hairline(p.line));
     let n = parts.len().max(1);
     let dot = 3.0;
     let galleys: Vec<_> = parts
         .iter()
         .map(|(word, color)| {
-            let ink = if *word != active {
-                p.dim
-            } else if look::mac() {
-                p.fg
-            } else {
-                *color
-            };
+            let ink = if *word == active { *color } else { p.dim };
             ui.fonts(|f| f.layout_no_wrap(word.to_string(), FontId::proportional(text), ink))
         })
         .collect();
@@ -3185,15 +3070,7 @@ fn segmented_bar(
         let cell = egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(w, h));
         left += w;
         let on = *word == active;
-        if on && mac {
-            let chip = cell.shrink(2.0);
-            let fill = if p.dark {
-                Color32::from_rgb(0x63, 0x63, 0x66)
-            } else {
-                Color32::WHITE
-            };
-            mac::raised(painter, chip, 5.0, fill);
-        } else if on {
+        if on {
             let (first, last) = (i == 0, i + 1 == n);
             let round = egui::Rounding {
                 nw: if first { r } else { 0.0 },
@@ -3205,13 +3082,7 @@ fn segmented_bar(
         } else if i > 0 && parts[i - 1].0 != active {
             painter.vline(cell.left(), cell.y_range().shrink(5.0), hairline(p.line));
         }
-        let ink = if on && mac {
-            p.fg
-        } else if on {
-            *color
-        } else {
-            p.dim
-        };
+        let ink = if on { *color } else { p.dim };
         let x = cell.center().x - groups[i] / 2.0;
         painter.circle_filled(
             egui::pos2(x + dot, cell.center().y),
@@ -3367,18 +3238,16 @@ fn station_header(ui: &mut egui::Ui, s: &StatusSnapshot) -> Option<Mode> {
     ui.horizontal(|ui| {
         ui.spacing_mut().interact_size.y = 26.0;
         // Twice, a hair apart: the UI font has no bold of its own here.
-        // macOS: the callsign in the text colour, as a title (Mac polish).
-        let call_ink = if look::mac() { p.fg } else { p.accent };
         let galley = ui
-            .fonts(|f| f.layout_no_wrap(s.callsign.clone(), FontId::proportional(20.0), call_ink));
+            .fonts(|f| f.layout_no_wrap(s.callsign.clone(), FontId::proportional(20.0), p.accent));
         let (rect, _) = ui.allocate_exact_size(
             egui::vec2(galley.size().x + 0.6, 26.0),
             egui::Sense::hover(),
         );
         let at = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(at, galley.clone(), call_ink);
+        ui.painter().galley(at, galley.clone(), p.accent);
         ui.painter()
-            .galley(at + egui::vec2(0.6, 0.0), galley, call_ink);
+            .galley(at + egui::vec2(0.6, 0.0), galley, p.accent);
         // The grid square on the callsign's line, so the panel still fits
         // a small laptop without scrolling (Tobias 2026-12-03).
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -3542,9 +3411,6 @@ impl SetupCard {
         }
         self.rows += 1;
         let h = kind.height();
-        // macOS: a pick row's value sits in a raised pop-up button, drawn
-        // under it once the row is laid out (Mac polish 2026-12).
-        let popup_bg = (look::mac() && kind.chevron).then(|| ui.painter().add(egui::Shape::Noop));
         let inner = ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), h),
             // Min, not egui's centre: a button's words start at its left.
@@ -3569,16 +3435,7 @@ impl SetupCard {
             },
         );
         let rect = inner.response.rect;
-        if let Some(bg) = popup_bg {
-            let pop = egui::Rect::from_min_max(
-                egui::pos2(rect.left() + SETUP_KEY_W - 2.0, rect.top() + 4.0),
-                egui::pos2(rect.right() - 4.0, rect.bottom() - 4.0),
-            );
-            let fill = if p.dark { p.control } else { Color32::WHITE };
-            let shapes = mac::raised_shapes(pop, 5.0, fill);
-            ui.painter().set(bg, egui::Shape::Vec(shapes));
-            mac::popup_chevron(ui.painter(), pop);
-        } else if kind.chevron {
+        if kind.chevron {
             let sp = ui.spacing();
             let x = rect.right() - sp.button_padding.x - sp.icon_width / 2.0;
             paint_small_chevron(ui.painter(), egui::pos2(x, rect.center().y), p.dim);
@@ -4607,7 +4464,7 @@ const TOWER_TIP: &str = "While internet-radio is on, show this station as a towe
 const FILES_TIP: &str =
     "How a file in a direct chat goes out. Saved in wcr.toml as [rf] file_send.";
 const DUTY_TIP: &str = "Radio type. A handheld rests 20 s after each 2 min block of mail TX so it does not heat-fade, a mobile 10 s, a base not at all. Saved in wcr.toml as [rf] duty.";
-const ENCRYPT_TIP: &str = "Whether new direct chats and Radio+ mail start encrypted. Each chat and each new mail has its own padlock too. Groups stay plain. Saved in wcr.toml as [encryption] default_on.";
+const ENCRYPT_TIP: &str = "Whether new direct chats and Radio+ mail start encrypted. Each chat and each new mail has its own padlock too. Groups are never encrypted. Saved in wcr.toml as [encryption] default_on.";
 
 /// The BT FAST row's hover tip (QA #392).
 fn bt_fast_tip() -> String {
@@ -7298,7 +7155,7 @@ impl GuiApp {
                     let (label, color) = if sealed {
                         (mail_word("Encrypted", "encrypted"), pal().accent)
                     } else {
-                        (mail_word("Plain", "plain"), look::value())
+                        (mail_word("Unencrypted", "unencrypted"), look::value())
                     };
                     let lock = lock_button(ui, label, !sealed, color, |l| {
                         egui::Button::new(RichText::new(l).color(color).monospace())

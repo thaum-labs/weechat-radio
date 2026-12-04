@@ -24,7 +24,6 @@ pub(crate) enum Icon {
     Person,
     Close,
     Info,
-    Warning,
     Locate,
     External,
     Stop,
@@ -192,11 +191,6 @@ pub(crate) fn paint(p: &egui::Painter, r: egui::Rect, icon: Icon, color: Color32
             p.circle_stroke(g(8.0, 8.0), 6.2 * s, st);
             line(vec![g(8.0, 7.2), g(8.0, 11.5)]);
             p.circle_filled(g(8.0, 4.8), 0.9 * s, color);
-        }
-        Icon::Warning => {
-            closed(vec![g(8.0, 1.8), g(15.0, 14.0), g(1.0, 14.0)]);
-            line(vec![g(8.0, 6.3), g(8.0, 10.0)]);
-            p.circle_filled(g(8.0, 12.0), 0.9 * s, color);
         }
         Icon::Locate => {
             p.circle_stroke(g(8.0, 8.0), 2.5 * s, st);

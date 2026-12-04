@@ -88,16 +88,6 @@ pub(super) fn raised_shapes(rect: egui::Rect, r: f32, fill: Color32) -> Vec<egui
     ]
 }
 
-/// The blue square with an up and a down chevron at the right end of a
-/// macOS pop-up button.
-pub(super) fn popup_chevron(painter: &egui::Painter, pop: egui::Rect) {
-    let b = egui::Rect::from_center_size(
-        egui::pos2(pop.right() - 11.0, pop.center().y),
-        egui::vec2(16.0, 16.0).min(egui::vec2(16.0, pop.height() - 4.0)),
-    );
-    paint_popup_mark(painter, b);
-}
-
 /// The same blue mark, 16 points square, centred on `c`.
 pub(super) fn popup_mark(painter: &egui::Painter, c: egui::Pos2) {
     paint_popup_mark(
@@ -564,12 +554,12 @@ impl GuiApp {
                     Icon::Lock,
                     "Encrypted",
                     p.green,
-                    "Messages and files to this station are encrypted. Click to send plain text instead.",
+                    "Messages and files to this station are encrypted. Click to send them unencrypted instead.",
                 )
             } else {
                 (
                     Icon::LockOpen,
-                    "Plain",
+                    "Unencrypted",
                     p.dim,
                     "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message.",
                 )

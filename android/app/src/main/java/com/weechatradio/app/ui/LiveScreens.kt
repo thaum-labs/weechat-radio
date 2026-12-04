@@ -448,7 +448,7 @@ fun LiveComposeScreen(radio: LiveRadio, to: String, subject: String, onClose: ()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         LockButton(sealed) { if (sealed) sealedPick = false else encryptOn(radio, { sealedPick = true }) { warn = it } }
                         Text(
-                            if (sealed) MAIL_SEALED_WORDS else "Goes as plain text over the radio. Tap the padlock to encrypt it.",
+                            if (sealed) MAIL_SEALED_WORDS else "Goes unencrypted over the radio. Tap the padlock to encrypt it.",
                             Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp, color = colors().onSurfaceVariant,
                         )
                     }

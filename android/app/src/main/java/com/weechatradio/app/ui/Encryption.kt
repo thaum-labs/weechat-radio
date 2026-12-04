@@ -46,7 +46,7 @@ fun encryptOn(radio: Radio, turnOn: () -> Unit, ask: (() -> Unit) -> Unit) {
 fun LockButton(sealed: Boolean, onClick: () -> Unit) {
     IconBtn(
         if (sealed) Icons.Filled.Lock else Icons.Filled.LockOpen,
-        if (sealed) "Encrypted. Tap to send plain text" else "Plain text. Tap to encrypt",
+        if (sealed) "Encrypted. Tap to send unencrypted" else "Unencrypted. Tap to encrypt",
         tint = if (sealed) radioColors().ok else colors().onSurfaceVariant,
         onClick = onClick,
     )

@@ -944,48 +944,45 @@ impl GuiApp {
                                 // Heard takes the room left below the
                                 // station and scrolls on its own.
                                 let room = (ui.clip_rect().bottom() - ui.cursor().top())
-                                    .max(INSPECTOR_ROW_H + 2.0)
-                                    - if look::mac() { 16.0 } else { 0.0 };
-                                group_box(ui, |ui| {
-                                    egui::ScrollArea::vertical()
-                                        .id_salt("n_heard")
-                                        .max_height(room)
-                                        .auto_shrink([false, true])
-                                        .show(ui, |ui| {
-                                            let mut clicked = None;
-                                            let now = crate::status::unix_now_f64() as i64;
-                                            for h in s.heard.iter().take(30) {
-                                                let row = ui.horizontal(|ui| {
-                                                    let r = ui.add(
-                                                        egui::Label::new(words(&h.callsign, p.fg))
-                                                            .sense(egui::Sense::click()),
-                                                    );
-                                                    ui.with_layout(
-                                                        egui::Layout::right_to_left(
-                                                            egui::Align::Center,
-                                                        ),
-                                                        |ui| {
-                                                            ui.label(
-                                                                words(heard_note(h, now), p.dim)
-                                                                    .size(11.5),
-                                                            );
-                                                        },
-                                                    );
-                                                    r
-                                                });
-                                                if row
-                                                    .inner
-                                                    .on_hover_text("Click to open a direct chat")
-                                                    .clicked()
-                                                {
-                                                    clicked = Some(h.callsign.clone());
-                                                }
+                                    .max(INSPECTOR_ROW_H + 2.0);
+                                egui::ScrollArea::vertical()
+                                    .id_salt("n_heard")
+                                    .max_height(room)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        let mut clicked = None;
+                                        let now = crate::status::unix_now_f64() as i64;
+                                        for h in s.heard.iter().take(30) {
+                                            let row = ui.horizontal(|ui| {
+                                                let r = ui.add(
+                                                    egui::Label::new(words(&h.callsign, p.fg))
+                                                        .sense(egui::Sense::click()),
+                                                );
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(
+                                                        egui::Align::Center,
+                                                    ),
+                                                    |ui| {
+                                                        ui.label(
+                                                            words(heard_note(h, now), p.dim)
+                                                                .size(11.5),
+                                                        );
+                                                    },
+                                                );
+                                                r
+                                            });
+                                            if row
+                                                .inner
+                                                .on_hover_text("Click to open a direct chat")
+                                                .clicked()
+                                            {
+                                                clicked = Some(h.callsign.clone());
                                             }
-                                            if let Some(call) = clicked {
-                                                self.heard_clicked(&call);
-                                            }
-                                        })
-                                });
+                                        }
+                                        if let Some(call) = clicked {
+                                            self.heard_clicked(&call);
+                                        }
+                                    });
                             }
                         }
                     });
@@ -1136,7 +1133,7 @@ impl GuiApp {
                         let (label, color) = if sealed {
                             ("Encrypted", p.green)
                         } else {
-                            ("Plain", p.dim)
+                            ("Unencrypted", p.dim)
                         };
                         let lock = lock_button(ui, label, !sealed, color, |l| {
                             egui::Button::new(words(l, color))
@@ -1144,7 +1141,7 @@ impl GuiApp {
                                 .stroke(hairline(pal().line))
                         })
                         .on_hover_text(if sealed {
-                            "Messages and files to this station are encrypted. Click to send plain text instead."
+                            "Messages and files to this station are encrypted. Click to send them unencrypted instead."
                         } else {
                             "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
                         });
