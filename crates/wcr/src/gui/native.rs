@@ -726,7 +726,11 @@ impl GuiApp {
                     .show(ui, |ui| {
                         self.station_panel(ui);
                         if let Some(s) = self.status.clone() {
-                            if !s.heard.is_empty() {
+                            // Heard only shows when it fits under the
+                            // station, so it never makes the panel scroll.
+                            let fits = ui.clip_rect().bottom() - ui.cursor().top()
+                                >= 34.0 + INSPECTOR_ROW_H;
+                            if !s.heard.is_empty() && fits {
                                 ui.add_space(10.0);
                                 module_title(ui, "Heard", "");
                                 ui.add_space(2.0);
