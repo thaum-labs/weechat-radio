@@ -12,11 +12,14 @@ use look::Tone;
 
 const SIDEBAR_W: f32 = 236.0;
 const INSPECTOR_W: f32 = 312.0;
+/// Height of one station inspector row.
+const INSPECTOR_ROW_H: f32 = 22.0;
+/// Gap round the floating macOS sidebar.
+const SIDEBAR_FLOAT: f32 = 8.0;
 /// The file bar: fixed, so a long file never stretches the row.
 const FILE_BAR_W: f32 = 140.0;
 /// One block per piece of a long message.
 const BLOCK: f32 = 10.0;
-const AVATAR: f32 = 32.0;
 
 fn words(t: impl Into<String>, color: Color32) -> RichText {
     RichText::new(t).color(color)
@@ -27,6 +30,18 @@ fn button(label: &str, color: Color32) -> egui::Button<'_> {
     egui::Button::new(words(label, color))
         .fill(pal().control)
         .stroke(hairline(pal().line))
+}
+
+/// A toolbar button: on macOS 26 toolbar items are capsules (HIG
+/// Toolbars); the other looks use their plain button.
+fn tool_button(label: &str, color: Color32) -> egui::Button<'_> {
+    let b = button(label, color);
+    if look::look() == look::Look::MacOs {
+        b.rounding(egui::Rounding::same(14.0))
+            .min_size(egui::vec2(0.0, 28.0))
+    } else {
+        b
+    }
 }
 
 /// The one strong button of a screen (Send).
@@ -61,19 +76,6 @@ fn heading(ui: &mut egui::Ui, t: &str) {
     ui.add_space(10.0);
     ui.label(words(t, pal().dim).size(11.5).strong());
     ui.add_space(2.0);
-}
-
-/// A colour per callsign for its avatar; our own is the accent.
-fn avatar_color(call: &str, mine: bool) -> Color32 {
-    if mine {
-        return pal().accent;
-    }
-    let p = pal();
-    let choices = [p.purple, p.call_cyan, p.green, p.orange, p.amber];
-    let h = call
-        .bytes()
-        .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
-    choices[(h as usize) % choices.len()]
 }
 
 /// Two letters of a callsign in a filled circle.
@@ -273,11 +275,20 @@ impl GuiApp {
         suggestions: &[crate::slash::Suggestion],
         enter: bool,
     ) {
-        self.n_toolbar(ctx);
+        // macOS: the sidebar runs the full window height and the toolbar
+        // sits over the content only, as in Mail and Messages (HIG
+        // Sidebars). The other looks keep a toolbar across the top.
+        let mac = look::look() == look::Look::MacOs;
+        if !(mac && self.configured()) {
+            self.n_toolbar(ctx);
+        }
         self.software.window(ctx);
         let setup = !self.configured() || self.show_setup;
         if self.configured() {
             self.n_sidebar(ctx, enter);
+            if mac {
+                self.n_toolbar(ctx);
+            }
         }
         if setup {
             self.paint_setup(ctx, pal().bg);
@@ -362,11 +373,17 @@ impl GuiApp {
 
     fn n_toolbar(&mut self, ctx: &egui::Context) {
         let p = pal();
+        // macOS 26: the toolbar is one surface with the content below it.
+        let fill = if look::look() == look::Look::MacOs {
+            p.bg
+        } else {
+            p.topbar
+        };
         egui::TopBottomPanel::top("n_toolbar")
             .exact_height(48.0)
             .frame(
                 egui::Frame::none()
-                    .fill(p.topbar)
+                    .fill(fill)
                     .stroke(hairline(p.line))
                     .inner_margin(egui::Margin::symmetric(14.0, 6.0)),
             )
@@ -382,19 +399,14 @@ impl GuiApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(button("Quit", p.fg))
+                            .add(tool_button("Quit", p.fg))
                             .on_hover_text("Stop the station and close the app.")
                             .clicked()
                         {
                             self.quit_app(ctx);
                         }
-                        if ui.add(button("WeeChat", p.fg)).clicked() {
-                            if let Err(e) = crate::weechat_app::run(false, &Config::active_path()) {
-                                self.error = e.to_string();
-                            }
-                        }
                         if ui
-                            .add(button("Map", p.fg))
+                            .add(tool_button("Map", p.fg))
                             .on_hover_text("Open the live station map in your browser.")
                             .clicked()
                         {
@@ -403,13 +415,13 @@ impl GuiApp {
                         if self.configured() {
                             if self.status.is_some() {
                                 if ui
-                                    .add(button("■ Stop", p.red))
+                                    .add(tool_button("■ Stop", p.red))
                                     .on_hover_text("Stop the station: nothing is sent or heard.")
                                     .clicked()
                                 {
                                     self.stop_station();
                                 }
-                            } else if ui.add(button("▶ Start", p.green)).clicked() {
+                            } else if ui.add(tool_button("▶ Start", p.green)).clicked() {
                                 self.start_station();
                             }
                         }
@@ -421,13 +433,31 @@ impl GuiApp {
 
     fn n_sidebar(&mut self, ctx: &egui::Context, enter: bool) {
         let p = pal();
+        // macOS 26 draws the sidebar as a rounded pane floating inside the
+        // window (HIG Sidebars, Liquid Glass); the others sit flush.
+        let float = if look::look() == look::Look::MacOs {
+            SIDEBAR_FLOAT
+        } else {
+            0.0
+        };
+        if float > 0.0 {
+            // The window shows round the floating sidebar.
+            ctx.layer_painter(egui::LayerId::background()).rect_filled(
+                ctx.screen_rect(),
+                0.0,
+                p.bg,
+            );
+        }
         egui::SidePanel::left("n_sidebar")
-            .exact_width(SIDEBAR_W)
+            .exact_width(SIDEBAR_W + 2.0 * float)
             .resizable(false)
+            .show_separator_line(float == 0.0)
             .frame(
                 egui::Frame::none()
                     .fill(p.shell)
                     .stroke(hairline(p.line))
+                    .outer_margin(egui::Margin::same(float))
+                    .rounding(if float > 0.0 { 12.0 } else { 0.0 })
                     .inner_margin(egui::Margin::symmetric(10.0, 12.0)),
             )
             .show(ctx, |ui| {
@@ -684,6 +714,12 @@ impl GuiApp {
                     .inner_margin(egui::Margin::symmetric(14.0, 12.0)),
             )
             .show(ctx, |ui| {
+                // Inspector rows are tighter than a settings form (HIG: 22 pt
+                // regular controls on macOS), so the whole station fits on a
+                // 13-inch laptop without scrolling (Tobias 2026-12-04). The
+                // outer scroll only shows in a window shorter than that.
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().interact_size.y = INSPECTOR_ROW_H;
                 egui::ScrollArea::vertical()
                     .id_salt("n_inspector")
                     .auto_shrink([false, false])
@@ -691,38 +727,51 @@ impl GuiApp {
                         self.station_panel(ui);
                         if let Some(s) = self.status.clone() {
                             if !s.heard.is_empty() {
-                                ui.add_space(12.0);
+                                ui.add_space(10.0);
                                 module_title(ui, "Heard", "");
-                                ui.add_space(4.0);
-                                let mut clicked = None;
-                                let now = crate::status::unix_now_f64() as i64;
-                                for h in s.heard.iter().take(12) {
-                                    let row = ui.horizontal(|ui| {
-                                        let r = ui.add(
-                                            egui::Label::new(words(&h.callsign, p.fg))
-                                                .sense(egui::Sense::click()),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.label(
-                                                    words(heard_note(h, now), p.dim).size(11.5),
+                                ui.add_space(2.0);
+                                // Heard takes the room left below the
+                                // station and scrolls on its own.
+                                let room = (ui.clip_rect().bottom() - ui.cursor().top())
+                                    .max(INSPECTOR_ROW_H + 2.0);
+                                egui::ScrollArea::vertical()
+                                    .id_salt("n_heard")
+                                    .max_height(room)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        let mut clicked = None;
+                                        let now = crate::status::unix_now_f64() as i64;
+                                        for h in s.heard.iter().take(30) {
+                                            let row = ui.horizontal(|ui| {
+                                                let r = ui.add(
+                                                    egui::Label::new(words(&h.callsign, p.fg))
+                                                        .sense(egui::Sense::click()),
                                                 );
-                                            },
-                                        );
-                                        r
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(
+                                                        egui::Align::Center,
+                                                    ),
+                                                    |ui| {
+                                                        ui.label(
+                                                            words(heard_note(h, now), p.dim)
+                                                                .size(11.5),
+                                                        );
+                                                    },
+                                                );
+                                                r
+                                            });
+                                            if row
+                                                .inner
+                                                .on_hover_text("Click to open a direct chat")
+                                                .clicked()
+                                            {
+                                                clicked = Some(h.callsign.clone());
+                                            }
+                                        }
+                                        if let Some(call) = clicked {
+                                            self.heard_clicked(&call);
+                                        }
                                     });
-                                    if row
-                                        .inner
-                                        .on_hover_text("Click to open a direct chat")
-                                        .clicked()
-                                    {
-                                        clicked = Some(h.callsign.clone());
-                                    }
-                                }
-                                if let Some(call) = clicked {
-                                    self.heard_clicked(&call);
-                                }
                             }
                         }
                     });
@@ -769,7 +818,11 @@ impl GuiApp {
                                 egui::vec2(ui.available_width(), row_h),
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
-                                    let width = ui.available_width() - 80.0;
+                                    // macOS: a Messages-style rounded field
+                                    // with a round send arrow beside it.
+                                    let mac = look::look() == look::Look::MacOs;
+                                    let width = ui.available_width()
+                                        - if mac { SEND_DOT + 8.0 } else { 80.0 };
                                     let hint = if in_direct {
                                         format!("Message {}", self.active_channel)
                                     } else {
@@ -778,22 +831,40 @@ impl GuiApp {
                                             self.active_channel
                                         )
                                     };
-                                    let resp = chat_input(
-                                        ui,
-                                        &mut self.draft,
-                                        width,
-                                        words(hint, p.dim),
-                                        font,
-                                        true,
-                                    );
+                                    let resp = ui
+                                        .scope(|ui| {
+                                            if mac {
+                                                let v = &mut ui.visuals_mut().widgets;
+                                                for w in [
+                                                    &mut v.inactive,
+                                                    &mut v.hovered,
+                                                    &mut v.active,
+                                                    &mut v.open,
+                                                    &mut v.noninteractive,
+                                                ] {
+                                                    w.rounding = egui::Rounding::same(14.0);
+                                                }
+                                            }
+                                            chat_input(
+                                                ui,
+                                                &mut self.draft,
+                                                width,
+                                                words(hint, p.dim),
+                                                font,
+                                                true,
+                                            )
+                                        })
+                                        .inner;
                                     if enter {
                                         resp.request_focus();
                                     }
                                     input_rect = Some(resp.rect + INPUT_MARGIN);
-                                    if ui
-                                        .add(primary("Send").min_size(egui::vec2(68.0, 28.0)))
-                                        .clicked()
-                                    {
+                                    let send = if mac {
+                                        send_dot(ui, !self.draft.trim().is_empty())
+                                    } else {
+                                        ui.add(primary("Send").min_size(egui::vec2(68.0, 28.0)))
+                                    };
+                                    if send.clicked() {
                                         self.send_chat();
                                         resp.request_focus();
                                     }
@@ -978,8 +1049,10 @@ impl GuiApp {
         }
     }
 
-    /// One message: avatar, name and time, the text, then what happened to
-    /// it (status guide).
+    /// One message as a chat bubble (iMessage-like, as in the mockups):
+    /// ours on the right in the accent colour, theirs on the left in grey
+    /// with the callsign above in a room. Under each bubble: what happened
+    /// to it (status guide) and the time.
     fn n_line(
         &self,
         ui: &mut egui::Ui,
@@ -989,113 +1062,243 @@ impl GuiApp {
     ) -> LineActions {
         let p = pal();
         let mut out = LineActions::default();
+        let in_room = self.active_channel.starts_with(['#', '&']);
+        let max_w = (ui.available_width() * 0.7).clamp(160.0, 560.0);
+        let align = if mine {
+            egui::Align::Max
+        } else {
+            egui::Align::Min
+        };
         ui.add_space(6.0);
-        ui.horizontal_top(|ui| {
-            avatar(ui, &line.nick, avatar_color(&line.nick, mine), AVATAR);
-            ui.add_space(6.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.horizontal(|ui| {
-                    let name = ui.add(
-                        egui::Label::new(words(&line.nick, p.fg).size(13.0).strong())
-                            .sense(egui::Sense::click()),
-                    );
-                    if !mine && name.on_hover_text("Click to open a direct chat").clicked() {
-                        out.nick = true;
+        ui.with_layout(egui::Layout::top_down(align), |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            if !mine && in_room {
+                let name = ui.add(
+                    egui::Label::new(words(&line.nick, p.dim).size(11.5))
+                        .sense(egui::Sense::click()),
+                );
+                if name.on_hover_text("Click to open a direct chat").clicked() {
+                    out.nick = true;
+                }
+            }
+            let pending = crate::chat_line::unconfirmed(line, &self.callsign);
+            let (fill, ink) = if mine {
+                let fill = if pending {
+                    p.accent.gamma_multiply(0.55)
+                } else {
+                    p.accent
+                };
+                (fill, p.on_accent)
+            } else {
+                (their_bubble(p), p.fg)
+            };
+            match crate::chat_line::saved_file(&line.text) {
+                Some((lead, path)) => {
+                    let name = std::path::Path::new(path)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| path.to_string());
+                    let text = format!("{} 📎 {name}", lead.trim_end());
+                    if bubble(ui, &text, fill, ink, max_w, true)
+                        .on_hover_text(format!("{path}\nOpen the folder it is in"))
+                        .clicked()
+                    {
+                        out.open_folder = Some(path.to_string());
                     }
-                    if !line.when.is_empty() {
-                        let short = line.when.rsplit(' ').next().unwrap_or(&line.when);
-                        let short = short.get(..5).unwrap_or(short);
-                        ui.label(words(short, p.dim).size(11.5))
-                            .on_hover_text(format!("received {}", line.when));
+                }
+                None => {
+                    bubble(ui, &shown_text(ui, &line.text), fill, ink, max_w, false);
+                }
+            }
+            if !line.progress.is_empty() {
+                let (frac, label, tone) = file_step(&line.progress, &line.ticks, mine);
+                let stop = file_cancellable(line, mine);
+                under_bubble(ui, mine, |ui, first| {
+                    if first {
+                        bar(ui, frac, tone.color());
+                    } else if stop
+                        && ui
+                            .add(button("Stop", p.fg).small())
+                            .on_hover_text(FILE_CANCEL_HINT)
+                            .clicked()
+                    {
+                        out.cancel = true;
                     }
                 });
-                let body = if crate::chat_line::unconfirmed(line, &self.callsign) {
-                    p.pending
-                } else {
-                    p.fg
+                status_words(ui, tone_mark(tone), &label, tone);
+            }
+            let footer = crate::chat_line::group_footer(line, crate::chat_parts::unix_now());
+            if let Some((_, text, tone)) = &footer {
+                let tone = match tone {
+                    crate::chat_line::FooterTone::InProgress => Tone::Amber,
+                    crate::chat_line::FooterTone::Done => Tone::Green,
+                    crate::chat_line::FooterTone::Missing => Tone::Red,
                 };
-                match crate::chat_line::saved_file(&line.text) {
-                    Some((lead, path)) => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(words(lead.trim_end(), body).size(14.0));
-                            let name = std::path::Path::new(path)
-                                .file_name()
-                                .map(|n| n.to_string_lossy().to_string())
-                                .unwrap_or_else(|| path.to_string());
-                            if ui
-                                .link(words(name, p.accent).size(14.0))
-                                .on_hover_text(format!("{path}\nOpen the folder it is in"))
-                                .clicked()
-                            {
-                                out.open_folder = Some(path.to_string());
-                            }
-                        });
-                    }
-                    None => {
-                        ui.add(
-                            egui::Label::new(words(shown_text(ui, &line.text), body).size(14.0))
-                                .wrap(),
-                        );
-                    }
-                }
-                if !line.progress.is_empty() {
-                    let (frac, label, tone) = file_step(&line.progress, &line.ticks, mine);
-                    ui.horizontal(|ui| {
-                        bar(ui, frac, tone.color());
-                        if file_cancellable(line, mine)
-                            && ui
-                                .add(button("Stop", p.fg).small())
-                                .on_hover_text(FILE_CANCEL_HINT)
-                                .clicked()
-                        {
-                            out.cancel = true;
-                        }
-                    });
-                    status_words(ui, tone_mark(tone), &label, tone);
-                }
-                let footer = crate::chat_line::group_footer(line, crate::chat_parts::unix_now());
-                if let Some((_, text, tone)) = &footer {
-                    let tone = match tone {
-                        crate::chat_line::FooterTone::InProgress => Tone::Amber,
-                        crate::chat_line::FooterTone::Done => Tone::Green,
-                        crate::chat_line::FooterTone::Missing => Tone::Red,
-                    };
-                    ui.horizontal(|ui| {
+                under_bubble(ui, mine, |ui, first| {
+                    if first {
                         blocks(ui, line);
+                    } else {
                         let shown = text.split(" · ").next().unwrap_or(text);
                         status_words(ui, "", &capital(shown), tone).on_hover_text(text.as_str());
-                    });
-                    if tone == Tone::Amber {
-                        ui.ctx().request_repaint_after(Duration::from_secs(5));
+                    }
+                });
+                if tone == Tone::Amber {
+                    ui.ctx().request_repaint_after(Duration::from_secs(5));
+                }
+            }
+            // The status line: what happened to it, then the time.
+            let time = if line.when.is_empty() {
+                String::new()
+            } else {
+                let short = line.when.rsplit(' ').next().unwrap_or(&line.when);
+                short.get(..5).unwrap_or(short).to_string()
+            };
+            let mut status: Option<(String, Tone)> = None;
+            let mut info = String::new();
+            if mine {
+                if line.progress.is_empty() && footer.is_none() {
+                    status = look::chat_status(&line.ticks, line.tries, &line.via)
+                        .map(|(t, tone)| (format!("{} {t}", tone_mark(tone)), tone));
+                }
+            } else {
+                info = look::heard_by(&line.via).to_string();
+                if let Some(db) = line.snr.filter(|_| show_snr) {
+                    if info.is_empty() {
+                        info = format!("{db:.0} dB");
+                    } else {
+                        info = format!("{info} · {db:.0} dB");
                     }
                 }
-                if mine {
-                    if line.progress.is_empty() && footer.is_none() {
-                        if let Some((t, tone)) =
-                            look::chat_status(&line.ticks, line.tries, &line.via)
-                        {
-                            status_words(ui, tone_mark(tone), &t, tone)
+            }
+            if status.is_some() || !info.is_empty() || !time.is_empty() {
+                let when = line.when.clone();
+                under_bubble(ui, mine, |ui, first| {
+                    if first {
+                        if let Some((t, tone)) = &status {
+                            ui.label(words(t.trim(), tone.color()).size(11.5).strong())
                                 .on_hover_text(tick_hint(&line.ticks));
+                        } else if !info.is_empty() {
+                            ui.label(words(&info, p.dim).size(11.5))
+                                .on_hover_text(SNR_HINT);
                         }
-                    }
-                } else {
-                    let mut info = look::heard_by(&line.via).to_string();
-                    if let Some(db) = line.snr.filter(|_| show_snr) {
-                        if info.is_empty() {
-                            info = format!("{db:.0} dB");
+                    } else if !time.is_empty() {
+                        let lead = if status.is_some() || !info.is_empty() {
+                            "· "
                         } else {
-                            info = format!("{info} · {db:.0} dB");
-                        }
+                            ""
+                        };
+                        ui.label(words(format!("{lead}{time}"), p.dim).size(11.5))
+                            .on_hover_text(format!("received {when}"));
                     }
-                    if !info.is_empty() {
-                        ui.label(words(info, p.dim).size(11.5))
-                            .on_hover_text(SNR_HINT);
-                    }
-                }
-            });
+                });
+            }
         });
+        ui.add_space(2.0);
         out
+    }
+}
+
+/// The grey of another station's bubble (iMessage's received grey).
+fn their_bubble(p: look::Palette) -> Color32 {
+    if p.dark {
+        Color32::from_rgb(0x3a, 0x3a, 0x3c)
+    } else {
+        Color32::from_rgb(0xe9, 0xe9, 0xeb)
+    }
+}
+
+/// A rounded bubble just wide enough for its words, up to `max_w`, placed
+/// by the layout it sits in (right for ours, left for theirs).
+fn bubble(
+    ui: &mut egui::Ui,
+    text: &str,
+    fill: Color32,
+    ink: Color32,
+    max_w: f32,
+    link: bool,
+) -> egui::Response {
+    let pad = egui::vec2(12.0, 7.0);
+    let galley = ui.fonts(|f| {
+        f.layout(
+            text.to_owned(),
+            FontId::proportional(14.0),
+            ink,
+            max_w - 2.0 * pad.x,
+        )
+    });
+    let size = galley.size() + 2.0 * pad;
+    let sense = if link {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, resp) = ui.allocate_exact_size(size, sense);
+    ui.painter()
+        .rect_filled(rect, (size.y / 2.0).min(17.0), fill);
+    ui.painter().galley(rect.min + pad, galley, ink);
+    if link {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
+/// A row of two items under a bubble, on the bubble's side. `add` is
+/// called with `true` for the first item in reading order and `false` for
+/// the second, so ours line up on the right in the same order.
+/// The round send button beside the macOS message field.
+const SEND_DOT: f32 = 28.0;
+
+/// Messages' round blue arrow: grey until there is something to send.
+fn send_dot(ui: &mut egui::Ui, ready: bool) -> egui::Response {
+    let p = pal();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(SEND_DOT, SEND_DOT), egui::Sense::click());
+    let fill = if ready { p.accent } else { p.line };
+    let fill = if resp.hovered() && ready {
+        fill.gamma_multiply(0.9)
+    } else {
+        fill
+    };
+    let c = rect.center();
+    ui.painter().circle_filled(c, SEND_DOT / 2.0, fill);
+    let ink = egui::Stroke::new(2.0_f32, if ready { p.on_accent } else { p.dim });
+    let (top, bottom) = (c.y - 6.5, c.y + 6.5);
+    ui.painter()
+        .line_segment([egui::pos2(c.x, top), egui::pos2(c.x, bottom)], ink);
+    ui.painter().line_segment(
+        [egui::pos2(c.x - 5.0, top + 5.0), egui::pos2(c.x, top)],
+        ink,
+    );
+    ui.painter().line_segment(
+        [egui::pos2(c.x + 5.0, top + 5.0), egui::pos2(c.x, top)],
+        ink,
+    );
+    resp.on_hover_text("Send (Return)")
+}
+
+/// Height of the status line under a bubble.
+const UNDER_BUBBLE_H: f32 = 16.0;
+
+fn under_bubble(ui: &mut egui::Ui, mine: bool, mut add: impl FnMut(&mut egui::Ui, bool)) {
+    if mine {
+        // A fixed row height: a bare right-to-left layout would take the
+        // whole log's height and centre itself in it.
+        let size = egui::vec2(ui.available_width(), UNDER_BUBBLE_H);
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                add(ui, false);
+                add(ui, true);
+            },
+        );
+    } else {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            add(ui, true);
+            add(ui, false);
+        });
     }
 }
 
@@ -1167,12 +1370,5 @@ mod tests {
             (t.as_str(), tone),
             ("Receiving · 6 of 16 pieces", Tone::Amber)
         );
-    }
-
-    #[test]
-    fn avatars_keep_their_colour() {
-        // Reads the shared look only: other tests run alongside.
-        assert_eq!(avatar_color("M7TJF", false), avatar_color("M7TJF", false));
-        assert_eq!(avatar_color("G4QAX", true), pal().accent);
     }
 }

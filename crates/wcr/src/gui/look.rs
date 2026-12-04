@@ -202,25 +202,30 @@ pub(crate) const CLASSIC: Palette = Palette {
     on_accent: rgb(7, 7, 10),
 };
 
-// Apple HIG system colours (macOS 26), text-legible shades.
+// Apple HIG (developer.apple.com/design/human-interface-guidelines/color,
+// macOS 26): systemBlue for the accent and our own bubbles; AppKit's
+// dynamic colours for the rest: labelColor (85% black / white),
+// secondaryLabelColor (50% / 55%), separatorColor (10%),
+// controlBackgroundColor and textBackgroundColor. Status words keep the
+// HIG's accessible shades so they stay readable as text.
 const MAC_LIGHT: Palette = Palette {
     dark: false,
     bg: rgb(255, 255, 255),
-    topbar: rgb(246, 246, 247),
-    shell: rgb(240, 240, 243),
+    topbar: rgb(246, 246, 246),
+    shell: rgb(238, 238, 240),
     fg: rgb(38, 38, 38),
-    accent: rgb(0x1e, 0x6e, 0xf4),
+    accent: rgb(0x00, 0x88, 0xff),
     orange: rgb(0xc5, 0x53, 0x00),
     purple: rgb(0xb0, 0x2f, 0xc2),
     dim: rgb(128, 128, 128),
     pending: rgb(0xa1, 0x6a, 0x00),
-    line: rgb(222, 222, 224),
+    line: rgb(229, 229, 229),
     green: rgb(0x00, 0x89, 0x32),
     amber: rgb(0xa1, 0x6a, 0x00),
     red: rgb(0xe9, 0x15, 0x2d),
     call_cyan: rgb(0x00, 0x71, 0xa4),
     code: rgb(255, 255, 255),
-    select: rgb(0xd6, 0xe8, 0xff),
+    select: rgb(0xd4, 0xe8, 0xff),
     control: rgb(255, 255, 255),
     on_accent: rgb(255, 255, 255),
 };
@@ -228,22 +233,22 @@ const MAC_LIGHT: Palette = Palette {
 const MAC_DARK: Palette = Palette {
     dark: true,
     bg: rgb(0x1e, 0x1e, 0x1e),
-    topbar: rgb(0x25, 0x25, 0x27),
-    shell: rgb(0x2c, 0x2c, 0x2f),
-    fg: rgb(224, 224, 224),
-    accent: rgb(0x5c, 0xb8, 0xff),
+    topbar: rgb(0x26, 0x26, 0x26),
+    shell: rgb(0x2b, 0x2b, 0x2d),
+    fg: rgb(0xdf, 0xdf, 0xdf),
+    accent: rgb(0x00, 0x91, 0xff),
     orange: rgb(0xff, 0x92, 0x30),
     purple: rgb(0xdb, 0x34, 0xf2),
-    dim: rgb(140, 140, 140),
+    dim: rgb(0x98, 0x98, 0x98),
     pending: rgb(0xf5, 0xd7, 0x7a),
-    line: rgb(0x3a, 0x3a, 0x3c),
+    line: rgb(0x36, 0x36, 0x36),
     green: rgb(0x30, 0xd1, 0x58),
     amber: rgb(0xff, 0xd6, 0x00),
     red: rgb(0xff, 0x42, 0x45),
     call_cyan: rgb(0x5a, 0xc8, 0xf5),
-    code: rgb(0x2a, 0x2a, 0x2c),
-    select: rgb(0x0a, 0x3d, 0x6e),
-    control: rgb(0x3a, 0x3a, 0x3c),
+    code: rgb(0x2a, 0x2a, 0x2a),
+    select: rgb(0x0b, 0x3d, 0x6b),
+    control: rgb(0x46, 0x46, 0x48),
     on_accent: rgb(255, 255, 255),
 };
 
