@@ -65,7 +65,7 @@ Right after the first boot, `raspberrypi.local` may not resolve yet. Use the Pi'
 
 On the Pi itself, `wcr webui` prints the page's addresses, whether the `wcr-web` service runs (and how to start it), and a QR code a phone can scan.
 
-- **HTTPS only.** On first start the Pi makes its own certificate. Browsers do not know it, so they warn once: check that the address is your Pi's, then continue. To use your own certificate, set `cert` and `key` (PEM file paths) in `[web]` in `wcr.toml`.
+- **HTTPS, with no warning.** Once the station has connected to the hub, the hub gives it a name such as `https://m7xyz.lan.weechatradio.com:8443` that points at the Pi's home address, and the Pi gets a free Let's Encrypt certificate for it (renewed by itself). Open that address and the browser shows no warning. `wcr webui` and the login page show it. The key stays on the Pi, and nothing is opened to the internet. Some routers (and Pi-hole) block names that point at home addresses: then use the IP address or `.local` name, which still work with the Pi's own certificate, so the browser warns once. With no internet the name does not work either. To use your own certificate instead, set `cert` and `key` (PEM file paths) in `[web]` in `wcr.toml`.
 - **Password.** Log in with the password you chose in setup (change it with `wcr web password`). A login lasts 12 hours of use.
 - **Local network only.** The page answers only addresses on your own network (192.168.x.x, 10.x.x.x, 172.16–31.x.x, and IPv6 local addresses). Do not forward port 8443 on your router. If you really want it reachable from elsewhere, set `allow_public = true` in `[web]` and protect it yourself. That is your decision as the control operator.
 
@@ -105,7 +105,8 @@ Two things are on the network. The password-protected page on 8443. And port 737
 | `bind` | `0.0.0.0:8443` | Address and port the page listens on |
 | `password_hash` | (empty) | Set by `wcr web password`. Empty means `wcr web` will not start |
 | `allow_public` | `false` | Answer browsers outside the local network |
-| `cert`, `key` | (empty) | Your own PEM certificate and key, instead of the self-signed pair |
+| `cert`, `key` | (empty) | Your own PEM certificate and key, instead of the hub name's certificate and the self-signed pair |
+| `run_with_app` | `false` | Desktop app only: run this page beside the app's station (setup's **Web page**) |
 | `gateway` | (empty) | On a laptop: the gateway page `wcr webui` opened last, checked first next time |
 
 ## The radio on a fixed channel

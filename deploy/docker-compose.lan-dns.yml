@@ -1,0 +1,9 @@
+# Port 53 (DNS) for the hub's station names (lan.weechatradio.com), added
+# on top of docker-compose.yml by the deploy. It binds the droplet's public
+# address only: Ubuntu's own resolver already holds 127.0.0.53:53, so a
+# 0.0.0.0:53 binding would fail. WCR_DNS_IP is set by the deploy script.
+services:
+  hub:
+    ports:
+      - "${WCR_DNS_IP:?}:53:5300/udp"
+      - "${WCR_DNS_IP:?}:53:5300/tcp"

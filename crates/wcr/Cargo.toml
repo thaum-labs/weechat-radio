@@ -83,6 +83,10 @@ nanoaudio-sbc = "0.1.1"
 nanoaudio-core = "0.1.1"
 qrcode = { version = "0.14", default-features = false }
 if-addrs = "0.13.4"
+# The hub answers DNS for station names (lan.weechatradio.com).
+simple-dns = "0.13"
+# A station's web page gets a Let's Encrypt certificate for its name.
+instant-acme = { version = "0.8", default-features = false, features = ["ring", "hyper-rustls"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

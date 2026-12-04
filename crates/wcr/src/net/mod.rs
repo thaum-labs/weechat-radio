@@ -6,6 +6,7 @@ pub mod hub_client;
 pub mod hub_mail;
 pub mod hub_server;
 pub mod lan;
+pub mod lan_names;
 pub mod peers;
 
 pub use hub_client::HubClient;

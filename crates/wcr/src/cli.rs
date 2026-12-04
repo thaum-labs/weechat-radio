@@ -73,6 +73,9 @@ pub enum Command {
     Web {
         #[command(subcommand)]
         action: Option<WebAction>,
+        /// The page only: the desktop app runs the station (setup's "Web page" option)
+        #[arg(long)]
+        page_only: bool,
     },
     /// Find a gateway's web page (`wcr web`, e.g. a Pi) on the LAN and open it.
     /// On the gateway: print its addresses, service state and a QR code.

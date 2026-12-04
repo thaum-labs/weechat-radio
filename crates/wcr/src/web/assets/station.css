@@ -321,6 +321,7 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 .block { display: block; margin-top: 4px; }
 .login main { max-width: 380px; padding-top: 12vh; }
 .login h1 { margin-bottom: 8px; }
+.login .name-hint { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); line-height: 1.5; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .app .convs h2 { display: none; }
   .chat { grid-template-columns: 1fr; }

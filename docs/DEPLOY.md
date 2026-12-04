@@ -18,6 +18,12 @@ Create A records, all pointing at the droplet IP:
 - `hub.weechatradio.com`
 - `api.weechatradio.com`
 
+And one NS record, so the hub answers for the station names (`m7xyz.lan.weechatradio.com`) that let a station's web page open with no certificate warning:
+
+- `lan.weechatradio.com` NS `hub.weechatradio.com`
+
+The deploy publishes the hub's DNS on the droplet's public address, port 53 (UDP and TCP). If a DigitalOcean cloud firewall sits in front of the droplet, allow port 53 there too.
+
 ## Steps
 
 1. Create a 2 GB Ubuntu droplet in a region close to you. Allow ports 22, 80, 443.

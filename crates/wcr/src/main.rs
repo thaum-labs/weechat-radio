@@ -185,8 +185,19 @@ async fn real_main(cli: Cli) -> Result<()> {
             wcr::ui_style::panel("WEECHAT RADIO", "WEECHAT");
             wcr::weechat_app::run(configure, &cfg_path)?;
         }
-        Command::Web { action } => match action {
-            None => wcr::web::run(&cfg_path, stop_signal()).await?,
+        Command::Web { action, page_only } => match action {
+            None if page_only => {
+                // Beside the desktop app: stop with it (its pipe to our
+                // stdin closes when it ends), or on Ctrl-C.
+                let stop = async {
+                    tokio::select! {
+                        _ = stop_signal() => {}
+                        _ = stdin_closed() => {}
+                    }
+                };
+                wcr::web::run(&cfg_path, true, stop).await?
+            }
+            None => wcr::web::run(&cfg_path, false, stop_signal()).await?,
             Some(WebAction::Password) => wcr::web::set_password(&cfg_path)?,
             Some(WebAction::Install) => wcr::web::install(&cfg_path)?,
         },
@@ -211,6 +222,18 @@ async fn real_main(cli: Cli) -> Result<()> {
         },
     }
     Ok(())
+}
+
+/// Resolves when stdin reaches its end (the process that started us ended).
+async fn stdin_closed() {
+    use tokio::io::AsyncReadExt;
+    let mut stdin = tokio::io::stdin();
+    let mut buf = [0u8; 64];
+    while let Ok(n) = stdin.read(&mut buf).await {
+        if n == 0 {
+            return;
+        }
+    }
 }
 
 fn load_cfg(path: &std::path::Path) -> Result<Config> {

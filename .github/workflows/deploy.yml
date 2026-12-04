@@ -68,7 +68,16 @@ jobs:
             docker compose -f deploy/docker-compose.yml pull
             # Recreate web/path so bind-mounted Caddyfile routes (e.g. /api/path) reload.
             docker compose -f deploy/docker-compose.yml up -d --no-build --force-recreate path web
-            docker compose -f deploy/docker-compose.yml up -d --no-build
+            # DNS for the station names goes on the droplet's public address.
+            # If that cannot be found or bound, the hub still starts without it.
+            WCR_DNS_IP=$(curl -fsS --max-time 3 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address || true)
+            export WCR_DNS_IP
+            if [ -n "$WCR_DNS_IP" ] && docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.lan-dns.yml up -d --no-build; then
+              echo "== station names: DNS on $WCR_DNS_IP:53"
+            else
+              echo "== station names: DNS port 53 not published (address '$WCR_DNS_IP')"
+              docker compose -f deploy/docker-compose.yml up -d --no-build
+            fi
             # The images the old containers ran are unused now.
             docker image prune -af
             echo "== disk after"; df -h /; docker system df
