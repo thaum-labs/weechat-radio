@@ -5,7 +5,7 @@ mod air;
 mod api;
 pub mod attach;
 mod gateway;
-mod hub;
+pub(crate) mod hub;
 pub use hub::http_base_from_hub;
 mod lease;
 pub mod pick;

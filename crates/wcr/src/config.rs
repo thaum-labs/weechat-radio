@@ -84,6 +84,9 @@ pub struct WebConfig {
     /// On a laptop: the gateway page `wcr webui` opened last (`IP:port`),
     /// checked first next time. Empty: search the LAN.
     pub gateway: String,
+    /// The desktop app also runs this web page beside its station, so
+    /// phones can use the station in a browser (setup's "Web page").
+    pub run_with_app: bool,
 }
 
 impl Default for WebConfig {
@@ -95,6 +98,7 @@ impl Default for WebConfig {
             cert: String::new(),
             key: String::new(),
             gateway: String::new(),
+            run_with_app: false,
         }
     }
 }

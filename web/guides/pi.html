@@ -344,7 +344,8 @@
         <p>From any browser on the same network, open <code>https://raspberrypi.local:8443</code> (your Pi’s name), or its IP address, for example <code>https://192.168.1.158:8443</code>. Right after the first boot the <code>.local</code> name can take a few minutes to work; <code>hostname -I</code> on the Pi shows the address.</p>
         <p>Or let a laptop find it: run <code>wcr webui</code> on any computer with WeeChat Radio. It finds the Pi on your network, prints the address and opens it. <code>--qr</code> also prints a QR code to scan. On the Pi itself, <code>wcr webui</code> prints the page’s addresses and a QR code for your phone.</p>
         <ul>
-          <li><strong>HTTPS.</strong> The Pi makes its own certificate, so the browser warns once. Check it is your Pi’s address, then continue.</li>
+          <li><strong>HTTPS, with no warning.</strong> Once the Pi has connected to the hub, it gets its own name, such as <code>https://m7xyz.lan.weechatradio.com:8443</code>, with a free Let’s Encrypt certificate. Open that and the browser shows no warning; <code>wcr webui</code> and the login page show it. Some routers block names that point at home addresses: then use the IP address, and the browser warns once (check it is your Pi, then continue).</li>
+          <li><strong>From the desktop app too.</strong> On Windows, macOS or Linux, set <strong>Web page</strong> to On in Setup and choose a password. The page then runs while the station is on, and the app keeps Start, Stop and settings.</li>
           <li><strong>Password.</strong> A login lasts 12 hours of use.</li>
           <li><strong>Your network only.</strong> The page answers only local addresses. Do not forward port 8443 on your router. modem73’s own ports listen only on the Pi itself, so nobody on the network can key the radio through them.</li>
         </ul>
