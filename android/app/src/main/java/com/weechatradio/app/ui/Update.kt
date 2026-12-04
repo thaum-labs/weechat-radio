@@ -3,10 +3,7 @@ package com.weechatradio.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,12 +53,12 @@ fun UpdateBanner(offer: AppUpdate.Offer) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Filled.SystemUpdate, null, Modifier.size(20.dp), tint = colors().onSecondaryContainer)
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+        Column(Modifier.weight(1f)) {
             Text("Update available", fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = colors().onSecondaryContainer, maxLines = 1)
             Text("Version ${offer.version}", fontSize = 12.sp, lineHeight = 16.sp, color = colors().onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TextButton(later) { Text("Later") }
-        Button(update) { Text("Update") }
+        // Narrower than the default 24 dp sides, so a 360 dp phone keeps the whole title.
+        Button(update, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Update") }
     }
 }
