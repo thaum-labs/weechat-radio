@@ -2895,7 +2895,7 @@ fn state_bar(ui: &mut egui::Ui, s: &StatusSnapshot) {
         ("Sending", p.orange),
     ];
     // Room around and inside the bar (Tobias 2026-12-04, after rc6).
-    ui.add_space(STATE_BAR_PAD);
+    ui.add_space(STATE_BAR_PAD_ABOVE);
     let resp = segmented_bar(ui, &parts, now, STATE_BAR_H, STATE_BAR_TEXT);
     ui.add_space(STATE_BAR_PAD);
     hover_tip(
@@ -2904,8 +2904,12 @@ fn state_bar(ui: &mut egui::Ui, s: &StatusSnapshot) {
     );
 }
 
-/// The space above and below the station state bar.
+/// The space above the station state bar, under the callsign.
+const STATE_BAR_PAD_ABOVE: f32 = 12.0;
+/// The space below the station state bar.
 const STATE_BAR_PAD: f32 = 5.0;
+/// The space between a bar's heading and the bar (Mail gateway).
+const BAR_HEADING_GAP: f32 = 6.0;
 /// The height and text size of the station state and mail gateway bars,
 /// kept the same so the two read as a pair.
 const STATE_BAR_H: f32 = 28.0;
@@ -3959,6 +3963,7 @@ fn mail_gw_row(ui: &mut egui::Ui, line: &str) {
     let p = pal();
     let now = mail_gw_word(line);
     inspector_group(ui, "Mail gateway");
+    ui.add_space(BAR_HEADING_GAP);
     let resp = segmented_bar(
         ui,
         &[
