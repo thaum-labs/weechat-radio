@@ -394,7 +394,7 @@ fn caller_ip(h: &HeaderMap) -> String {
 /// `Unbound::Bind` is for the calls a Radio+ station makes itself (copy-to and
 /// delivery status): it never says hello to the hub, so a callsign the hub has
 /// never seen is bound to this key, the same rule as [`owner_check`].
-fn verify_station(
+pub(crate) fn verify_station(
     st: &HubState,
     headers: &HeaderMap,
     body: &[u8],
@@ -429,7 +429,7 @@ fn verify_station(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Unbound {
+pub(crate) enum Unbound {
     Refuse,
     Bind,
 }

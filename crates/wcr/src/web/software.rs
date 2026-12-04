@@ -222,6 +222,9 @@ pub(super) async fn check(State(web): State<Web>) -> Json<Value> {
 /// `POST /api/update/apply`: install the update, then restart on it once
 /// the radio is idle. Answers at once; the card follows `phase`.
 pub(super) async fn apply(State(web): State<Web>) -> Response {
+    if web.station.is_run_by_app() {
+        return refuse(super::station::RUN_BY_APP);
+    }
     if web.update.busy() {
         return refuse("An update or restart is already under way.");
     }
@@ -258,6 +261,9 @@ fn refuse(msg: &str) -> Response {
 
 /// `POST /api/update/restart`: "Restart to finish".
 pub(super) async fn restart_now(State(web): State<Web>) -> Response {
+    if web.station.is_run_by_app() {
+        return refuse(super::station::RUN_BY_APP);
+    }
     if web.update.busy() {
         return refuse("An update or restart is already under way.");
     }

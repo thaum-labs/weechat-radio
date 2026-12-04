@@ -104,6 +104,10 @@ function drawStatus(d) {
   const radio = running && s.mode && s.mode !== "internet";
   const line = $("state-line");
   let state = "Stopped", cls = "down", sub = setFreq ? `Set to ${setFreq}. Press Start to go on air.` : "Press Start to go on air.";
+  // The desktop app's "Web page" option: the app runs the station, so the
+  // page only looks. Start, Stop, settings and updates stay in the app.
+  const byApp = !!d.run_by_app;
+  if (byApp) sub = "Start it in the desktop app.";
   if (running && !d.answering) {
     state = "Starting…"; cls = "idle"; sub = "The station is not answering yet.";
   } else if (running && radio && !radioUp(s)) {
@@ -111,13 +115,17 @@ function drawStatus(d) {
   } else if (running) {
     state = radio ? "On the air" : "Online";
     cls = "up";
-    sub = [s.frequency && `${s.frequency}${s.band ? ` · ${s.band}` : ""}`, s.mode, `up ${ago(d.station.uptime_secs)}`].filter(Boolean).join(" · ");
+    sub = [s.frequency && `${s.frequency}${s.band ? ` · ${s.band}` : ""}`, s.mode, !byApp && `up ${ago(d.station.uptime_secs)}`].filter(Boolean).join(" · ");
   }
   line.textContent = state;
   line.className = `state ${cls}`;
   $("state-sub").textContent = sub;
-  $("start").hidden = running;
-  $("stop").hidden = !running;
+  $("start").hidden = running || byApp;
+  $("stop").hidden = !running || byApp;
+  document.querySelector(".hero-top .actions").hidden = byApp;
+  $("settings-box").hidden = byApp;
+  $("sw-card").hidden = byApp;
+  $("by-app").hidden = !byApp;
   $("start").disabled = $("stop").disabled = false;
   $("lights").replaceChildren(
     light("internet", d.internet),

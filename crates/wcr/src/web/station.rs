@@ -49,7 +49,14 @@ pub struct Station {
     inner: tokio::sync::Mutex<Inner>,
     log: Log,
     cfg_path: PathBuf,
+    /// `wcr web --page-only`: the desktop app runs the station, and this is
+    /// its status port. The page only looks; Start, Stop and settings stay
+    /// in the app.
+    run_by_app: Option<String>,
 }
+
+/// Why the page cannot start, stop or change a station the desktop app runs.
+pub const RUN_BY_APP: &str = "The desktop app runs this station. Start, stop and change it there.";
 
 /// The state file for the station run from `cfg_path`.
 pub fn state_path(cfg_path: &std::path::Path) -> PathBuf {
@@ -76,7 +83,24 @@ impl Station {
             inner: tokio::sync::Mutex::new(Inner::default()),
             log: Log::default(),
             cfg_path,
+            run_by_app: None,
         })
+    }
+
+    /// The page beside a desktop app's station: `status` is the station's
+    /// status address (`[status] bind`).
+    pub fn beside_app(cfg_path: PathBuf, status: &str) -> Arc<Self> {
+        Arc::new(Self {
+            inner: tokio::sync::Mutex::new(Inner::default()),
+            log: Log::default(),
+            cfg_path,
+            run_by_app: Some(status.replace("0.0.0.0", "127.0.0.1")),
+        })
+    }
+
+    /// True when the desktop app runs the station, not us.
+    pub fn is_run_by_app(&self) -> bool {
+        self.run_by_app.is_some()
     }
 
     pub fn note(&self, line: &str) {
@@ -106,6 +130,20 @@ impl Station {
     }
 
     pub async fn state(&self) -> StationState {
+        if let Some(addr) = &self.run_by_app {
+            let up = tokio::time::timeout(
+                Duration::from_millis(500),
+                tokio::net::TcpStream::connect(addr.as_str()),
+            )
+            .await
+            .is_ok_and(|c| c.is_ok());
+            return StationState {
+                running: up,
+                uptime_secs: 0,
+                restarts: 0,
+                last_exit: if up { String::new() } else { RUN_BY_APP.into() },
+            };
+        }
         let inner = self.inner.lock().await;
         StationState {
             running: inner.child.is_some(),
@@ -121,6 +159,9 @@ impl Station {
 
     /// True while the operator wants the station on the air.
     pub async fn wanted(&self) -> bool {
+        if self.run_by_app.is_some() {
+            return self.state().await.running;
+        }
         self.inner.lock().await.want
     }
 
@@ -131,6 +172,9 @@ impl Station {
 
     /// Start pressed: run the station, and remember it for the next restart.
     pub async fn start(&self) {
+        if self.run_by_app.is_some() {
+            return;
+        }
         self.save(STATE_START);
         let mut inner = self.inner.lock().await;
         inner.want = true;
@@ -142,6 +186,9 @@ impl Station {
     /// Stop pressed: stop the station and keep it stopped until Start,
     /// across restarts of `wcr web` too.
     pub async fn stop(&self) {
+        if self.run_by_app.is_some() {
+            return;
+        }
         self.save(STATE_STOP);
         self.end(STOPPED_FROM_WEB).await;
     }

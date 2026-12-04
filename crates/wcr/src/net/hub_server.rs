@@ -48,6 +48,9 @@ pub struct HubState {
     /// Direct messages for a callsign that is not connected. Groups and
     /// `#bulletin` are not held: those still need a live session.
     pub pending_dm: Arc<Mutex<Vec<HeldDm>>>,
+    /// Station names for the web page (`WCR_LAN_ZONE`). `None`: this hub
+    /// gives out no names.
+    pub lan: Option<Arc<crate::net::lan_names::LanZone>>,
 }
 
 /// A direct message waiting for its destination to say hello.
@@ -115,7 +118,16 @@ pub async fn run_hub(
         mail_limits: Arc::new(crate::net::hub_mail::MailLimits::new()),
         id: hub_report_id(bind, &std::env::var("WCR_DOMAIN").unwrap_or_default()),
         pending_dm: Arc::new(Mutex::new(Vec::new())),
+        lan: crate::net::lan_names::LanZone::from_env(),
     };
+    if let Some(zone) = state.lan.clone() {
+        let dns_bind = std::env::var("WCR_LAN_DNS_BIND").unwrap_or_else(|_| "0.0.0.0:5300".into());
+        tokio::spawn(async move {
+            if let Err(e) = crate::net::lan_names::serve_dns(zone, &dns_bind).await {
+                tracing::warn!("lan names: DNS on {dns_bind}: {e}");
+            }
+        });
+    }
     let app = Router::new()
         .route("/", get(ws_upgrade))
         .route("/ws", get(ws_upgrade))
@@ -146,6 +158,14 @@ pub async fn run_hub(
         .route(
             "/api/v1/mail/webhook/resend",
             post(crate::net::hub_mail::resend_webhook),
+        )
+        .route(
+            crate::net::lan_names::NAME_PATH,
+            post(crate::net::lan_names::post_name),
+        )
+        .route(
+            crate::net::lan_names::PROOF_PATH,
+            post(crate::net::lan_names::post_proof),
         )
         .route("/healthz", get(|| async { "ok" }))
         .route("/version", get(|| async { axum::Json(version_json()) }))
@@ -752,6 +772,7 @@ pub fn test_hub_state() -> HubState {
         mail_limits: Arc::new(crate::net::hub_mail::MailLimits::new()),
         id: hub_report_id("127.0.0.1:0", ""),
         pending_dm: Arc::new(Mutex::new(Vec::new())),
+        lan: None,
     }
 }
 

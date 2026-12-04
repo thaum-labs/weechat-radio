@@ -117,6 +117,11 @@
           <li><code>hub.weechatradio.com</code></li>
           <li><code>api.weechatradio.com</code></li>
         </ul>
+        <p>And one NS record, so the hub answers for the station names (<code>m7xyz.lan.weechatradio.com</code>) that let a station’s web page open with no certificate warning:</p>
+        <ul>
+          <li><code>lan.weechatradio.com</code> NS <code>hub.weechatradio.com</code></li>
+        </ul>
+        <p>The deploy publishes the hub’s DNS on the droplet’s public address, port 53 (UDP and TCP). If a DigitalOcean cloud firewall sits in front of the droplet, allow port 53 there too.</p>
       </section>
 
       <section class="article-section" aria-labelledby="stepsH">

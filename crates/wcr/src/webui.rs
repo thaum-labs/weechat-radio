@@ -30,6 +30,8 @@ const SCAN_AT_ONCE: usize = 96;
 const ASK: Duration = Duration::from_millis(1500);
 
 const CERT_NOTE: &str = "The browser warns about the certificate because the gateway made its own (self-signed): choose Advanced, then continue to the site.";
+/// When the gateway has its own name with a trusted certificate.
+const NAME_NOTE: &str = "No certificate warning at this address. Where it does not open (some routers block it), use the IP address instead.";
 
 #[derive(Debug, Clone, Default)]
 pub struct Opts {
@@ -44,11 +46,26 @@ struct Gateway {
     addr: SocketAddr,
     callsign: String,
     host: String,
+    /// The gateway's own name with a trusted certificate, when it has one
+    /// and it leads to the same address from here.
+    name: String,
 }
 
 impl Gateway {
     fn url(&self) -> String {
-        format!("https://{}/", self.addr)
+        if self.name.is_empty() {
+            format!("https://{}/", self.addr)
+        } else {
+            format!("https://{}:{}/", self.name, self.addr.port())
+        }
+    }
+
+    fn note(&self) -> &'static str {
+        if self.name.is_empty() {
+            CERT_NOTE
+        } else {
+            NAME_NOTE
+        }
     }
 }
 
@@ -86,7 +103,7 @@ pub async fn run(cfg_path: &Path, opts: Opts) -> Result<()> {
     remember(cfg_path, cfg, &gw);
     let url = gw.url();
     println!("{} ({}, {})", url, show(&gw.callsign), show(&gw.host));
-    println!("{CERT_NOTE}");
+    println!("{}", gw.note());
     if opts.qr {
         print_qr(&url);
     }
@@ -112,17 +129,20 @@ async fn on_the_gateway(cfg: &Config, opts: &Opts) -> Result<()> {
         .map(|h| h.to_string_lossy().into_owned())
         .unwrap_or_default();
     let ips = lan_ipv4s();
+    let http = client()?;
+    let here = whoami(&http, SocketAddr::from(([127, 0, 0, 1], port))).await;
+    let up = here.is_some();
+    let name = here.map(|g| g.name).unwrap_or_default();
     println!("This is the gateway. Its web page, from a phone or laptop on the same network:");
+    if !name.is_empty() {
+        println!("  https://{name}:{port}/  (no certificate warning)");
+    }
     for ip in &ips {
         println!("  https://{ip}:{port}/");
     }
     if !host.is_empty() {
         println!("  https://{host}.local:{port}/  (where .local names work)");
     }
-    let http = client()?;
-    let up = whoami(&http, SocketAddr::from(([127, 0, 0, 1], port)))
-        .await
-        .is_some();
     println!(
         "wcr-web service: {}; the page {}.",
         service_state(),
@@ -131,9 +151,16 @@ async fn on_the_gateway(cfg: &Config, opts: &Opts) -> Result<()> {
     if !up {
         println!("Start it: sudo systemctl start wcr-web (or run `wcr web`; first time: sudo wcr web install)");
     }
-    println!("{CERT_NOTE}");
-    // A phone often cannot resolve .local names, so the QR holds the IP.
-    if let Some(ip) = ips.first() {
+    if name.is_empty() {
+        println!("{CERT_NOTE}");
+    } else {
+        println!("{NAME_NOTE}");
+    }
+    // A phone often cannot resolve .local names, so the QR holds the
+    // trusted name, or else the IP.
+    if !name.is_empty() {
+        print_qr(&format!("https://{name}:{port}/"));
+    } else if let Some(ip) = ips.first() {
         print_qr(&format!("https://{ip}:{port}/"));
     } else if opts.qr {
         println!("(no LAN address yet, so no QR code)");
@@ -305,11 +332,37 @@ async fn whoami(http: &reqwest::Client, addr: SocketAddr) -> Option<Gateway> {
     if v["app"] != WHOAMI_APP {
         return None;
     }
+    let name = v["name"].as_str().unwrap_or_default().to_string();
+    let name = if leads_to(&name, addr).await {
+        name
+    } else {
+        String::new()
+    };
     Some(Gateway {
         addr,
         callsign: v["callsign"].as_str().unwrap_or_default().to_string(),
         host: v["host"].as_str().unwrap_or_default().to_string(),
+        name,
     })
+}
+
+/// True when `name` looks up to `addr`'s IP from here. Some routers refuse
+/// public names that point at home addresses; then the IP is used.
+async fn leads_to(name: &str, addr: SocketAddr) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    // On the gateway itself the page is asked on 127.0.0.1: any of our own
+    // addresses counts.
+    let ours = lan_ipv4s();
+    match tokio::time::timeout(ASK, tokio::net::lookup_host((name, addr.port()))).await {
+        Ok(Ok(found)) => found.into_iter().any(|a| {
+            a.ip() == addr.ip()
+                || (addr.ip().is_loopback()
+                    && matches!(a.ip(), IpAddr::V4(v4) if ours.contains(&v4)))
+        }),
+        _ => false,
+    }
 }
 
 /// `host`, `host:port` or an IP, resolved to one IPv4 address.

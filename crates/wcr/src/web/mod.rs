@@ -10,6 +10,7 @@
 mod auth;
 pub mod chat;
 mod health;
+pub mod named_cert;
 pub mod software;
 mod station;
 mod tls;
@@ -67,6 +68,9 @@ struct Web {
     /// The `/api/whoami` answer: no login, nothing private; `wcr webui`
     /// uses it to tell a wcr web page from anything else on port 8443.
     whoami: Value,
+    /// The page's certificates; `name` is the station's own name once it
+    /// has a trusted certificate for it.
+    certs: Arc<tls::Certs>,
     /// Live Chat, as one more IRC client of the station.
     chat: Arc<chat::Chat>,
     /// The Software card: updates and restarts (#280).
@@ -79,14 +83,20 @@ pub const MDNS_SERVICE: &str = "_wcr-web._tcp.local.";
 pub const WHOAMI_APP: &str = "wcr-web";
 
 /// Run the page and the station until `stop` resolves, then stop the station
-/// (which ends modem73) before returning.
-pub async fn run(cfg_path: &Path, stop: impl std::future::Future<Output = ()>) -> Result<()> {
+/// (which ends modem73) before returning. With `page_only` (the desktop
+/// app's "Web page" option) the app runs the station: only the page runs
+/// here, and it leaves Start, Stop, settings and updates to the app.
+pub async fn run(
+    cfg_path: &Path,
+    page_only: bool,
+    stop: impl std::future::Future<Output = ()>,
+) -> Result<()> {
     keep_big_blocks_out_of_the_heap();
     let cfg = Config::load(cfg_path)?;
     // A gateway run by `wcr web` always shows as a tower on the map
     // (Tobias, #220). The station child gets WCR_ALWAYS_TOWER=1 (see
     // `station`); wcr.toml is left as it is (#225).
-    if cfg.mode.is_gateway() {
+    if cfg.mode.is_gateway() && !page_only {
         println!("map: this gateway shows as a tower (always, under wcr web)");
     }
     if cfg.web.password_hash.trim().is_empty() {
@@ -98,12 +108,17 @@ pub async fn run(cfg_path: &Path, stop: impl std::future::Future<Output = ()>) -
     if tls::ensure_self_signed(&cert, &key)? {
         println!("made a self-signed certificate: {}", cert.display());
     }
-    let tls_cfg = tls::server_config(&cert, &key)?;
+    let certs = tls::Certs::load(&cert, &key)?;
+    let tls_cfg = tls::server_config(certs.clone())?;
     let tcp = tokio::net::TcpListener::bind(&cfg.web.bind)
         .await
         .map_err(|e| Error::config(format!("[web] bind {}: {e}", cfg.web.bind)))?;
     let listener = tls::TlsListener::new(tcp, tls_cfg)?;
-    let station = Station::new(cfg_path.to_path_buf());
+    let station = if page_only {
+        Station::beside_app(cfg_path.to_path_buf(), &cfg.status.bind)
+    } else {
+        Station::new(cfg_path.to_path_buf())
+    };
     let web = Web {
         cfg_path: cfg_path.to_path_buf(),
         password_hash: cfg.web.password_hash.clone(),
@@ -125,6 +140,7 @@ pub async fn run(cfg_path: &Path, stop: impl std::future::Future<Output = ()>) -
             "host": this_host(),
             "version": crate::update::current_version(),
         }),
+        certs: certs.clone(),
         chat: chat::Chat::start(
             loopback_addr(&cfg.irc.bind),
             cfg.callsign.clone(),
@@ -144,7 +160,20 @@ pub async fn run(cfg_path: &Path, stop: impl std::future::Future<Output = ()>) -
             ""
         }
     );
+    // A certificate browsers trust, for the name the hub gives this station.
+    // Not when [web] names a certificate of its own.
+    if cfg.web.cert.trim().is_empty() {
+        tokio::spawn(named_cert::keep(cfg_path.to_path_buf(), certs));
+    }
     software::restore_sessions(&web);
+    if page_only {
+        let app = router(web).into_make_service_with_connect_info::<Peer>();
+        tokio::select! {
+            r = axum::serve(listener, app) => r.map_err(|e| Error::Msg(e.to_string()))?,
+            _ = stop => {}
+        }
+        return Ok(());
+    }
     // Settle the last update first: a version that must roll back restarts
     // on the previous one here, before the station keys anything. Only the
     // version that stays writes the run file `wcr restart` waits on.
@@ -262,7 +291,13 @@ fn router(web: Web) -> Router {
         .route("/logout", post(logout))
         .layer(middleware::from_fn_with_state(web.clone(), require_login));
     Router::new()
-        .route("/login", get(|| async { login_page("") }).post(login))
+        .route(
+            "/login",
+            get(|State(web): State<Web>, headers: HeaderMap| async move {
+                login_page(&web, &headers, "")
+            })
+            .post(login),
+        )
         .route("/station.css", get(|| async { asset("text/css", STYLE) }))
         .route(
             "/look.js",
@@ -276,7 +311,7 @@ fn router(web: Web) -> Router {
         .route("/favicon.ico", get(favicon))
         .route(
             "/api/whoami",
-            get(|State(web): State<Web>| async move { Json(web.whoami) }),
+            get(|State(web): State<Web>| async move { Json(whoami(&web)) }),
         )
         .merge(private)
         .layer(middleware::from_fn_with_state(web.clone(), lan_only))
@@ -284,12 +319,53 @@ fn router(web: Web) -> Router {
         .with_state(web)
 }
 
+/// `/api/whoami`, with the station's trusted name once it has one.
+fn whoami(web: &Web) -> Value {
+    let mut v = web.whoami.clone();
+    if let Some(name) = web.certs.name() {
+        v["name"] = json!(name);
+    }
+    v
+}
+
 async fn favicon() -> Response {
     asset("image/svg+xml", FAVICON)
 }
 
-fn login_page(note: &str) -> Html<String> {
-    Html(LOGIN_PAGE.replace("<!--NOTE-->", note))
+fn login_page(web: &Web, headers: &HeaderMap, note: &str) -> Html<String> {
+    Html(
+        LOGIN_PAGE
+            .replace("<!--NOTE-->", note)
+            .replace("<!--NAME-->", &trusted_name_hint(web, headers)),
+    )
+}
+
+/// On the login page, when the browser came by IP or `.local` and the
+/// station has its own name with a trusted certificate: a link to it.
+fn trusted_name_hint(web: &Web, headers: &HeaderMap) -> String {
+    let Some(name) = web.certs.name() else {
+        return String::new();
+    };
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    let (asked, port) = match host.rsplit_once(':') {
+        Some((h, p)) if !h.ends_with(']') || h.starts_with('[') => (h, p),
+        _ => (host, "443"),
+    };
+    if asked.eq_ignore_ascii_case(&name) {
+        return String::new();
+    }
+    let port: u16 = port.parse().unwrap_or(443);
+    let url = if port == 443 {
+        format!("https://{name}/login")
+    } else {
+        format!("https://{name}:{port}/login")
+    };
+    format!(
+        "<p class=\"name-hint\">No certificate warning next time: <a href=\"{url}\">{name}</a><br><span class=\"dim\">If it does not open, your router blocks it. Keep using this address.</span></p>"
+    )
 }
 
 fn asset(kind: &'static str, body: &'static str) -> Response {
@@ -369,7 +445,11 @@ struct LoginForm {
     password: String,
 }
 
-async fn login(State(web): State<Web>, Form(form): Form<LoginForm>) -> Response {
+async fn login(
+    State(web): State<Web>,
+    headers: HeaderMap,
+    Form(form): Form<LoginForm>,
+) -> Response {
     let hash = web.password_hash.clone();
     let ok = tokio::task::spawn_blocking(move || auth::password_ok(&form.password, &hash))
         .await
@@ -378,7 +458,11 @@ async fn login(State(web): State<Web>, Form(form): Form<LoginForm>) -> Response 
         // Slows guessing; the page says why it is back.
         tokio::time::sleep(Duration::from_secs(1)).await;
         web.station.note("a login failed");
-        return (StatusCode::UNAUTHORIZED, login_page("Wrong password.")).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            login_page(&web, &headers, "Wrong password."),
+        )
+            .into_response();
     }
     let token = web.sessions.open();
     let cookie = format!(
@@ -400,16 +484,34 @@ async fn logout(State(web): State<Web>, headers: HeaderMap) -> Response {
     ([(header::SET_COOKIE, gone)], Redirect::to("/login")).into_response()
 }
 
-async fn start(State(web): State<Web>) -> Json<Value> {
-    web.station.note("start pressed on the web page");
-    web.station.start().await;
-    Json(json!({ "ok": true }))
+/// With `--page-only` the desktop app runs the station: the page may look
+/// but not start, stop or change it.
+fn refuse_if_run_by_app(web: &Web) -> Option<Response> {
+    web.station.is_run_by_app().then(|| {
+        (
+            StatusCode::CONFLICT,
+            Json(json!({ "ok": false, "error": station::RUN_BY_APP })),
+        )
+            .into_response()
+    })
 }
 
-async fn stop(State(web): State<Web>) -> Json<Value> {
+async fn start(State(web): State<Web>) -> Response {
+    if let Some(no) = refuse_if_run_by_app(&web) {
+        return no;
+    }
+    web.station.note("start pressed on the web page");
+    web.station.start().await;
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn stop(State(web): State<Web>) -> Response {
+    if let Some(no) = refuse_if_run_by_app(&web) {
+        return no;
+    }
     web.station.note("stop pressed on the web page");
     web.station.stop().await;
-    Json(json!({ "ok": true }))
+    Json(json!({ "ok": true })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -421,6 +523,9 @@ struct SettingBody {
 /// Mode or preset from the gateway view's pickers (#226), or the Radio+
 /// mail gateway (#274): `auto` or a callsign.
 async fn setting(State(web): State<Web>, Json(b): Json<SettingBody>) -> Response {
+    if let Some(no) = refuse_if_run_by_app(&web) {
+        return no;
+    }
     if b.what == "mail_gateway" {
         return set_mail_gateway(&web, &b.value).await;
     }
@@ -832,6 +937,7 @@ async fn gateway(State(web): State<Web>) -> Json<Value> {
         "dial": dial(cfg.as_ref()),
         "choices": choices(cfg.as_ref()),
         "station": state,
+        "run_by_app": web.station.is_run_by_app(),
         "answering": !status.is_null(),
         "internet": internet,
         "status": status,

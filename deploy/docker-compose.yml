@@ -18,6 +18,11 @@ services:
       - ../.env
     environment:
       HOME: /data
+      # Station names for the web page with no certificate warning
+      # (m7xyz.lan.weechatradio.com). The hub answers DNS for this zone on
+      # 5300; deploy/docker-compose.lan-dns.yml puts it on port 53.
+      WCR_LAN_ZONE: lan.weechatradio.com
+      WCR_LAN_NS: hub.weechatradio.com
     restart: unless-stopped
     logging: *logging
     expose:

@@ -688,6 +688,14 @@ struct GuiApp {
     serial_path: String,
     /// USB GPS receiver port; empty for none.
     gps_port: String,
+    /// Setup's "Web page": run `wcr web --page-only` beside the station.
+    web_page: bool,
+    /// A new web page password typed in setup (empty: keep the saved one).
+    web_password: String,
+    /// wcr.toml already has a web page password.
+    web_has_password: bool,
+    /// The running web page (`wcr web --page-only`), when the option is on.
+    web_child: Option<Child>,
     rigctl: String,
     audio_input: String,
     audio_output: String,
@@ -874,6 +882,10 @@ impl GuiApp {
             },
             serial_path: form.serial,
             gps_port: form.gps_port,
+            web_page: form.web_page,
+            web_password: String::new(),
+            web_has_password: form.web_has_password,
+            web_child: None,
             rigctl: form.rigctl,
             audio_input: form.audio_input,
             audio_output: form.audio_output,
@@ -1074,6 +1086,21 @@ impl GuiApp {
         cfg.ui.layout = self.layout.key().into();
         cfg.ui.appearance = self.appearance.key().into();
         cfg.gps.port = self.gps_port.trim().to_string();
+        if !self.web_password.is_empty() {
+            match crate::web::hash_password(&self.web_password) {
+                Ok(hash) => cfg.web.password_hash = hash,
+                Err(e) => {
+                    self.error = format!("Web page password: {e}");
+                    return;
+                }
+            }
+        }
+        if self.web_page && cfg.web.password_hash.trim().is_empty() {
+            self.error = "Web page: set a password first, so only you can use it.".into();
+            return;
+        }
+        let web_changed = cfg.web.run_with_app != self.web_page || !self.web_password.is_empty();
+        cfg.web.run_with_app = self.web_page;
         match self.path {
             0 => {
                 cfg.mode = Mode::Internet;
@@ -1238,11 +1265,55 @@ impl GuiApp {
         if let Some(note) = dial_note {
             self.chat.push(ChatLine::sys(note, ""));
         }
+        self.web_password.clear();
+        self.web_has_password = !cfg.web.password_hash.trim().is_empty();
+        if web_changed {
+            // A new password or the option switched: the page starts again
+            // on the saved settings.
+            self.stop_web_page();
+            self.sync_web_page();
+        }
+    }
+
+    /// Setup's "Web page": the page runs while the station is wanted on,
+    /// and stops with it.
+    fn sync_web_page(&mut self) {
+        if let Some(c) = self.web_child.as_mut() {
+            if matches!(c.try_wait(), Ok(Some(_))) {
+                self.web_child = None;
+            }
+        }
+        let want = self.web_page && !self.user_stopped;
+        if !want {
+            self.stop_web_page();
+            return;
+        }
+        if self.web_child.is_some() {
+            return;
+        }
+        match spawn_web_page() {
+            Ok(child) => {
+                self.web_child = Some(child);
+                self.chat.push(ChatLine::sys(
+                    format!("web page on: {}", web_page_addresses().join("  ")),
+                    "",
+                ));
+            }
+            Err(e) => self.error = format!("Web page: {e}"),
+        }
+    }
+
+    fn stop_web_page(&mut self) {
+        if let Some(mut c) = self.web_child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
     }
 
     fn start_station(&mut self) {
         self.error.clear();
         self.user_stopped = false;
+        self.sync_web_page();
         if fetch_status().is_some() {
             self.connect_chat();
             return;
@@ -1267,6 +1338,7 @@ impl GuiApp {
 
     fn stop_station(&mut self) {
         self.user_stopped = true;
+        self.stop_web_page();
         crate::service::stop_job();
         if let Some(mut c) = self.node.take() {
             OWN_NODE.store(0, Ordering::SeqCst);
@@ -2050,6 +2122,7 @@ impl GuiApp {
 
 impl eframe::App for GuiApp {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.stop_web_page();
         crate::service::stop_job();
         crate::service::forget_login_agent();
         if let Some(mut c) = self.node.take() {
@@ -2613,6 +2686,8 @@ impl GuiApp {
                                 self.setup_identity_ui(&mut cols[0]);
                                 cols[0].add_space(8.0);
                                 self.setup_appearance_ui(&mut cols[0]);
+                                cols[0].add_space(8.0);
+                                self.setup_web_page_ui(&mut cols[0]);
                                 self.setup_radio_list_ui(&mut cols[1]);
                                 self.setup_details_ui(&mut cols[1]);
                             });
@@ -2622,6 +2697,8 @@ impl GuiApp {
                             self.setup_details_ui(ui);
                             ui.add_space(8.0);
                             self.setup_appearance_ui(ui);
+                            ui.add_space(8.0);
+                            self.setup_web_page_ui(ui);
                         }
                         ui.add_space(12.0);
                     });
@@ -8197,6 +8274,8 @@ struct Form {
     bt_addr: String,
     serial: String,
     gps_port: String,
+    web_page: bool,
+    web_has_password: bool,
     rigctl: String,
     audio_input: String,
     audio_output: String,
@@ -8218,6 +8297,8 @@ impl Default for Form {
             bt_addr: String::new(),
             serial: String::new(),
             gps_port: String::new(),
+            web_page: false,
+            web_has_password: false,
             rigctl: String::new(),
             audio_input: String::new(),
             audio_output: String::new(),
@@ -8261,6 +8342,8 @@ fn load_form() -> Form {
             bt_addr: cfg.tnc.bt_addr,
             serial: cfg.tnc.serial,
             gps_port: cfg.gps.port,
+            web_page: cfg.web.run_with_app,
+            web_has_password: !cfg.web.password_hash.trim().is_empty(),
             rigctl: cfg.modem.rigctl,
             audio_input: cfg.modem.audio_input,
             audio_output: cfg.modem.audio_output,
@@ -8359,6 +8442,69 @@ impl GuiApp {
                 self.error = format!("could not save the look: {e}");
             }
         }
+    }
+
+    /// Setup: "Web page", so phones and other computers can use this
+    /// station in a browser. The page runs beside the station while it is
+    /// on (`[web] run_with_app`), behind its own password.
+    fn setup_web_page_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            setup_key(ui, "Web page");
+            ui.radio_value(&mut self.web_page, false, "Off");
+            ui.radio_value(&mut self.web_page, true, "On");
+        });
+        if !self.web_page {
+            setup_note(ui, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new("On: use this station from a phone or another computer on your network, in a browser.")
+                            .color(pal().dim)
+                            .font(FontId::monospace(11.0)),
+                    )
+                    .wrap(),
+                );
+            });
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            setup_key(ui, "Password");
+            let hint = if self.web_has_password {
+                "type to change"
+            } else {
+                "8+ characters"
+            };
+            ui.add(
+                egui::TextEdit::singleline(&mut self.web_password)
+                    .password(true)
+                    .margin(field_margin(ui))
+                    .desired_width(160.0)
+                    .hint_text(placeholder(hint)),
+            );
+        });
+        let addresses = web_page_addresses();
+        let has_name = crate::web::named_cert::saved_name().is_some();
+        let mut lines: Vec<String> = addresses
+            .iter()
+            .enumerate()
+            .map(|(i, a)| match (i, has_name) {
+                (0, true) => format!("{a}  no certificate warning"),
+                (_, true) => format!("{a}  if the name does not open"),
+                _ => a.clone(),
+            })
+            .collect();
+        lines.push("Runs while the station is on.".into());
+        setup_note(ui, |ui| {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(lines.join("\n"))
+                        .color(pal().dim)
+                        .font(FontId::monospace(11.0)),
+                )
+                .wrap(),
+            );
+        });
     }
 
     /// `[ui] look` as wcr.toml has it now.
@@ -9160,6 +9306,63 @@ fn station_exit_message(code: Option<i32>, stderr: &str) -> String {
         Some(c) => format!("station stopped (exit {c})"),
         None => "station stopped".into(),
     }
+}
+
+/// `wcr web --page-only` beside the station. Its stdin stays open for as
+/// long as this app runs: when the app ends (even by a crash) the page sees
+/// it close and stops, so it never holds the port on its own.
+fn spawn_web_page() -> Result<Child> {
+    let log_path = config::default_data_dir().join("web").join("page.log");
+    if let Some(dir) = log_path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let log = std::fs::File::create(&log_path).map_err(|e| Error::Msg(e.to_string()))?;
+    let log2 = log.try_clone().map_err(|e| Error::Msg(e.to_string()))?;
+    let mut cmd = node_command();
+    cmd.arg("-c")
+        .arg(Config::active_path())
+        .args(["web", "--page-only"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log2));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.spawn().map_err(|e| Error::Msg(e.to_string()))
+}
+
+/// Where phones open the web page: the trusted name first (no certificate
+/// warning) once the station has one, then this computer's addresses.
+fn web_page_addresses() -> Vec<String> {
+    // Setup paints often: look again at most every few seconds.
+    static LAST: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, found)) = last.as_ref() {
+        if at.elapsed() < Duration::from_secs(5) {
+            return found.clone();
+        }
+    }
+    let found = web_page_addresses_now();
+    *last = Some((Instant::now(), found.clone()));
+    found
+}
+
+fn web_page_addresses_now() -> Vec<String> {
+    let port = Config::load(&Config::active_path())
+        .ok()
+        .and_then(|c| c.web.bind.rsplit(':').next().map(str::to_string))
+        .unwrap_or_else(|| "8443".into());
+    let mut out = Vec::new();
+    if let Some(name) = crate::web::named_cert::saved_name() {
+        out.push(format!("https://{name}:{port}"));
+    }
+    if let Some(ip) = crate::web::named_cert::home_address() {
+        out.push(format!("https://{ip}:{port}"));
+    }
+    out
 }
 
 fn node_command() -> Command {
