@@ -263,6 +263,7 @@ impl Software {
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .default_width(420.0)
             .show(ctx, |ui| {
                 ui.label(RichText::new(format!("Running {running}")).color(pal().fg).monospace());

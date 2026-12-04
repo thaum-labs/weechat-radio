@@ -131,6 +131,10 @@ fn avatar(ui: &mut egui::Ui, call: &str, color: Color32, size: f32) {
 }
 
 /// One clickable row in the sidebar.
+/// The icon of a direct chat that is encrypted: [`side_row`] draws it
+/// as a padlock.
+const SIDE_LOCK: &str = "lock";
+
 fn side_row(
     ui: &mut egui::Ui,
     icon: &str,
@@ -155,13 +159,25 @@ fn side_row(
         ui.painter().rect_filled(rect, r, p.fg.gamma_multiply(0.06));
     }
     let fg = if enabled { p.fg } else { p.dim };
-    ui.painter().text(
-        rect.left_center() + egui::vec2(10.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        icon,
-        FontId::proportional(13.0),
-        if on { p.accent } else { p.dim },
-    );
+    let tone = if on { p.accent } else { p.dim };
+    if icon == SIDE_LOCK {
+        // A drawn padlock: the emoji one is a blur in the UI fonts.
+        paint_padlock(
+            ui.painter(),
+            rect.left_center() + egui::vec2(15.0, 0.0),
+            12.0,
+            false,
+            tone,
+        );
+    } else {
+        ui.painter().text(
+            rect.left_center() + egui::vec2(10.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            icon,
+            FontId::proportional(13.0),
+            tone,
+        );
+    }
     ui.painter().text(
         rect.left_center() + egui::vec2(32.0, 0.0),
         egui::Align2::LEFT_CENTER,
@@ -328,7 +344,8 @@ impl GuiApp {
             self.sync_tray();
             return;
         }
-        if self.center != CenterView::Email {
+        // Email and the map take the whole width, like the Pi's.
+        if !matches!(self.center, CenterView::Email | CenterView::Map) {
             self.n_inspector(ctx);
         }
         self.paint_mail_send(ctx);
@@ -359,6 +376,11 @@ impl GuiApp {
                     .frame(frame)
                     .show(ctx, |ui| self.paint_traffic(ui));
             }
+            CenterView::Map => {
+                egui::CentralPanel::default()
+                    .frame(frame)
+                    .show(ctx, |ui| self.paint_map(ui));
+            }
             CenterView::Chat => self.n_chat(ctx, suggestions, enter),
         }
         self.sync_tray();
@@ -377,6 +399,10 @@ impl GuiApp {
             CenterView::Traffic => (
                 "On the air".into(),
                 "Every frame this station heard or sent".into(),
+            ),
+            CenterView::Map => (
+                "Map".into(),
+                "Stations heard by this radio and on the network map".into(),
             ),
             CenterView::Chat => {
                 let (access, crypto) = self.n_security();
@@ -441,10 +467,12 @@ impl GuiApp {
                             self.quit_app(ctx);
                         }
                         if quiet_tool_button(ui, "Map")
-                            .on_hover_text("Open the live station map in your browser.")
+                            .on_hover_text(
+                                "The station map: who this radio heard, and the network.",
+                            )
                             .clicked()
                         {
-                            let _ = open::that(crate::config::PUBLIC_MAP);
+                            self.open_map();
                         }
                         if self.configured() {
                             ui.add_space(6.0);
@@ -577,7 +605,9 @@ impl GuiApp {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(words(&call, p.fg).size(15.0).strong());
-                let (sub, state, tone) = match &self.status {
+                // What the station is doing lives in the state bar on the
+                // right only; this card just names the station.
+                match &self.status {
                     Some(s) => {
                         let khz = self.freq_pending.unwrap_or(s.freq_khz);
                         let sub = if khz > 0 && s.mode != Mode::Internet {
@@ -585,25 +615,12 @@ impl GuiApp {
                         } else {
                             s.mode.as_str().to_string()
                         };
-                        let (state, tone) = if s.ptt_on {
-                            ("Transmitting", Tone::Orange)
-                        } else if s.deferred {
-                            ("Waiting for a clear channel", Tone::Amber)
-                        } else {
-                            ("Receiving", Tone::Green)
-                        };
-                        (sub, state, tone)
+                        ui.label(words(sub, p.dim).size(11.0));
                     }
-                    None => ("".to_string(), "Stopped", Tone::Grey),
-                };
-                if !sub.is_empty() {
-                    ui.label(words(sub, p.dim).size(11.0));
+                    None => {
+                        ui.label(words("Stopped", Tone::Grey.color()).size(11.0));
+                    }
                 }
-                ui.label(
-                    words(format!("● {state}"), tone.color())
-                        .size(11.0)
-                        .strong(),
-                );
             });
         });
     }
@@ -710,7 +727,16 @@ impl GuiApp {
                 .as_ref()
                 .map(|s| s.sealed_for(&peer))
                 .unwrap_or(false);
-            if side_row(ui, if sealed { "🔒" } else { "👤" }, &peer, on, true, n).clicked() {
+            if side_row(
+                ui,
+                if sealed { SIDE_LOCK } else { "👤" },
+                &peer,
+                on,
+                true,
+                n,
+            )
+            .clicked()
+            {
                 open_direct = Some(peer);
             }
         }
@@ -966,11 +992,16 @@ impl GuiApp {
                             .as_ref()
                             .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
                         let (label, color) = if sealed {
-                            ("🔒 Encrypted", p.green)
+                            ("Encrypted", p.green)
                         } else {
-                            ("🔓 Plain", p.dim)
+                            ("Plain", p.dim)
                         };
-                        let lock = ui.add(button(label, color)).on_hover_text(if sealed {
+                        let lock = lock_button(ui, label, !sealed, color, |l| {
+                            egui::Button::new(words(l, color))
+                                .fill(pal().control)
+                                .stroke(hairline(pal().line))
+                        })
+                        .on_hover_text(if sealed {
                             "Messages and files to this station are encrypted. Click to send plain text instead."
                         } else {
                             "Click to encrypt messages and files to this station. Keys swap over the air by themselves on the first message."
@@ -1067,8 +1098,15 @@ impl GuiApp {
                     }
                     if line.sys {
                         ui.add_space(4.0);
-                        ui.vertical_centered(|ui| {
-                            ui.label(words(&line.text, pal().dim).size(11.5));
+                        ui.vertical_centered(|ui| match split_lock(&line.text) {
+                            // A line about keys leads with a drawn padlock.
+                            Some((open, rest)) => {
+                                let tone = if open { pal().dim } else { pal().green };
+                                lock_label(ui, rest, 11.5, open, tone, pal().dim);
+                            }
+                            None => {
+                                ui.label(words(&line.text, pal().dim).size(11.5));
+                            }
                         });
                         ui.add_space(4.0);
                         continue;
