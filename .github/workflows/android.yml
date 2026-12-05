@@ -109,12 +109,6 @@ jobs:
       - name: screenshots of every design screen (dark, light, modem73)
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest
-      - name: TEMP preview of the update screenshots
-        run: |
-          cd android/app/build/screens
-          for f in */01b-chats-update.png */01c-chats-update-360dp.png */13b-radio-update.png */21b-settings-update.png; do
-            echo "PREVIEW-BEGIN $f"; base64 -w0 "$f"; echo; echo "PREVIEW-END"
-          done
       - uses: actions/upload-artifact@v4
         with:
           name: android-screens
