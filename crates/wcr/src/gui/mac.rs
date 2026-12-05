@@ -995,16 +995,30 @@ fn segments(
     bg: Color32,
 ) -> Option<usize> {
     let p = pal();
+    let font = egui::FontId::proportional(12.5);
     let size = egui::vec2(part_w * parts.len() as f32, 26.0);
+    // Equal parts, unless a word would not fit its part: then each part
+    // is its word plus an equal share of the room left over.
+    let text_w: Vec<f32> = parts
+        .iter()
+        .map(|w| ui.fonts(|f| f.layout_no_wrap(w.to_string(), font.clone(), p.fg).size().x) + 16.0)
+        .collect();
+    let widths: Vec<f32> = if text_w.iter().all(|w| *w <= part_w) {
+        vec![part_w; parts.len()]
+    } else {
+        let spare = (size.x - text_w.iter().sum::<f32>()).max(0.0) / parts.len() as f32;
+        text_w.iter().map(|w| w + spare).collect()
+    };
+    let size = egui::vec2(size.x.max(widths.iter().sum()), size.y);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter().clone();
     painter.rect_filled(rect, 7.0, tint(bg, p.fg, if p.dark { 0.10 } else { 0.08 }));
     let mut picked = None;
+    let mut x = rect.left();
     for (i, word) in parts.iter().enumerate() {
-        let cell = egui::Rect::from_min_size(
-            rect.min + egui::vec2(part_w * i as f32, 0.0),
-            egui::vec2(part_w, size.y),
-        );
+        let cell =
+            egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(widths[i], size.y));
+        x += widths[i];
         let resp = ui.interact(cell, egui::Id::new((id, i)), egui::Sense::click());
         if i == current {
             let fill = if p.dark {
@@ -1025,7 +1039,7 @@ fn segments(
             cell.center(),
             egui::Align2::CENTER_CENTER,
             *word,
-            egui::FontId::proportional(12.5),
+            font.clone(),
             ink,
         );
         if resp.clicked() {
@@ -1366,11 +1380,22 @@ impl GuiApp {
                     .id_salt("setup_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        let two = ui.available_width() >= SETUP_TWO_COLUMNS_PX;
+                        // One column: Web page last. Two: under the
+                        // shorter column (web_page_goes_left).
+                        let web_left = two && self.web_page_goes_left();
+                        let web = |app: &mut Self, ui: &mut egui::Ui| {
+                            inspector_group(ui, "Web page");
+                            setup_box(ui, |ui| app.setup_web_page_ui(ui));
+                        };
                         let left = |app: &mut Self, ui: &mut egui::Ui| {
                             inspector_group(ui, "Station");
                             setup_box(ui, |ui| app.setup_identity_ui(ui));
                             inspector_group(ui, "Appearance");
                             setup_box(ui, |ui| app.setup_appearance_ui(ui));
+                            if web_left {
+                                web(app, ui);
+                            }
                         };
                         let right = |app: &mut Self, ui: &mut egui::Ui| {
                             inspector_group(ui, "Radio");
@@ -1378,10 +1403,11 @@ impl GuiApp {
                                 app.setup_radio_list_ui(ui);
                                 app.setup_details_ui(ui);
                             });
-                            inspector_group(ui, "Web page");
-                            setup_box(ui, |ui| app.setup_web_page_ui(ui));
+                            if !web_left {
+                                web(app, ui);
+                            }
                         };
-                        if ui.available_width() >= SETUP_TWO_COLUMNS_PX {
+                        if two {
                             // A clear gutter between the two columns
                             // (Tobias 2026-12-04).
                             let gap = ui.spacing().item_spacing.x;
