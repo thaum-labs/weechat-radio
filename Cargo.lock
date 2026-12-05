@@ -6715,7 +6715,7 @@ dependencies = [
 
 [[package]]
 name = "wcr"
-version = "1.0.28-rc8"
+version = "1.0.28-rc9"
 dependencies = [
  "alsa",
  "anyhow",
