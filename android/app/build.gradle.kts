@@ -25,6 +25,8 @@ android {
         versionName = System.getenv("ANDROID_VERSION_CODE")?.let { "$wcrVersion build $it" } ?: wcrVersion
         // Only 64-bit ARM phones for now (the Moto G77 and nearly every phone since 2019).
         ndk { abiFilters += "arm64-v8a" }
+        // The wcr version alone, for the update check (AppUpdate.kt).
+        buildConfigField("String", "WCR_VERSION", "\"$wcrVersion\"")
     }
 
     // Two keys. The release key comes from four environment variables (GitHub
@@ -52,12 +54,16 @@ android {
     }
 
     buildTypes {
+        // The update check runs only in builds signed with the release key:
+        // a release APK would not install over a test-key build.
         debug {
             signingConfig = signingConfigs.getByName("test")
+            buildConfigField("boolean", "UPDATE_CHECK", "false")
         }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "test")
+            buildConfigField("boolean", "UPDATE_CHECK", (releaseKey != null).toString())
         }
     }
 
