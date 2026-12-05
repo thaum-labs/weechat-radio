@@ -2773,14 +2773,16 @@ impl GuiApp {
                         // Two columns when there is room: who you are and the
                         // look left, the radio pickers and their settings right (#232).
                         if ui.available_width() >= SETUP_TWO_COLUMNS_PX {
+                            let web_left = self.web_page_goes_left();
                             ui.columns(2, |cols| {
                                 self.setup_identity_ui(&mut cols[0]);
                                 cols[0].add_space(8.0);
                                 self.setup_appearance_ui(&mut cols[0]);
-                                cols[0].add_space(8.0);
-                                self.setup_web_page_ui(&mut cols[0]);
                                 self.setup_radio_list_ui(&mut cols[1]);
                                 self.setup_details_ui(&mut cols[1]);
+                                let col = if web_left { 0 } else { 1 };
+                                cols[col].add_space(8.0);
+                                self.setup_web_page_ui(&mut cols[col]);
                             });
                         } else {
                             self.setup_identity_ui(ui);
@@ -8729,6 +8731,13 @@ impl GuiApp {
         }
     }
 
+    /// Setup's two columns: the Web page goes under the shorter one, so
+    /// neither column is left with a tall gap. With a radio picked the
+    /// radio settings fill the right, so it goes left; else right.
+    fn web_page_goes_left(&self) -> bool {
+        self.path != 0
+    }
+
     /// Setup: "Web page", so phones and other computers can use this
     /// station in a browser. The page runs beside the station while it is
     /// on (`[web] run_with_app`), behind its own password.
@@ -8796,25 +8805,47 @@ impl GuiApp {
         });
         let addresses = web_page_addresses();
         let has_name = crate::web::named_cert::saved_name().is_some();
-        let mut lines: Vec<String> = addresses
-            .iter()
-            .enumerate()
-            .map(|(i, a)| match (i, has_name) {
-                (0, true) => format!("{a}  no certificate warning"),
-                (_, true) => format!("{a}  if the name does not open"),
-                _ => a.clone(),
-            })
-            .collect();
-        lines.push("Runs while the station is on.".into());
+        let small = |t: &str, c: Color32| RichText::new(t).color(c).font(FontId::monospace(11.0));
         setup_note(ui, |ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(lines.join("\n"))
-                        .color(pal().dim)
-                        .font(FontId::monospace(11.0)),
-                )
-                .wrap(),
-            );
+            // Address, then what it is for, on a shared column; the
+            // reason goes under its address when the box is too narrow.
+            let why = |i: usize| match (i, has_name) {
+                (0, true) => "no certificate warning",
+                (_, true) => "if the name does not open",
+                _ => "",
+            };
+            let font = FontId::monospace(11.0);
+            let width =
+                |t: &str| ui.fonts(|f| f.layout_no_wrap(t.into(), font.clone(), pal().fg).size().x);
+            let addr_w = addresses.iter().map(|a| width(a)).fold(0.0, f32::max);
+            let why_w = (0..addresses.len())
+                .map(|i| width(why(i)))
+                .fold(0.0, f32::max);
+            const GAP: f32 = 12.0;
+            let side_by_side = addr_w + GAP + why_w <= ui.available_width();
+            // Rows only as tall as their words (a row is button-tall).
+            ui.spacing_mut().interact_size.y = 0.0;
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (i, a) in addresses.iter().enumerate() {
+                if side_by_side {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        let r = ui.label(small(a, pal().fg));
+                        ui.add_space(addr_w - r.rect.width() + GAP);
+                        ui.label(small(why(i), pal().dim));
+                    });
+                } else {
+                    if i > 0 {
+                        ui.add_space(4.0);
+                    }
+                    ui.label(small(a, pal().fg));
+                    if !why(i).is_empty() {
+                        ui.label(small(why(i), pal().dim));
+                    }
+                }
+            }
+            ui.add_space(2.0);
+            ui.label(small("Runs while the station is on.", pal().dim));
         });
     }
 
