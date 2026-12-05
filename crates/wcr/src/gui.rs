@@ -3693,9 +3693,19 @@ fn switch_button(
         ),
         SWITCH_SIZE,
     );
-    let p = pal();
-    let painter = ui.painter();
-    let fill = if on { on_color } else { p.line };
+    paint_switch(ui.painter(), track, on, on_color);
+    resp
+}
+
+/// The switch on its own, with no words beside it.
+fn toggle_switch(ui: &mut egui::Ui, on: bool, on_color: Color32) -> egui::Response {
+    let (track, resp) = ui.allocate_exact_size(SWITCH_SIZE, egui::Sense::click());
+    paint_switch(ui.painter(), track, on, on_color);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn paint_switch(painter: &egui::Painter, track: egui::Rect, on: bool, on_color: Color32) {
+    let fill = if on { on_color } else { pal().line };
     painter.rect_filled(track, SWITCH_SIZE.y / 2.0, fill);
     let r = SWITCH_SIZE.y / 2.0 - 2.0;
     let x = if on {
@@ -3704,7 +3714,6 @@ fn switch_button(
         track.left() + 2.0 + r
     };
     painter.circle_filled(egui::pos2(x, track.center().y), r, Color32::WHITE);
-    resp
 }
 
 /// A small reading in a line of them ("SNR 7 dB", "0 queued"): each word
@@ -4508,8 +4517,9 @@ fn setup_note_indent(ui: &egui::Ui) -> f32 {
 }
 
 fn setup_key_w() -> f32 {
+    // modem73 is monospaced: room for "Local web server".
     if look::look() == look::Look::Classic {
-        112.0
+        128.0
     } else {
         104.0
     }
@@ -8742,49 +8752,55 @@ impl GuiApp {
     /// station in a browser. The page runs beside the station while it is
     /// on (`[web] run_with_app`), behind its own password.
     fn setup_web_page_ui(&mut self, ui: &mut egui::Ui) {
-        if look::mac() {
-            // macOS: a switch, its words saying what it does.
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                setup_key(ui, "Phone access");
-                let (word, note) = if self.web_page {
-                    ("On", "Open this station in a browser on your network")
-                } else {
-                    ("Off", "On: use it from a phone or another computer")
-                };
-                let w = ui.available_width();
-                let row = egui::Layout::left_to_right(egui::Align::Center)
-                    .with_main_align(egui::Align::Min);
-                ui.with_layout(row, |ui| {
-                    flat_controls(ui);
-                    let on = self.web_page;
-                    if switch_button(ui, w, word, pal().fg, note, on, pal().green).clicked() {
-                        self.web_page = !on;
+        // One row (Tobias 2026-12-05): the name, Open in browser and the
+        // switch, no other words. The address is the button's job.
+        let mut open = false;
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            setup_key(ui, "Local web server");
+            // macOS: the switch at the right of its box, as in System
+            // Settings. Other looks have no box: the switch comes first.
+            let modem73 = self.layout == modem73::Layout::Modem73;
+            if !look::mac() {
+                if modem73 {
+                    ui.radio_value(&mut self.web_page, false, "Off");
+                    ui.radio_value(&mut self.web_page, true, "On");
+                } else if toggle_switch(ui, self.web_page, pal().green).clicked() {
+                    self.web_page = !self.web_page;
+                }
+                ui.add_space(4.0);
+            }
+            let running = self.web_page && self.web_child.is_some();
+            let btn = egui::Button::new(
+                RichText::new("Open in browser")
+                    .color(look::value())
+                    .monospace(),
+            )
+            .fill(btn_fill())
+            .stroke(btn_stroke(pal().line));
+            let resp = ui.add_enabled(running, btn);
+            let resp = if self.web_page && !running {
+                resp.on_disabled_hover_text("Starts with the station")
+            } else {
+                resp
+            };
+            open = resp.clicked();
+            if look::mac() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if toggle_switch(ui, self.web_page, pal().green).clicked() {
+                        self.web_page = !self.web_page;
                     }
                 });
-            });
-        } else {
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                setup_key(ui, "Web page");
-                ui.radio_value(&mut self.web_page, false, "Off");
-                ui.radio_value(&mut self.web_page, true, "On");
-            });
-        }
-        if !self.web_page && look::mac() {
-            return;
+            }
+        });
+        if open {
+            if let Some(url) = web_page_addresses().first() {
+                if let Err(e) = open::that(url) {
+                    self.error = format!("Open in browser: {e}");
+                }
+            }
         }
         if !self.web_page {
-            setup_note(ui, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new("On: use this station from a phone or another computer on your network, in a browser.")
-                            .color(pal().dim)
-                            .font(FontId::monospace(11.0)),
-                    )
-                    .wrap(),
-                );
-            });
             return;
         }
         ui.horizontal(|ui| {
@@ -8802,50 +8818,6 @@ impl GuiApp {
                     .desired_width(setup_text_w(ui, 0.0))
                     .hint_text(placeholder(hint)),
             );
-        });
-        let addresses = web_page_addresses();
-        let has_name = crate::web::named_cert::saved_name().is_some();
-        let small = |t: &str, c: Color32| RichText::new(t).color(c).font(FontId::monospace(11.0));
-        setup_note(ui, |ui| {
-            // Address, then what it is for, on a shared column; the
-            // reason goes under its address when the box is too narrow.
-            let why = |i: usize| match (i, has_name) {
-                (0, true) => "no certificate warning",
-                (_, true) => "if the name does not open",
-                _ => "",
-            };
-            let font = FontId::monospace(11.0);
-            let width =
-                |t: &str| ui.fonts(|f| f.layout_no_wrap(t.into(), font.clone(), pal().fg).size().x);
-            let addr_w = addresses.iter().map(|a| width(a)).fold(0.0, f32::max);
-            let why_w = (0..addresses.len())
-                .map(|i| width(why(i)))
-                .fold(0.0, f32::max);
-            const GAP: f32 = 12.0;
-            let side_by_side = addr_w + GAP + why_w <= ui.available_width();
-            // Rows only as tall as their words (a row is button-tall).
-            ui.spacing_mut().interact_size.y = 0.0;
-            ui.spacing_mut().item_spacing.y = 2.0;
-            for (i, a) in addresses.iter().enumerate() {
-                if side_by_side {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        let r = ui.label(small(a, pal().fg));
-                        ui.add_space(addr_w - r.rect.width() + GAP);
-                        ui.label(small(why(i), pal().dim));
-                    });
-                } else {
-                    if i > 0 {
-                        ui.add_space(4.0);
-                    }
-                    ui.label(small(a, pal().fg));
-                    if !why(i).is_empty() {
-                        ui.label(small(why(i), pal().dim));
-                    }
-                }
-            }
-            ui.add_space(2.0);
-            ui.label(small("Runs while the station is on.", pal().dim));
         });
     }
 
