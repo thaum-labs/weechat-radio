@@ -116,7 +116,7 @@ impl Appearance {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::System => "Same as this computer",
+            Self::System => "System",
             Self::Light => "Light",
             Self::Dark => "Dark",
         }

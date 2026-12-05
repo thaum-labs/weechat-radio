@@ -1281,7 +1281,7 @@ pub(super) fn appearance_rows(
             if let Some(i) = segments(
                 ui,
                 "setup_appearance",
-                &["Same as this Mac", "Light", "Dark"],
+                &["System", "Light", "Dark"],
                 now,
                 w,
                 pal().shell,
