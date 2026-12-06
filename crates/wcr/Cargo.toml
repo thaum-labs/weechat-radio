@@ -112,6 +112,8 @@ alsa = { version = "0.9", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "0.2.7"
+# The Mac window's handle, to give the macOS look its tall title bar.
+raw-window-handle = "0.6"
 
 [build-dependencies]
 winresource = "0.1"
