@@ -2191,7 +2191,7 @@ impl eframe::App for GuiApp {
         stop_attached_station();
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if self.layout == modem73::Layout::Modem73 {
             ctx.set_theme(egui::ThemePreference::Dark);
             look::set_dark(true);
@@ -2345,6 +2345,10 @@ impl eframe::App for GuiApp {
             select_in_chat_input(ctx, a, b);
         }
 
+        mac::tall_title_bar(
+            frame,
+            self.layout != modem73::Layout::Modem73 && look::mac(),
+        );
         if self.layout == modem73::Layout::Modem73 {
             mac::title_strip(ctx, look::MODEM73.bg, look::MODEM73.dim);
             self.update_modem73(ctx, &suggestions, enter);

@@ -42,6 +42,75 @@ pub(super) fn title_strip(ctx: &egui::Context, fill: Color32, ink: Color32) {
         });
 }
 
+/// The tall title bar is on (2), off (1) or not set yet (0).
+static TALL_TITLE_BAR: AtomicU8 = AtomicU8::new(0);
+
+/// macOS look: the window's own close, minimise and zoom buttons sit
+/// inside the floating sidebar, level with the 52 pt toolbar. macOS only
+/// puts them there (about 20 pt in and down) when the window has a
+/// toolbar, so the window gets an empty one, as winit's unified title
+/// bar and Electron's `hiddenInset` do. Without it they sat on the
+/// sidebar's top-left corner (Tobias, rc10). Other looks keep the plain
+/// 28 pt title bar row.
+pub(super) fn tall_title_bar(frame: &eframe::Frame, tall: bool) {
+    let want = if tall { 2 } else { 1 };
+    if TALL_TITLE_BAR.load(Ordering::Relaxed) != want && set_title_bar(frame, tall) {
+        TALL_TITLE_BAR.store(want, Ordering::Relaxed);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_title_bar(frame: &eframe::Frame, tall: bool) -> bool {
+    use objc::runtime::{Object, BOOL, NO};
+    use objc::{class, msg_send, sel, sel_impl};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = frame.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::AppKit(h) = handle.as_raw() else {
+        return false;
+    };
+    unsafe {
+        let view = h.ns_view.as_ptr() as *mut Object;
+        let window: *mut Object = msg_send![view, window];
+        if window.is_null() {
+            return false;
+        }
+        // macOS 11 and later; older Macs keep the plain title bar.
+        let modern: BOOL = msg_send![window, respondsToSelector: sel!(setToolbarStyle:)];
+        if modern == NO {
+            return true;
+        }
+        let none: *mut Object = std::ptr::null_mut();
+        if !tall {
+            let _: () = msg_send![window, setToolbar: none];
+            return true;
+        }
+        let have: *mut Object = msg_send![window, toolbar];
+        if have.is_null() {
+            let name: *mut Object = msg_send![class!(NSString),
+                stringWithUTF8String: b"wcr.title-bar\0".as_ptr()];
+            let bar: *mut Object = msg_send![class!(NSToolbar), alloc];
+            let bar: *mut Object = msg_send![bar, initWithIdentifier: name];
+            if bar.is_null() {
+                return false;
+            }
+            let _: () = msg_send![bar, setShowsBaselineSeparator: NO];
+            let _: () = msg_send![window, setToolbar: bar];
+            // The window keeps its own reference.
+            let _: () = msg_send![bar, release];
+        }
+        // NSWindowToolbarStyleUnified: the 52 pt title bar.
+        let _: () = msg_send![window, setToolbarStyle: 3isize];
+        true
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_title_bar(_frame: &eframe::Frame, _tall: bool) -> bool {
+    true
+}
+
 /// One part of a toolbar capsule: an icon, words, or both.
 pub(super) struct Cap<'a> {
     pub icon: Option<Icon>,

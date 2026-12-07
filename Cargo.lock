@@ -6759,6 +6759,7 @@ dependencies = [
  "qrcode",
  "rand 0.8.8",
  "ratatui",
+ "raw-window-handle",
  "rcgen 0.13.2",
  "reed-solomon-erasure",
  "reqwest",
