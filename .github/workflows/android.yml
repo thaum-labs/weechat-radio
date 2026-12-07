@@ -21,6 +21,10 @@ on:
           over that release by hand, without a new version.
         required: false
         default: ""
+      website:
+        description: On main with a version_code, also put the release APK on the website download.
+        type: boolean
+        default: false
   pull_request:
     paths:
       - android/**
@@ -187,7 +191,7 @@ jobs:
   # on that branch. Runs even when the release key step above failed.
   store-screenshots:
     needs: apk
-    # Not on a same-version rebuild: that run is for the APK only.
+    # Not on a same-version rebuild: that run is for the APK (and website) only.
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.version_code == '' }}
     runs-on: ubuntu-latest
     permissions:
@@ -206,3 +210,48 @@ jobs:
           git -c user.name="thaum-labs" -c user.email="73592328+thaum-labs@users.noreply.github.com" \
             commit -m "Android: Google Play screenshots from StoreShotsTest (run ${{ github.run_number }})"
           git push origin "HEAD:${{ github.ref_name }}"
+
+  # Run by hand on main with a version_code and "website" ticked: puts the
+  # release-key APK from this run on the website's Android download, as a
+  # final release does. For a fix shipped without a new version (Tobias
+  # 2026-12-07): same versionCode, so it installs over that release.
+  website-apk:
+    needs: apk
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.website && inputs.version_code != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: weechat-radio-android-release
+          path: /tmp/wcr-apk
+      - name: copy the APK to the website
+        run: |
+          set -euo pipefail
+          ls -la /tmp/wcr-apk
+          test "$(ls /tmp/wcr-apk/*.apk | wc -l)" -eq 1
+          # Only the release key goes on the website (same pin as android-release.yml).
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify --print-certs /tmp/wcr-apk/*.apk | grep -qi "SHA-256 digest: 257bb9487375e1195fe517cbe2c1919e2389708760199c4c29f46ecb510c2ea8" \
+            || { echo "::error::the APK is not signed with the release key"; exit 1; }
+          cp /tmp/wcr-apk/*.apk web/downloads/weechat-radio-android-beta.apk
+          (cd web/downloads && sha256sum weechat-radio-android-beta.apk > weechat-radio-android-beta.apk.sha256)
+          cat web/downloads/weechat-radio-android-beta.apk.sha256
+      - name: commit and deploy the website
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet web/downloads/; then echo "website APK unchanged"; exit 0; fi
+          git config user.name "thaum-labs"
+          git config user.email "73592328+thaum-labs@users.noreply.github.com"
+          git add web/downloads/
+          git commit -m "Website APK: rebuilt as versionCode ${{ inputs.version_code }} (android run ${{ github.run_number }})."
+          git push origin HEAD:main
+          # A push made with GITHUB_TOKEN starts no workflows.
+          gh workflow run deploy.yml --repo "${GITHUB_REPOSITORY}" --ref main
