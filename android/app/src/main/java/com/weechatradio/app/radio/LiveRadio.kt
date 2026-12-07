@@ -14,6 +14,8 @@ import uniffi.wcr_mobile.StationSetup
 import uniffi.wcr_mobile.chatSendFile
 import uniffi.wcr_mobile.stationCall
 import uniffi.wcr_mobile.chatSend
+import uniffi.wcr_mobile.chatClear
+import uniffi.wcr_mobile.chatRemove
 import uniffi.wcr_mobile.chatReport
 import uniffi.wcr_mobile.chatSnapshot
 import uniffi.wcr_mobile.radioSetting
@@ -694,6 +696,27 @@ class LiveRadio(
     override fun send(text: String) {
         val to = channel
         thread { chatSend(to, text)?.let { main.post { show(it) } } }
+    }
+
+    override fun removeChat(name: String) {
+        if (name == "#bulletin") return
+        // Off the list at once; the station's next snapshot agrees.
+        channels = channels.filter { it.name != name }
+        chats = chats - name
+        val group = name.startsWith("#") || name.startsWith("&")
+        thread(isDaemon = true) {
+            val err = runCatching { chatRemove(name) }.getOrElse { it.message ?: "$it" }
+            main.post { show(err?.let { "Not removed: $it" } ?: if (group) "Left $name" else "Deleted the chat with $name") }
+        }
+    }
+
+    override fun clearChat(name: String) {
+        chats = chats + (name to emptyList())
+        channels = channels.map { if (it.name == name) it.copy(summary = "", time = "", unread = 0) else it }
+        thread(isDaemon = true) {
+            val err = runCatching { chatClear(name) }.getOrElse { it.message ?: "$it" }
+            main.post { show(err?.let { "Not cleared: $it" } ?: "Cleared $name") }
+        }
     }
 
     override fun encrypt(value: String) {

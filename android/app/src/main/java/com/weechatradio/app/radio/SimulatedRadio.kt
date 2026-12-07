@@ -84,6 +84,19 @@ class SimulatedRadio(
         frames = listOf(Frame(now() + ":00", FrameKind.Bulletin, "${status.call} → $channel", null, "sent", t, sent = true)) + frames
     }
 
+    override fun removeChat(name: String) {
+        if (name == "#bulletin") return
+        channels = channels.filter { it.name != name }
+        chats = chats - name
+        say(if (name.startsWith("#") || name.startsWith("&")) "Left $name" else "Deleted the chat with $name")
+    }
+
+    override fun clearChat(name: String) {
+        chats = chats + (name to emptyList())
+        channels = channels.map { if (it.name == name) it.copy(summary = "", time = "", unread = 0) else it }
+        say("Cleared $name")
+    }
+
     override fun stopTx() {
         val air = onAir ?: return
         onAir = null

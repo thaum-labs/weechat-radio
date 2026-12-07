@@ -418,6 +418,30 @@ impl Chat {
         Ok(id)
     }
 
+    /// Empty a conversation but keep it on the list (the phone app's "Clear
+    /// chat"): the desktop app's `/clear` drops its stored lines on the
+    /// station, so they do not come back on the next start. Works on
+    /// #bulletin and groups too; a group is not left.
+    pub fn clear(&self, conv: &str) -> Result<String, String> {
+        let id = conv_id(conv);
+        if id.is_empty() {
+            return Err("need a channel name or callsign".into());
+        }
+        if !self.state.lock().up {
+            return Err("the station is not running".into());
+        }
+        let _ = self.out.send(format!("RADIO clear {id}"));
+        {
+            let mut st = self.state.lock();
+            if let Some(c) = st.convs.iter_mut().find(|c| c.id.eq_ignore_ascii_case(&id)) {
+                c.lines.clear();
+                c.seqs.clear();
+            }
+        }
+        let _ = self.events.send(json!({ "type": "reset", "conv": id }));
+        Ok(id)
+    }
+
     fn remember_join(&self, ch: &str) {
         let mut st = self.state.lock();
         if !st.joined.iter().any(|c| c.eq_ignore_ascii_case(ch)) {
@@ -1154,6 +1178,52 @@ mod tests {
         c.join("#net").unwrap();
         assert!(c.remove("#net").is_err());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_cleared_chat_stays_on_the_list_with_no_lines() {
+        let (out, mut rx) = mpsc::unbounded_channel();
+        let (events, _) = broadcast::channel(16);
+        let c = Chat {
+            state: Mutex::new(State {
+                me: "M7TJF".into(),
+                up: true,
+                next_seq: 1,
+                convs: Vec::new(),
+                joined: vec![BULLETIN.into()],
+                answer_to: None,
+            }),
+            events,
+            out,
+            joined_path: std::env::temp_dir().join("wcr-web-clear-unused.json"),
+        };
+        c.handle("@msgid=c1 :G4ABC PRIVMSG M7TJF :hi");
+        c.handle("@msgid=c2 :G4ABC PRIVMSG #bulletin :cq");
+        assert_eq!(lines(&c, "G4ABC").len(), 1);
+
+        assert_eq!(c.clear("g4abc").unwrap(), "G4ABC");
+        assert_eq!(rx.try_recv().unwrap(), "RADIO clear G4ABC");
+        assert!(lines(&c, "G4ABC").is_empty());
+        assert_eq!(
+            lines(&c, "#bulletin").len(),
+            1,
+            "other chats keep their lines"
+        );
+
+        assert_eq!(c.clear("#bulletin").unwrap(), "#bulletin");
+        assert_eq!(rx.try_recv().unwrap(), "RADIO clear #bulletin");
+        assert!(lines(&c, "#bulletin").is_empty());
+
+        let ids: Vec<String> = c.snapshot()["convs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["id"].as_str().unwrap().to_string())
+            .collect();
+        assert!(ids.contains(&"G4ABC".to_string()), "{ids:?}");
+
+        c.state.lock().up = false;
+        assert!(c.clear("G4ABC").is_err());
     }
 
     #[test]

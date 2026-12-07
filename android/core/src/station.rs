@@ -222,6 +222,27 @@ pub fn chat_send(to: String, text: String) -> Option<String> {
     }
 }
 
+/// Take a chat off the list: a direct chat is deleted with its stored lines,
+/// a group is left (the Pi page's "Delete chat" and "Leave group").
+/// #bulletin stays. Returns an error text, or None.
+#[uniffi::export]
+pub fn chat_remove(conv: String) -> Option<String> {
+    match RUNNING.get() {
+        Some(r) => r.chat.remove(&conv).err(),
+        None => Some("the station is not running".into()),
+    }
+}
+
+/// Empty a chat's lines but keep it on the list (the desktop app's
+/// `/clear`). Returns an error text, or None.
+#[uniffi::export]
+pub fn chat_clear(conv: String) -> Option<String> {
+    match RUNNING.get() {
+        Some(r) => r.chat.clear(&conv).err(),
+        None => Some("the station is not running".into()),
+    }
+}
+
 /// Ask one station for a signal report, as the desktop app's `/report CALL`.
 /// Its answer comes back as a private line in that chat. Returns an error
 /// text, or None.

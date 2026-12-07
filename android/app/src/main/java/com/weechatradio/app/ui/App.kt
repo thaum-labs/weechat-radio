@@ -69,6 +69,8 @@ data class Start(
     val sheet: SheetKind? = null,
     val full: FullScreen? = null,
     val folder: Folder = Folder.Inbox,
+    /** A chat row shown swiped open (screenshot tests). */
+    val swiped: String? = null,
 )
 
 @Composable
@@ -141,7 +143,7 @@ fun App(radio: Radio, start: Start = Start(), look: Look = Look.Material, onLook
                                 is Page.LiveCompose -> (radio as? LiveRadio)?.let { live -> LiveComposeScreen(live, p.to, p.subject) { page = null } }
                                 Page.Station -> if (radio is LiveRadio) OnAirScreen(radio, { page = null }, openChat) else StationScreen(radio, { page = null }, settings)
                                 null -> when (tab) {
-                                    HomeTab.Chat -> ChatsScreen(radio, openChat) { sheet = SheetKind.NewChat }
+                                    HomeTab.Chat -> ChatsScreen(radio, openChat, start.swiped) { sheet = SheetKind.NewChat }
                                     HomeTab.Mail -> if (radio is LiveRadio) LiveMailScreen(radio, { page = Page.LiveMailOpen(it) }) { page = Page.LiveCompose() } else MailListScreen(radio, folder, { folder = it }, { page = Page.MailOpen(it.id) }, { page = Page.Compose() }) { sheet = SheetKind.MailSettings }
                                     HomeTab.Map -> MapScreen(radio, tiles, { page = Page.PlanVhf }, openChat, settings)
                                     HomeTab.Radio -> RadioScreen(radio, { page = Page.Station }, settings) { full = FullScreen.Setup(SetupStep.Radio) }
