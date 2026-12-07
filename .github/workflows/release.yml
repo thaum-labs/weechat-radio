@@ -319,6 +319,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -334,15 +335,38 @@ jobs:
           ls -la /tmp/wcr-sha
       - name: patch install manifests
         run: python scripts/sync_install_sha256.py /tmp/wcr-sha "${RELEASE_TAG}"
-      - name: commit manifest hashes
+      # The website's Android download keeps its stable name
+      # (web/downloads/weechat-radio-android-beta.apk); only finals replace it.
+      - name: copy the release APK to the website
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if git diff --quiet install/; then
-            echo "No manifest changes"
+          mkdir -p /tmp/wcr-apk
+          gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --pattern 'weechat-radio-android-*.apk' --dir /tmp/wcr-apk
+          ls -la /tmp/wcr-apk
+          test "$(ls /tmp/wcr-apk/*.apk | wc -l)" -eq 1
+          cp /tmp/wcr-apk/*.apk web/downloads/weechat-radio-android-beta.apk
+          (cd web/downloads && sha256sum weechat-radio-android-beta.apk > weechat-radio-android-beta.apk.sha256)
+          cat web/downloads/weechat-radio-android-beta.apk.sha256
+      - name: commit manifest hashes and website APK
+        id: commit
+        run: |
+          set -euo pipefail
+          if git diff --quiet install/ web/downloads/; then
+            echo "No manifest or APK changes"
             exit 0
           fi
           git config user.name "thaum-labs"
           git config user.email "73592328+thaum-labs@users.noreply.github.com"
-          git add install/
-          git commit -m "Sync install manifest SHA256 for ${RELEASE_TAG}."
+          git add install/ web/downloads/
+          git commit -m "Sync install manifests and website APK for ${RELEASE_TAG}."
           git push origin HEAD:main
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      # A push made with GITHUB_TOKEN starts no workflows, so start the
+      # website deploy by hand to put the new APK live.
+      - name: deploy the website
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --repo "${GITHUB_REPOSITORY}" --ref main
