@@ -2067,7 +2067,7 @@ async fn hold_for_key(rt: &Runtime, peer: &str, text: &str) {
 }
 
 /// Send `peer` our public key: an ask (send me yours) or an answer.
-async fn send_key_frame(rt: &Runtime, peer: &str, op: crate::proto::seal::KeyOp) -> Result<()> {
+async fn send_key_frame(rt: &Runtime, peer: &str, op: crate::proto::seal::KeyOp) -> Result<MsgId> {
     let (mode, our) = {
         let cfg = rt.cfg.lock();
         (cfg.mode, cfg.callsign.clone())
@@ -2091,7 +2091,8 @@ async fn send_key_frame(rt: &Runtime, peer: &str, op: crate::proto::seal::KeyOp)
         rt.keys.sign_envelope(&mut env)?;
     }
     tracing::info!("encryption key {op:?} to {peer}");
-    dispatch(rt, &env).await
+    dispatch(rt, &env).await?;
+    Ok(env.msg_id)
 }
 
 /// Key asks for lines still waiting, and lines given up after the last ask.
@@ -2099,7 +2100,9 @@ async fn seal_tick(rt: &Runtime, now: u32) {
     for (peer, step) in rt.seal.due(now) {
         match step {
             crate::sealing::WaitStep::Ask(n) => {
-                let _ = send_key_frame(rt, &peer, crate::proto::seal::KeyOp::Ask).await;
+                let id = send_key_frame(rt, &peer, crate::proto::seal::KeyOp::Ask)
+                    .await
+                    .ok();
                 let jitter = rt.cfg.lock().rf.retry_jitter;
                 let next = relay::next_retry_hold_jittered(
                     u32::from(n.saturating_sub(1)),
@@ -2107,15 +2110,28 @@ async fn seal_tick(rt: &Runtime, now: u32) {
                     Priority::Routine,
                     jitter,
                 );
-                rt.seal.asked(&peer, next);
+                rt.seal.asked(&peer, now, next, id);
             }
             crate::sealing::WaitStep::GiveUp(lines) => {
-                rt.irc
-                    .peer_notice(&peer, &crate::sealing::words::gave_up(&peer, lines.len()))
-                    .await;
+                let words = if lines.is_empty() {
+                    crate::sealing::words::no_answer(&peer)
+                } else {
+                    crate::sealing::words::gave_up(&peer, lines.len())
+                };
+                rt.irc.peer_notice(&peer, &words).await;
             }
         }
     }
+    refresh_swap_snap(rt, now);
+}
+
+/// Where each key swap stands, in the status snapshot, for the lock bar.
+fn refresh_swap_snap(rt: &Runtime, now: u32) {
+    let air = rt.air();
+    let swaps = rt
+        .seal
+        .view(now, |id| air.as_ref().is_some_and(|a| a.on_its_way(id)));
+    rt.snap.lock().encrypt_swaps = swaps;
 }
 
 /// A station sent us its key. Keep it, answer an ask with ours, send the
@@ -2149,12 +2165,13 @@ async fn on_key_frame(rt: &Runtime, env: &Envelope) {
             .await;
         resend_with_new_key(rt, &peer).await;
     }
-    let waiting = rt.seal.release(&peer);
-    if waiting.is_empty() {
+    let Some(waiting) = rt.seal.release(&peer, now) else {
         return;
-    }
+    };
+    refresh_swap_snap(rt, now);
+    let code = crate::proto::seal::key_code(&key);
     rt.irc
-        .peer_notice(&peer, &crate::sealing::words::swapped(&peer))
+        .peer_notice(&peer, &crate::sealing::words::swapped(&peer, &code))
         .await;
     for line in waiting {
         rt.irc.begin_origin(line.client, &peer);
@@ -2244,9 +2261,22 @@ fn refresh_encrypt_snap(rt: &Runtime) {
 
 /// `encrypt …` from a chat window: the padlock on a direct chat, the
 /// station default, or accepting the warning.
-fn encrypt_cmd(rt: &Runtime, args: &[&str]) -> String {
+async fn encrypt_cmd(rt: &Runtime, args: &[&str]) -> String {
     let reply = encrypt_cmd_inner(rt, args);
     refresh_encrypt_snap(rt);
+    // The padlock went off with lines still waiting for the key.
+    if let Some(call) = args.first() {
+        let dropped = rt.seal.take_dropped(call);
+        if dropped > 0 {
+            rt.irc
+                .peer_notice(
+                    &call.to_ascii_uppercase(),
+                    &crate::sealing::words::dropped(dropped),
+                )
+                .await;
+        }
+    }
+    refresh_swap_snap(rt, crate::proto::now_ts());
     reply
 }
 
@@ -2299,14 +2329,24 @@ fn encrypt_cmd_inner(rt: &Runtime, args: &[&str]) -> String {
                 return "usage: /encrypt on|off in a direct chat, /encrypt default on|off, /encrypt accept"
                     .into();
             }
+            let retry = args.get(1).is_some_and(|w| w.eq_ignore_ascii_case("retry"));
             if let Some(on) = on_off(args.get(1)) {
                 if on && !rt.cfg.lock().encryption.warning_accepted {
                     return words::NEEDS_WARNING.to_string();
                 }
                 let _ = rt.store.set_chat_seal(&call, on);
                 rt.seal.forget_plain(&call);
+                if !on {
+                    rt.seal.cancel_keep_count(&call);
+                }
             }
             let on = seal_wanted(rt, &call);
+            // Padlock on (or Try again) with no key yet: swap keys now, and
+            // the apps lock the chat until the swap is proven.
+            let swap = on
+                && (retry || on_off(args.get(1)) == Some(true))
+                && pair_key_for(rt, &call).is_none()
+                && rt.seal.start(&call);
             let code = rt
                 .store
                 .peer_key(&call)
@@ -2322,10 +2362,14 @@ fn encrypt_cmd_inner(rt: &Runtime, args: &[&str]) -> String {
                     )
                 })
                 .unwrap_or_default();
-            format!(
-                "encrypt {call} {}{code} · {}",
-                if on { "on" } else { "off" },
+            let said = if swap {
+                words::locked(&call)
+            } else {
                 words::padlock(&call, on)
+            };
+            format!(
+                "encrypt {call} {}{code} · {said}",
+                if on { "on" } else { "off" }
             )
         }
     }
@@ -6565,7 +6609,7 @@ async fn radio_cmd(rt: &Runtime, client_id: u64, args: &str) -> String {
         }
         "encrypt" => {
             let args: Vec<&str> = sp.collect();
-            encrypt_cmd(rt, &args)
+            encrypt_cmd(rt, &args).await
         }
         "file" => {
             let call = sp.next().unwrap_or("").to_ascii_uppercase();

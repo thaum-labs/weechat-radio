@@ -46,7 +46,7 @@ interface Radio {
     fun sendMail(to: String, subject: String, body: String, attachment: Attachment?)
     fun deleteMail(id: Long)
     fun dismissNote()
-    /** Encryption, as the desktop's /encrypt: "accept" (the licence warning), "default on|off" or "CALL on|off". */
+    /** Encryption, as the desktop's /encrypt: "accept" (the licence warning), "default on|off" or "CALL on|off|retry". */
     fun encrypt(value: String)
 }
 
@@ -56,7 +56,12 @@ fun Status.withEncrypt(value: String): Status {
     return when {
         w == listOf("accept") -> copy(encryptAccepted = true)
         w.size == 2 && w[0] == "default" -> copy(encryptDefault = w[1] == "on")
-        w.size == 2 -> copy(encryptChats = encryptChats + (w[0].uppercase() to (w[1] == "on")))
+        w.size == 2 && w[1] == "retry" -> copy(encryptSwaps = encryptSwaps + (w[0].uppercase() to KeySwap("asking", 1)))
+        // Off also stops a key swap, so the chat unlocks at once.
+        w.size == 2 -> copy(
+            encryptChats = encryptChats + (w[0].uppercase() to (w[1] == "on")),
+            encryptSwaps = if (w[1] == "on") encryptSwaps else encryptSwaps - w[0].uppercase(),
+        )
         else -> this
     }
 }

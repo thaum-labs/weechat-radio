@@ -159,16 +159,112 @@ function onEvent(ev) {
 // ---------- encryption (2026-12) ----------
 // The padlock in a direct chat and in New mail. The station holds the state
 // (/api/stations "encrypt"); the licence warning is accepted once.
-let enc = { accepted: false, def: false, chats: {}, known: false };
+let enc = { accepted: false, def: false, chats: {}, swaps: {}, me: "", known: false };
 
 async function loadEnc() {
   try {
-    const e = (await getJson("/api/stations")).encrypt || {};
-    enc = { accepted: !!e.accepted, def: !!e.default, chats: e.chats || {}, known: e.accepted !== null && e.accepted !== undefined };
+    const st = await getJson("/api/stations");
+    const e = st.encrypt || {};
+    enc = { accepted: !!e.accepted, def: !!e.default, chats: e.chats || {}, swaps: e.swaps || {}, me: st.me || "", known: e.accepted !== null && e.accepted !== undefined };
   } catch (_) { /* keep the last */ }
   drawLock();
   drawMailLock();
+  drawLockBar();
+  // A key swap under way: follow it every second until it settles.
+  clearTimeout(lockFollow);
+  if (Object.keys(enc.swaps).length) lockFollow = setTimeout(loadEnc, 1000);
 }
+
+// ---------- lock bar (2026-12-07) ----------
+// While keys swap with a station, its chat is locked: the bar stands in for
+// the message box, then the chat unlocks once the swap is proven.
+let lockFollow = 0;
+let lockTick = 0;
+
+function swapOf(id) {
+  return isGroup(id) ? null : enc.swaps[id.toUpperCase()] || null;
+}
+
+function clock(s) {
+  s = Math.max(0, s);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function lockWords(v, peer, now) {
+  const left = (v.next_at || 0) - now;
+  switch (v.state) {
+    case "asking":
+      return [`Asking ${peer} for its key`, `Waiting for a clear channel · try ${v.tries} of ${v.of}`];
+    case "waiting":
+      return [`Waiting for ${peer} to answer`, v.tries >= v.of
+        ? `Last try · giving up in ${clock(left)}`
+        : `Next try in ${clock(left)} · try ${v.tries} of ${v.of}`];
+    case "proven":
+      return [`Keys swapped with ${peer}`, "Encryption proven. The chat unlocks now."];
+    default:
+      return [`No answer from ${peer}`, `Tried ${Math.max(1, v.tries)} times. They may be out of range, or not updated yet.`];
+  }
+}
+
+// The modem73 look draws the track as text: [key] M7TJF [··>>>···] G4QAX.
+function lockAscii(v, peer) {
+  const t = Date.now() / 1000;
+  let cells;
+  if (v.state === "proven") cells = "===##===";
+  else if (v.state === "failed") cells = "===x····";
+  else if (v.state === "waiting") cells = "=======" + ((t * 2) % 1 < 0.5 ? "?" : " ");
+  else {
+    const at = Math.floor(t * 6) % 8;
+    cells = Array.from({ length: 8 }, (_, i) => ((i + 8 - at) % 8 < 3 ? ">" : "·")).join("");
+  }
+  return `[key] ${enc.me} [${cells}] ${peer}`;
+}
+
+function drawLockBar() {
+  const bar = $("lockbar");
+  const id = chat.active;
+  const v = swapOf(id);
+  bar.hidden = !v;
+  $("compose").hidden = !!v;
+  const sealed = !isGroup(id) && sealedFor(id);
+  $("text").placeholder = sealed ? `Encrypted message to ${id}` : "Message";
+  clearInterval(lockTick);
+  if (!v) return;
+  const peer = id.toUpperCase();
+  bar.className = `lockbar ${v.state}`;
+  bar.querySelector(".ours").textContent = enc.me.slice(0, 2);
+  bar.querySelector(".theirs").textContent = peer.slice(0, 2);
+  const draw = () => {
+    const now = Math.floor(Date.now() / 1000);
+    const [title, sub] = lockWords(v, peer, now);
+    bar.querySelector(".lb-title").textContent = title;
+    bar.querySelector(".lb-sub").textContent = sub;
+    bar.querySelector(".lb-ascii").textContent = lockAscii(v, peer);
+    let f = 1;
+    if (v.state === "waiting" && v.next_at > v.since) f = Math.min(1, Math.max(0, (now - v.since) / (v.next_at - v.since)));
+    bar.querySelector(".lb-fill").style.width = `${(f * 100).toFixed(1)}%`;
+  };
+  draw();
+  lockTick = setInterval(draw, 150);
+  const busy = v.state === "asking" || v.state === "waiting";
+  $("lb-cancel").hidden = !busy;
+  $("lb-off").hidden = v.state !== "failed";
+  $("lb-retry").hidden = v.state !== "failed";
+}
+
+async function lockSay(word) {
+  const id = chat.active;
+  try {
+    await post("/api/station/setting", { what: "encrypt", value: `${id} ${word}` });
+    if (word === "off") enc.chats[id.toUpperCase()] = false;
+    setTimeout(loadEnc, 300);
+  } catch (err) {
+    $("chat-note").textContent = err.message;
+  }
+}
+$("lb-cancel").onclick = () => lockSay("off");
+$("lb-off").onclick = () => lockSay("off");
+$("lb-retry").onclick = () => lockSay("retry");
 
 function sealedFor(call) {
   const c = enc.chats[call.toUpperCase()];
@@ -212,6 +308,22 @@ function drawLock() {
   b.hidden = isGroup(id) || !enc.known;
   if (b.hidden) return;
   const on = sealedFor(id);
+  const v = swapOf(id);
+  const busy = !!v && (v.state === "asking" || v.state === "waiting");
+  b.classList.toggle("busy", busy);
+  b.classList.toggle("failed", !!v && v.state === "failed");
+  if (v && v.state === "failed") {
+    b.replaceChildren(document.createTextNode("\u{1f512}"), el("span", "label", " No answer"));
+    b.setAttribute("aria-label", "No answer to the key swap");
+    b.title = "This station did not answer the key swap. Click to turn the padlock off.";
+    return;
+  }
+  if (busy) {
+    b.replaceChildren(el("span", "spin"), el("span", "label", " Encrypting…"));
+    b.setAttribute("aria-label", "Encrypting");
+    b.title = "Swapping keys with this station. Click to stop and send unencrypted instead.";
+    return;
+  }
   b.replaceChildren(document.createTextNode(on ? "\u{1f512}" : "\u{1f513}"), el("span", "label", on ? " Encrypted" : " Unencrypted"));
   b.setAttribute("aria-label", on ? "Encrypted" : "Unencrypted");
   b.classList.toggle("on", on);
@@ -228,7 +340,7 @@ $("conv-lock").onclick = () => {
       await post("/api/station/setting", { what: "encrypt", value: `${id} ${on ? "on" : "off"}` });
       enc.chats[id.toUpperCase()] = on;
       drawLock();
-      setTimeout(loadEnc, 1000);
+      setTimeout(loadEnc, 300);
     } catch (err) {
       $("chat-note").textContent = err.message;
     }
@@ -568,6 +680,7 @@ function openConv(id) {
   $("conv-title").textContent = id;
   drawRemove();
   drawLock();
+  drawLockBar();
   document.body.classList.add("in-conv");
   $("chat-note").textContent = "";
   drawAttach();

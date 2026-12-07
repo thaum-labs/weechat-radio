@@ -439,6 +439,45 @@ async fn a_line_sealed_with_an_old_key_goes_again_with_the_new_one() {
     assert!(!leaked, "the text went on the air in the clear{trace}");
 }
 
+fn warning_accepted(cfg: &mut Config) {
+    cfg.encryption.warning_accepted = true;
+}
+
+/// Turning the padlock on swaps keys at once, before anything is typed
+/// (Tobias 2026-12-07): the chat says it is locked until the keys are
+/// swapped, then that they are, with B's key code.
+#[tokio::test]
+async fn the_padlock_swaps_keys_before_anything_is_typed() {
+    let _hang = watchdog(TEST_LIMIT);
+    let _suite = suite_lock().lock().await;
+    let mut pair = Pair::start_tweaked(|_, _, _| false, warning_accepted).await;
+    pair.clients[0].send(&format!("RADIO encrypt {B} on")).await;
+    let locked = pair.clients[0]
+        .wait_for(10, |lines| {
+            lines
+                .iter()
+                .any(|l| l.contains("locked until your keys are swapped"))
+        })
+        .await;
+    let swapped = pair.clients[0]
+        .wait_for(120, |lines| {
+            lines
+                .iter()
+                .any(|l| l.contains("Keys swapped with M0BBB, key code"))
+        })
+        .await;
+    let trace = pair.trace();
+    let a_lines = pair.clients[0].lines().join("\n");
+    let keys = keyed(&pair, MsgType::Key);
+    let homes = pair.homes.clone();
+    pair.stop();
+    assert!(locked, "A never said the chat is locked\n{a_lines}{trace}");
+    assert!(swapped, "A never said the keys swapped\n{a_lines}{trace}");
+    assert!(keys >= 2, "expected an ask and an answer{trace}");
+    let b_store = wcr::store::Store::open(&homes[1].join("store.db"), 72, 10_000).unwrap();
+    assert!(b_store.peer_key(A).unwrap().is_some());
+}
+
 /// With the padlock off on that chat, the line goes as plain text with no
 /// key swap, even though the station default is on.
 #[tokio::test]

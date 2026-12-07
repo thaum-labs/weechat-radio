@@ -198,6 +198,10 @@ pub struct StatusSnapshot {
     /// listed follows `encrypt_default`.
     #[serde(default)]
     pub encrypt_chats: std::collections::BTreeMap<String, bool>,
+    /// Key swaps under way, failed or just proven, by callsign: the apps
+    /// lock that direct chat while one is listed (2026-12-07).
+    #[serde(default)]
+    pub encrypt_swaps: std::collections::BTreeMap<String, crate::sealing::SwapView>,
     /// Frames this process has relayed for another station (not our own sends).
     /// Repeats of the same message each count.
     #[serde(default)]
@@ -817,6 +821,7 @@ impl Default for StatusSnapshot {
             encrypt_accepted: false,
             encrypt_default: false,
             encrypt_chats: std::collections::BTreeMap::new(),
+            encrypt_swaps: std::collections::BTreeMap::new(),
             relayed: 0,
             relayed_unique: 0,
             pid: std::process::id(),

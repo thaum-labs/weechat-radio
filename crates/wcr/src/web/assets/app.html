@@ -56,6 +56,18 @@
         </details>
       </div>
       <ol id="lines" class="lines" aria-live="polite"></ol>
+      <!-- While keys swap the lock bar stands in for the message box. -->
+      <div id="lockbar" class="lockbar" role="status" aria-live="polite" hidden>
+        <span class="lb-line"><span class="lb-fill"></span></span>
+        <span class="lb-track" aria-hidden="true"><span class="lb-badge ours"></span><span class="lb-path"><span class="lb-key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v3M20 12v2"/></svg></span><span class="lb-shut"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><span class="lb-x">×</span></span><span class="lb-badge theirs"></span></span>
+        <span class="lb-ascii" aria-hidden="true"></span>
+        <span class="lb-words"><strong class="lb-title"></strong><span class="lb-sub"></span></span>
+        <span class="lb-buttons">
+          <button type="button" id="lb-cancel" class="quiet lb-cancel" aria-label="Cancel the key swap"><span class="label">Cancel</span><span class="x" aria-hidden="true">×</span></button>
+          <button type="button" id="lb-off" class="quiet">Turn off padlock</button>
+          <button type="button" id="lb-retry" class="primary">Try again</button>
+        </span>
+      </div>
       <form id="compose" class="compose">
         <textarea id="text" rows="1" maxlength="1200" placeholder="Message" aria-label="Message" enterkeyhint="send"></textarea>
         <button type="button" id="attach" class="quiet" title="Send a small file: up to 4 KB, pictures up to 8 KB on vhf-fast (shrunk to fit). VHF/UHF only." aria-label="Send a file" hidden><svg class="clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg><svg class="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span class="label">File</span></button>
