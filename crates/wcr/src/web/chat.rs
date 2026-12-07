@@ -1204,7 +1204,11 @@ mod tests {
         assert_eq!(c.clear("g4abc").unwrap(), "G4ABC");
         assert_eq!(rx.try_recv().unwrap(), "RADIO clear G4ABC");
         assert!(lines(&c, "G4ABC").is_empty());
-        assert_eq!(lines(&c, "#bulletin").len(), 1, "other chats keep their lines");
+        assert_eq!(
+            lines(&c, "#bulletin").len(),
+            1,
+            "other chats keep their lines"
+        );
 
         assert_eq!(c.clear("#bulletin").unwrap(), "#bulletin");
         assert_eq!(rx.try_recv().unwrap(), "RADIO clear #bulletin");
