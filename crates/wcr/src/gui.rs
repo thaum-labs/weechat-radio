@@ -4668,7 +4668,7 @@ const ENCRYPT_TIP: &str = "Whether new direct chats and Radio+ mail start encryp
 /// The BT FAST row's hover tip (QA #392).
 fn bt_fast_tip() -> String {
     format!(
-        "{} hf-good stays refused. Saved in wcr.toml as [modem] experimental_bt_vhf_fast.",
+        "On switches the preset to vhf-fast; off goes back to vhf-fm. {} hf-good stays refused. Saved in wcr.toml as [modem] experimental_bt_vhf_fast.",
         crate::btaudio::VHF_FAST_WARNING
     )
 }
@@ -4744,7 +4744,8 @@ fn tower_toggle(ui: &mut egui::Ui, on: bool, key: KeyFn) -> Option<bool> {
 
 /// The BT FAST row (QA #392): experimental vhf-fast over Bluetooth audio.
 /// Shown only on a Bluetooth audio radio. Returns the `/btfast` command when
-/// the operator flips it. While on, a one-line warning sits under it.
+/// the operator flips it; the node then moves the preset to vhf-fast (on)
+/// or back to vhf-fm (off).
 pub(crate) fn bt_fast_row(
     ui: &mut egui::Ui,
     s: &StatusSnapshot,
