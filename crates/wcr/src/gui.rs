@@ -1036,15 +1036,24 @@ impl GuiApp {
             return;
         }
         self.show_setup = false;
+        let after_cfg = Config::load(&path).ok();
+        // The web page starts and stops on its own: a change to [web] alone
+        // needs no station restart.
+        let only_web = match (&before_cfg, &after_cfg) {
+            (Some(b), Some(a)) => {
+                let mut a = a.clone();
+                a.web = b.web.clone();
+                toml::to_string(&a).ok() == toml::to_string(b).ok()
+            }
+            _ => false,
+        };
         let changed = std::fs::read_to_string(&path).unwrap_or_default() != before;
-        if changed && self.status.is_some() {
+        if changed && !only_web && self.status.is_some() {
             // A preset or other modem setting: the station restarts modem73
             // by itself once the radio is idle (#365 rc4).
-            let modem_only = before_cfg
-                .zip(Config::load(&path).ok())
-                .is_some_and(|(b, a)| {
-                    crate::modem::supervise::only_restart_settings_differ(&b, &a)
-                });
+            let modem_only = before_cfg.zip(after_cfg).is_some_and(|(b, a)| {
+                crate::modem::supervise::only_restart_settings_differ(&b, &a)
+            });
             self.error = if modem_only {
                 self.restart_watch = Some((Instant::now(), false));
                 RESTARTING_NOTE.into()
@@ -2277,7 +2286,9 @@ impl eframe::App for GuiApp {
         let mut enter = false;
         let mut esc = false;
         let palette_open = !suggestions.is_empty();
-        if self.configured() {
+        // Setup has no chat box: its own fields get Return (the web page
+        // password acts on it).
+        if self.configured() && !self.show_setup {
             ctx.input_mut(|i| {
                 // Shift+Enter is a new line in the chat box (#365 rc4).
                 enter =
@@ -8759,6 +8770,7 @@ impl GuiApp {
         // One row (Tobias 2026-12-05): the name, Open in browser and the
         // switch, no other words. The address is the button's job.
         let mut open = false;
+        let mut apply = false;
         ui.horizontal(|ui| {
             ui.add_space(20.0);
             setup_key(ui, "Local web server");
@@ -8767,10 +8779,13 @@ impl GuiApp {
             let modem73 = self.layout == modem73::Layout::Modem73;
             if !look::mac() {
                 if modem73 {
+                    let was = self.web_page;
                     ui.radio_value(&mut self.web_page, false, "Off");
                     ui.radio_value(&mut self.web_page, true, "On");
+                    apply |= self.web_page != was;
                 } else if toggle_switch(ui, self.web_page, pal().green).clicked() {
                     self.web_page = !self.web_page;
+                    apply = true;
                 }
                 ui.add_space(4.0);
             }
@@ -8793,6 +8808,7 @@ impl GuiApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if toggle_switch(ui, self.web_page, pal().green).clicked() {
                         self.web_page = !self.web_page;
+                        apply = true;
                     }
                 });
             }
@@ -8803,6 +8819,9 @@ impl GuiApp {
                     self.error = format!("Open in browser: {e}");
                 }
             }
+        }
+        if apply {
+            self.apply_web_page();
         }
         if !self.web_page {
             return;
@@ -8815,14 +8834,66 @@ impl GuiApp {
             } else {
                 "8+ characters"
             };
-            ui.add(
+            let field = ui.add(
                 egui::TextEdit::singleline(&mut self.web_password)
                     .password(true)
                     .margin(field_margin(ui))
                     .desired_width(setup_text_w(ui, 0.0))
                     .hint_text(placeholder(hint)),
             );
+            if field.lost_focus()
+                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                && !self.web_password.is_empty()
+            {
+                self.apply_web_page();
+            }
         });
+    }
+
+    /// The Local web server switch and a new password (Return) act at once
+    /// (Tobias 2026-12-07): only `[web]` is saved, the page starts or stops,
+    /// and the station keeps running. On a first run there is no wcr.toml
+    /// yet: Save and start writes it with the rest.
+    fn apply_web_page(&mut self) {
+        const ASK: &str = "Web page: type a password (8+ characters) and press Return.";
+        let path = Config::active_path();
+        if !path.is_file() {
+            return;
+        }
+        let mut cfg = match Config::load(&path) {
+            Ok(c) => c,
+            Err(e) => {
+                self.error = format!("Web page: {e}");
+                return;
+            }
+        };
+        if !self.web_password.is_empty() {
+            match crate::web::hash_password(&self.web_password) {
+                Ok(hash) => cfg.web.password_hash = hash,
+                Err(e) => {
+                    self.error = format!("Web page password: {e}");
+                    return;
+                }
+            }
+        }
+        if self.web_page && cfg.web.password_hash.trim().is_empty() {
+            // On waits for its password; nothing is saved yet.
+            self.error = ASK.into();
+            return;
+        }
+        cfg.web.run_with_app = self.web_page;
+        if let Err(e) = cfg.save(&path) {
+            self.error = format!("Web page: {e}");
+            return;
+        }
+        if self.error.starts_with("Web page") {
+            self.error.clear();
+        }
+        self.web_password.clear();
+        self.web_has_password = !cfg.web.password_hash.trim().is_empty();
+        // A new password: the page starts again with it.
+        self.stop_web_page();
+        self.sync_web_page();
     }
 
     /// `[ui] look` as wcr.toml has it now.
