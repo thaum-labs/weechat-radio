@@ -1410,6 +1410,28 @@ impl GuiApp {
                     egui::Frame::none()
                         .inner_margin(egui::Margin::symmetric(PAD, 6.0))
                         .show(ui, |ui| {
+                            // Keys swapping: the lock line stands in for
+                            // the message box until the swap is proven.
+                            let peer = self.active_channel.clone();
+                            let swap = in_direct
+                                .then(|| {
+                                    super::lock_bar::swap_for(self.status.as_ref(), &peer).cloned()
+                                })
+                                .flatten();
+                            if let Some(v) = swap {
+                                let our = self
+                                    .status
+                                    .as_ref()
+                                    .map(|s| s.callsign.clone())
+                                    .unwrap_or_default();
+                                let act = m73_lock_line(ui, &our, &peer, &v);
+                                if let Some(cmd) = super::lock_bar::command(act, &peer) {
+                                    self.send_irc(&cmd);
+                                }
+                                return;
+                            }
+                            let sealed = in_direct
+                                && self.status.as_ref().is_some_and(|s| s.sealed_for(&peer));
                             // As tall as the text in the box (#365 rc4).
                             let row_h = super::chat_input_height(
                                 ui,
@@ -1422,16 +1444,22 @@ impl GuiApp {
                                 egui::vec2(ui.available_width(), row_h),
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
+                                    if sealed {
+                                        ui.label(text("[enc]", M_GOLD).size(13.0));
+                                    }
                                     ui.label(text("$", M_DIM).size(14.0));
                                     let width = ui.available_width() - 80.0;
                                     let resp = super::chat_input(
                                         ui,
                                         &mut self.draft,
                                         width,
-                                        RichText::new(if in_direct {
-                                            "direct message, or /commands"
+                                        RichText::new(if sealed {
+                                            format!("encrypted message to {peer}, or /commands")
+                                        } else if in_direct {
+                                            "direct message, or /commands".to_string()
                                         } else {
                                             "message in this channel, or /join /invite /part"
+                                                .to_string()
                                         })
                                         .color(M_DIM),
                                         mono(14.0),
@@ -1568,10 +1596,31 @@ impl GuiApp {
                     .status
                     .as_ref()
                     .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
+                let swap = super::lock_bar::swap_for(self.status.as_ref(), &peer);
+                let swapping = super::lock_bar::busy(swap);
+                let no_answer = super::lock_bar::failed(swap);
+                // Blinks while the keys swap.
+                let blink = (ui.input(|i| i.time) * 1.6).fract() < 0.6;
                 let lock = ui
                     .add(flat_btn(
-                        if sealed { "encrypted" } else { "unencrypted" },
-                        if sealed { M_GOLD } else { M_DIM },
+                        if swapping {
+                            "encrypting…"
+                        } else if no_answer {
+                            "no answer"
+                        } else if sealed {
+                            "encrypted"
+                        } else {
+                            "unencrypted"
+                        },
+                        if swapping && !blink {
+                            M_DIM
+                        } else if no_answer {
+                            M_RED
+                        } else if sealed {
+                            M_GOLD
+                        } else {
+                            M_DIM
+                        },
                     ))
                     .on_hover_text(if sealed {
                         "Messages and files to this station are encrypted. Click to send them unencrypted instead."
@@ -2471,6 +2520,126 @@ fn paint_bars(ui: &mut egui::Ui, history: &activity_bars::History, threshold_db:
             }
         }
     }
+}
+
+/// The lock line for modem73: `[key] M7TJF [··>>>···] G4QAX  asking …`
+/// in the app's own colours (cyan while swapping, gold once encrypted,
+/// red for no answer), with Esc to cancel, then R or U after a failure.
+fn m73_lock_line(
+    ui: &mut egui::Ui,
+    our: &str,
+    peer: &str,
+    v: &crate::sealing::SwapView,
+) -> super::lock_bar::LockAct {
+    use super::lock_bar::LockAct;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as u32);
+    let t = ui.input(|i| i.time);
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(100));
+    let tone = match v.state.as_str() {
+        "failed" => M_RED,
+        "proven" => M_GOLD,
+        _ => M_CYAN,
+    };
+    // Eight cells between the two calls.
+    let cells: String = match v.state.as_str() {
+        "proven" => "===##===".into(),
+        "failed" => "===x····".into(),
+        "waiting" => {
+            let q = if (t * 2.0).fract() < 0.5 { "?" } else { " " };
+            format!("======={q}")
+        }
+        _ => {
+            let at = ((t * 6.0) as usize) % 8;
+            (0..8)
+                .map(|i| if (i + 8 - at) % 8 < 3 { '>' } else { '·' })
+                .collect()
+        }
+    };
+    let left = v.next_at.saturating_sub(now);
+    let clock = format!("{}:{:02}", left / 60, left % 60);
+    let says = match v.state.as_str() {
+        "asking" => format!(
+            "asking {peer} for its key · waiting for a clear channel · try {}/{}",
+            v.tries, v.of
+        ),
+        "waiting" if v.tries >= v.of => {
+            format!("waiting for {peer} to answer · last try, giving up in {clock}")
+        }
+        "waiting" => format!(
+            "waiting for {peer} to answer · next try in {clock} · try {}/{}",
+            v.tries, v.of
+        ),
+        "proven" => format!("keys swapped with {peer} · encrypted · chat unlocks"),
+        _ => format!(
+            "no answer from {peer} after {} tries · chat still locked",
+            v.tries.max(1)
+        ),
+    };
+    let mut act = LockAct::None;
+    let typing = ui.memory(|m| m.focused().is_some());
+    // A thin line on top: slides while asking, fills while waiting.
+    let top = ui.cursor().top();
+    let width = ui.available_width();
+    let left_x = ui.cursor().left();
+    let (x0, x1) = match v.state.as_str() {
+        "waiting" if v.next_at > v.since => {
+            let f =
+                (now.saturating_sub(v.since) as f32 / (v.next_at - v.since) as f32).clamp(0.0, 1.0);
+            (left_x, left_x + width * f)
+        }
+        "asking" => {
+            let f = (t as f32 / 1.4).fract();
+            let seg = width * 0.25;
+            let a = left_x - seg + (width + seg) * f;
+            (a.max(left_x), (a + seg).min(left_x + width))
+        }
+        _ => (left_x, left_x + width),
+    };
+    ui.painter().line_segment(
+        [egui::pos2(x0, top - 3.0), egui::pos2(x1, top - 3.0)],
+        egui::Stroke::new(1.5_f32, tone),
+    );
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        ui.label(text("[key]", tone).size(13.0));
+        ui.label(text(our, M_FG).size(13.0));
+        ui.label(text(format!("[{cells}]"), tone).size(13.0));
+        ui.label(text(peer, if v.state == "failed" { M_RED } else { M_PEER }).size(13.0));
+        ui.add_space(6.0);
+        ui.label(text(says, tone).size(13.0));
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| match v.state.as_str() {
+                "failed" => {
+                    let again = ui
+                        .add(flat_btn("[r] try again", M_GOLD))
+                        .on_hover_text("Ask for the key again, three more tries.");
+                    let off = ui
+                        .add(flat_btn("[u] turn off", M_FG))
+                        .on_hover_text("Turn the padlock off and send unencrypted instead.");
+                    if again.clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::R))) {
+                        act = LockAct::Retry;
+                    }
+                    if off.clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::U))) {
+                        act = LockAct::Cancel;
+                    }
+                }
+                "proven" => {}
+                _ => {
+                    let esc = ui
+                        .add(flat_btn("[esc] cancel", M_FG))
+                        .on_hover_text("Stop the key swap and turn the padlock off.");
+                    if esc.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        act = LockAct::Cancel;
+                    }
+                }
+            },
+        );
+    });
+    act
 }
 
 #[cfg(test)]

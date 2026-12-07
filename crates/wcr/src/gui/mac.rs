@@ -617,8 +617,24 @@ impl GuiApp {
             .status
             .as_ref()
             .map_or((false, false), |s| (s.sealed_for(&ch), s.encrypt_accepted));
+        let swap = super::lock_bar::swap_for(self.status.as_ref(), &ch);
+        let swapping = super::lock_bar::busy(swap);
         let resp = if direct {
-            let (icon, label, color, tip) = if sealed {
+            let (icon, label, color, tip) = if swapping {
+                (
+                    Icon::Lock,
+                    "Encrypting…",
+                    p.amber,
+                    "Swapping keys with this station. Click to stop and send unencrypted instead.",
+                )
+            } else if super::lock_bar::failed(swap) {
+                (
+                    Icon::Lock,
+                    "No answer",
+                    p.red,
+                    "This station did not answer the key swap. Click to turn the padlock off.",
+                )
+            } else if sealed {
                 (
                     Icon::Lock,
                     "Encrypted",

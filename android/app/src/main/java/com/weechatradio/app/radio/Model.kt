@@ -200,9 +200,29 @@ data class Status(
     val encryptAccepted: Boolean = false,
     val encryptDefault: Boolean = false,
     val encryptChats: Map<String, Boolean> = emptyMap(),
+    /** Key swaps under way, failed or just proven, by callsign: that chat is locked (2026-12-07). */
+    val encryptSwaps: Map<String, KeySwap> = emptyMap(),
 ) {
     /** Whether a direct line to [call] goes encrypted (the padlock is closed). */
     fun sealedFor(call: String): Boolean = encryptAccepted && (encryptChats[call.uppercase()] ?: encryptDefault)
+    /** The key swap with [call] the lock bar shows, if any. */
+    fun swapFor(call: String): KeySwap? = encryptSwaps[call.uppercase()]
     val mailAddress: String get() = "$call@mail.weechatradio.com"
     val linked: Boolean get() = link != Link.InternetOnly
+}
+
+/**
+ * Where a key swap with one station stands (wcr sealing::SwapView): "asking" (our ask is going
+ * out), "waiting" (sent, no answer yet), "proven" (their key came, the chat unlocks) or "failed".
+ */
+data class KeySwap(
+    val state: String,
+    val tries: Int,
+    val of: Int = 3,
+    /** When the next try goes, while waiting (unix seconds). */
+    val nextAt: Long = 0,
+    /** When this state began; for "waiting", when the last ask went. */
+    val since: Long = 0,
+) {
+    val busy: Boolean get() = state == "asking" || state == "waiting"
 }

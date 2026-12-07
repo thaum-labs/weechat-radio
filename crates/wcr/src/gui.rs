@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 mod emoji_names;
 mod icons;
+mod lock_bar;
 mod look;
 mod mac;
 mod map;

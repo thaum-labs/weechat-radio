@@ -150,7 +150,7 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
             val direct = !room && !name.startsWith("&")
             val sealed = s.sealedFor(name)
             TopBar(name, sub, lead = { BackLead(onBack) }, actions = {
-                if (direct) LockButton(sealed) {
+                if (direct) LockButton(sealed, busy = s.swapFor(name)?.busy == true, failed = s.swapFor(name)?.state == "failed") {
                     if (sealed) radio.encrypt("$name off") else encryptOn(radio, { radio.encrypt("$name on") }) { warn = it }
                 }
                 report?.let { ReportButton(m73, waiting, it) }
@@ -182,7 +182,15 @@ fun ConversationScreen(radio: Radio, name: String, onBack: () -> Unit) {
                     }
                 }
             }
-            if (m73) ConsoleComposer("message $name", attach, radio::send) else Composer("Message $name", attach, radio::send)
+            // While keys swap the lock bar stands in for the message box.
+            val swap = if (direct) s.swapFor(name) else null
+            if (swap != null) {
+                LockBar(swap, s.call, name, m73, onCancel = { radio.encrypt("$name off") }, onRetry = { radio.encrypt("$name retry") })
+            } else if (m73) {
+                ConsoleComposer(if (direct && sealed) "encrypted message to $name" else "message $name", attach, radio::send)
+            } else {
+                Composer(if (direct && sealed) "Encrypted message to $name" else "Message $name", attach, radio::send)
+            }
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)) }
         AttachSheet(attacher, "Up to 4 KB; bigger files go by mail", "Made small enough for the air; needs vhf-fast")

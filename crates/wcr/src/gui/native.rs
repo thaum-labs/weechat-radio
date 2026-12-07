@@ -1063,6 +1063,28 @@ impl GuiApp {
                         .stroke(hairline(p.line))
                         .inner_margin(egui::Margin::symmetric(14.0, 10.0))
                         .show(ui, |ui| {
+                            // Keys swapping: the lock bar stands in for
+                            // the message box until the swap is proven.
+                            let peer = self.active_channel.clone();
+                            let swap = in_direct
+                                .then(|| {
+                                    super::lock_bar::swap_for(self.status.as_ref(), &peer).cloned()
+                                })
+                                .flatten();
+                            if let Some(v) = swap {
+                                let our = self
+                                    .status
+                                    .as_ref()
+                                    .map(|s| s.callsign.clone())
+                                    .unwrap_or_default();
+                                let act = super::lock_bar::paint(ui, &our, &peer, &v);
+                                if let Some(cmd) = super::lock_bar::command(act, &peer) {
+                                    self.send_irc(&cmd);
+                                }
+                                return;
+                            }
+                            let sealed = in_direct
+                                && self.status.as_ref().is_some_and(|s| s.sealed_for(&peer));
                             let font = FontId::proportional(14.0);
                             let row_h = chat_input_height(
                                 ui,
@@ -1080,7 +1102,9 @@ impl GuiApp {
                                     let mac = look::look() == look::Look::MacOs;
                                     let width = ui.available_width()
                                         - if mac { SEND_DOT + 8.0 } else { 80.0 };
-                                    let hint = if in_direct {
+                                    let hint = if sealed {
+                                        format!("Encrypted message to {}", self.active_channel)
+                                    } else if in_direct {
                                         format!("Message {}", self.active_channel)
                                     } else {
                                         format!(
@@ -1172,7 +1196,12 @@ impl GuiApp {
                             .status
                             .as_ref()
                             .map_or((false, false), |s| (s.sealed_for(&peer), s.encrypt_accepted));
-                        let (label, color) = if sealed {
+                        let swap = super::lock_bar::swap_for(self.status.as_ref(), &peer);
+                        let (label, color) = if super::lock_bar::busy(swap) {
+                            ("Encrypting…", p.amber)
+                        } else if super::lock_bar::failed(swap) {
+                            ("No answer", p.red)
+                        } else if sealed {
                             ("Encrypted", p.green)
                         } else {
                             ("Unencrypted", p.dim)

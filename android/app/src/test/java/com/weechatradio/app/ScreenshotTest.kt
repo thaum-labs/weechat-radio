@@ -7,6 +7,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.weechatradio.app.radio.Attachment
 import com.weechatradio.app.radio.BtAudio
 import com.weechatradio.app.radio.Folder
+import com.weechatradio.app.radio.KeySwap
 import com.weechatradio.app.radio.Link
 import com.weechatradio.app.radio.SimulatedRadio
 import com.weechatradio.app.radio.Status
@@ -67,6 +68,16 @@ class ScreenshotTest(private val look: String) {
     @Test fun chatOnAir() = shot("02b-chat-tx", Start(page = Page.Conversation("#bulletin")), onAir = true)
     @Test fun chatDirect() = shot("03-chat-direct", Start(page = Page.Conversation("XX0BBB")))
     @Test fun chatDirectEncrypted() = shot("03b-chat-direct-encrypted", Start(page = Page.Conversation("XX0BBB")), usb.copy(encryptAccepted = true, encryptDefault = true))
+    // The lock bar while keys swap (2026-12-07). The clock is held so its animations settle for the picture.
+    private fun lockShot(name: String, swap: KeySwap) {
+        compose.mainClock.autoAdvance = false
+        val sealed = usb.copy(encryptAccepted = true, encryptDefault = true, encryptSwaps = mapOf("XX0BBB" to swap))
+        shot(name, Start(page = Page.Conversation("XX0BBB")), sealed)
+    }
+    private val now = System.currentTimeMillis() / 1000
+    @Test fun lockAsking() = lockShot("03c-chat-lock-asking", KeySwap("asking", 1))
+    @Test fun lockWaiting() = lockShot("03d-chat-lock-waiting", KeySwap("waiting", 1, 3, now + 42, now - 18))
+    @Test fun lockFailed() = lockShot("03e-chat-lock-failed", KeySwap("failed", 3))
     @Test fun newChat() = shot("04-new-chat", Start(sheet = SheetKind.NewChat))
     @Test fun mailList() = shot("05-mail-list", Start(HomeTab.Mail))
     @Test fun mailOpen() = shot("06-mail-open", Start(HomeTab.Mail, Page.MailOpen(3)))

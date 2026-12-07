@@ -1158,6 +1158,7 @@ async fn stations(State(web): State<Web>) -> Json<Value> {
             "accepted": status["encrypt_accepted"],
             "default": status["encrypt_default"],
             "chats": status["encrypt_chats"],
+            "swaps": status["encrypt_swaps"],
         },
         "now": chrono::Utc::now().timestamp(),
     }))

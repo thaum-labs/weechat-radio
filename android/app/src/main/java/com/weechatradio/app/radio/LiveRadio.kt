@@ -259,6 +259,12 @@ class LiveRadio(
             encryptAccepted = j.optBoolean("encrypt_accepted", status.encryptAccepted),
             encryptDefault = j.optBoolean("encrypt_default", status.encryptDefault),
             encryptChats = j.optJSONObject("encrypt_chats")?.let { o -> o.keys().asSequence().associateWith { o.optBoolean(it) } } ?: status.encryptChats,
+            encryptSwaps = j.optJSONObject("encrypt_swaps")?.let { o ->
+                o.keys().asSequence().associateWith { k ->
+                    val v = o.getJSONObject(k)
+                    KeySwap(v.optString("state"), v.optInt("tries"), v.optInt("of", 3), v.optLong("next_at"), v.optLong("since"))
+                }
+            } ?: emptyMap(),
         )
         onAir = if (j.optBoolean("ptt_on")) OnAir(lineId = -1, piece = 1, of = 1, seconds = 0, progress = 0f) else null
         // Only hard evidence: the Bluetooth socket this app holds, bytes it

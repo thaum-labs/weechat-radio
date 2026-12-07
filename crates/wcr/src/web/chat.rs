@@ -236,11 +236,13 @@ impl Chat {
         let (line, chat) = match words.as_slice() {
             ["accept"] => ("accept".to_string(), None),
             ["default", on @ ("on" | "off")] => (format!("default {on}"), None),
-            [call, on @ ("on" | "off")] if crate::proto::Callsign::parse(call).is_ok() => {
+            [call, on @ ("on" | "off" | "retry")]
+                if crate::proto::Callsign::parse(call).is_ok() =>
+            {
                 let call = call.to_ascii_uppercase();
                 (format!("{call} {on}"), Some(call))
             }
-            _ => return Err("encrypt takes accept, default on|off, or CALL on|off".into()),
+            _ => return Err("encrypt takes accept, default on|off, or CALL on|off|retry".into()),
         };
         if !self.state.lock().up {
             return Err("the station is not running".into());
@@ -1038,6 +1040,8 @@ mod tests {
         assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt default on");
         c.radio_setting("encrypt", "g4abc on").unwrap();
         assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt G4ABC on");
+        c.radio_setting("encrypt", "g4abc retry").unwrap();
+        assert_eq!(rx.try_recv().unwrap(), "RADIO encrypt G4ABC retry");
         assert!(c.radio_setting("encrypt", "status; rm").is_err());
         assert!(c.radio_setting("encrypt", "#net on").is_err());
         c.handle(":wcr.local NOTICE M7TJF :encrypt G4ABC on key ABCD EFGH IJKL mine MNPQ RSTU VWXY · \u{1f512} Encryption on for G4ABC.");
