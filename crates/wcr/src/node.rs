@@ -6417,31 +6417,39 @@ async fn radio_cmd(rt: &Runtime, client_id: u64, args: &str) -> String {
                 let Ok(on) = crate::config::parse_on_off(v) else {
                     return "use /btfast on or /btfast off".into();
                 };
-                let mut restart = false;
-                {
+                // The switch moves the preset too on a Bluetooth radio: on
+                // runs vhf-fast, off goes back to vhf-fm (Tobias 2026-12-07).
+                let restart = {
                     let mut c = cfg.lock();
-                    c.modem.experimental_bt_vhf_fast = on;
-                    // Off again: a Bluetooth radio left on vhf-fast goes back
-                    // to vhf-fm, exactly as before the setting existed.
-                    if !on
-                        && c.modem.is_bt_audio()
-                        && Preset::parse(&c.modem.preset) == Some(Preset::VhfFast)
-                    {
-                        c.modem.preset = Preset::VhfFm.as_str().into();
-                        snap.lock().preset = c.modem.preset.clone();
-                        restart = true;
-                    }
-                    snap.lock().bt_vhf_fast = on;
+                    let moved = c.modem.set_bt_vhf_fast(on);
+                    let mut s = snap.lock();
+                    s.bt_vhf_fast = on;
+                    s.preset = c.modem.preset.clone();
+                    drop(s);
                     persist_cfg(&c);
-                }
+                    moved
+                };
                 if restart && request_modem_restart(rt) {
-                    return "experimental vhf-fast over Bluetooth off: back to vhf-fm, restarting modem… (once the radio is idle)".into();
+                    let preset = cfg.lock().modem.preset.clone();
+                    return if on {
+                        format!(
+                            "experimental vhf-fast over Bluetooth on: now on {preset}, restarting modem… (once the radio is idle) {}",
+                            crate::btaudio::VHF_FAST_WARNING
+                        )
+                    } else {
+                        format!("experimental vhf-fast over Bluetooth off: back to {preset}, restarting modem… (once the radio is idle)")
+                    };
                 }
             }
-            if cfg.lock().modem.experimental_bt_vhf_fast {
-                format!("experimental vhf-fast over Bluetooth on: {}", crate::btaudio::VHF_FAST_WARNING)
+            let c = cfg.lock();
+            if c.modem.experimental_bt_vhf_fast {
+                format!(
+                    "experimental vhf-fast over Bluetooth on (preset {}): {}",
+                    c.modem.preset,
+                    crate::btaudio::VHF_FAST_WARNING
+                )
             } else {
-                "experimental vhf-fast over Bluetooth off".into()
+                format!("experimental vhf-fast over Bluetooth off (preset {})", c.modem.preset)
             }
         }
         "filesend" => {

@@ -891,7 +891,7 @@ $("btfast-save").addEventListener("click", async () => {
     });
     const d = await r.json().catch(() => ({}));
     $("action").textContent = r.ok
-      ? `vhf-fast over Bluetooth ${value === "on" ? "allowed (experimental)" : "off"}.`
+      ? (value === "on" ? "Now on vhf-fast over Bluetooth (experimental)." : "vhf-fast over Bluetooth off.")
       : d.error || "could not save the experimental setting";
     if (r.ok) btFastEdited = false;
   } finally {

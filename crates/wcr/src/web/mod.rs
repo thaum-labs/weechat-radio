@@ -661,8 +661,9 @@ fn set_file_send(web: &Web, value: &str) -> Response {
 }
 
 /// Save the experimental vhf-fast over Bluetooth setting (QA #392) in
-/// wcr.toml and, when the station runs, use it now. Turning it off on a
-/// Bluetooth radio that sits on vhf-fast moves it back to vhf-fm.
+/// wcr.toml and, when the station runs, use it now. On a Bluetooth radio
+/// the switch moves the preset too: on runs vhf-fast, off goes back to
+/// vhf-fm.
 fn set_bt_vhf_fast(web: &Web, value: &str) -> Response {
     let bad = |e: String| (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
     let on = match crate::config::parse_on_off(value) {
@@ -673,7 +674,7 @@ fn set_bt_vhf_fast(web: &Web, value: &str) -> Response {
         Ok(c) => c,
         Err(e) => return bad(e.to_string()),
     };
-    cfg.modem.experimental_bt_vhf_fast = on;
+    cfg.modem.set_bt_vhf_fast(on);
     cfg.normalize();
     if let Err(e) = cfg.save(&web.cfg_path) {
         return bad(e.to_string());

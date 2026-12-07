@@ -322,6 +322,26 @@ impl ModemConfig {
             || (p == crate::presets::Preset::VhfFast && self.experimental_bt_vhf_fast)
     }
 
+    /// Flip the experimental vhf-fast over Bluetooth switch (QA #392). On a
+    /// Bluetooth audio radio the switch moves the preset too: on runs
+    /// vhf-fast, off goes back to vhf-fm (Tobias 2026-12-07: on alone only
+    /// made vhf-fast selectable). Returns true when the preset changed, so
+    /// the caller restarts the modem.
+    pub fn set_bt_vhf_fast(&mut self, on: bool) -> bool {
+        use crate::presets::Preset;
+        self.experimental_bt_vhf_fast = on;
+        if !self.is_bt_audio() {
+            return false;
+        }
+        let on_fast = Preset::parse(&self.preset) == Some(Preset::VhfFast);
+        if on == on_fast {
+            return false;
+        }
+        let next = if on { Preset::VhfFast } else { Preset::VhfFm };
+        self.preset = next.as_str().into();
+        true
+    }
+
     /// `vhf-fast` is running over Bluetooth audio on the experimental
     /// setting (QA #392): the pickers tag it and `/status` says so.
     pub fn bt_vhf_fast_active(&self) -> bool {
@@ -1322,6 +1342,38 @@ mod tests {
         let back = Config::load(&path).unwrap();
         assert!(back.modem.experimental_bt_vhf_fast);
         assert_eq!(back.modem.preset, "vhf-fast");
+    }
+
+    /// Tobias 2026-12-07: turning the switch on must run vhf-fast, not just
+    /// make it selectable; off goes back to vhf-fm.
+    #[test]
+    fn bt_vhf_fast_switch_moves_the_preset() {
+        use super::ModemConfig;
+        let mut m = ModemConfig {
+            ptt: "bluetooth".into(),
+            preset: "vhf-fm".into(),
+            ..ModemConfig::default()
+        };
+        assert!(m.set_bt_vhf_fast(true), "on moves the preset");
+        assert_eq!(m.preset, "vhf-fast");
+        assert!(m.bt_vhf_fast_active());
+        assert!(!m.set_bt_vhf_fast(true), "already on vhf-fast");
+        assert!(m.set_bt_vhf_fast(false), "off moves it back");
+        assert_eq!(m.preset, "vhf-fm");
+        assert!(!m.experimental_bt_vhf_fast);
+        // Off on another preset leaves it alone.
+        m.preset = "hf-poor".into();
+        assert!(!m.set_bt_vhf_fast(false));
+        assert_eq!(m.preset, "hf-poor");
+        // A cabled radio: only the setting changes, never the preset.
+        let mut cab = ModemConfig {
+            ptt: "digirig".into(),
+            preset: "vhf-fm".into(),
+            ..ModemConfig::default()
+        };
+        assert!(!cab.set_bt_vhf_fast(true));
+        assert_eq!(cab.preset, "vhf-fm");
+        assert!(cab.experimental_bt_vhf_fast);
     }
 
     #[test]
