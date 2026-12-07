@@ -121,11 +121,6 @@ jobs:
       - name: screenshots of every design screen (dark, light, modem73)
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest
-      - name: TEMP print new screenshots
-        run: |
-          for f in android/app/build/screens/*/01*-chats-swipe-*.png android/app/build/screens/*/01-chats.png; do
-            echo "=== $f"; base64 -w0 "$f"; echo
-          done
       - uses: actions/upload-artifact@v4
         with:
           name: android-screens

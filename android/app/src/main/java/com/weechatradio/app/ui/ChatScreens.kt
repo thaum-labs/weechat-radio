@@ -134,7 +134,8 @@ private fun SwipeActions(
         if (m73) {
             val line = colors().outline
             Row(
-                Modifier.matchParentSize().underline(line).padding(start = 16.dp, end = 12.dp),
+                // Same fill as the row, so the line above looks the same across the whole width.
+                Modifier.matchParentSize().background(colors().surface).underline(line).padding(start = 16.dp, end = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
             ) {
                 ConsoleButton("CLEAR", Modifier.width(SWIPE_CONSOLE), color = Console.gold, border = Console.gold, onClick = onClear)
