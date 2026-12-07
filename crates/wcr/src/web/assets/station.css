@@ -7,7 +7,7 @@
   --bg: #fafafa; --card: #ffffff; --raised: #f1f1f1; --line: #d6d6d6; --fg: #333333; --dim: #7e7e7e;
   --accent: #246ed2; --accent-hover: #3689e6; --on-accent: #ffffff; --field: #ffffff; --wf: #10101a;
   --orange: #cc3b02; --purple: #8c53cb; --green: #2d7e02; --amber: #a86a00; --red: #c6262e;
-  --cyan: #0e7c86; --pending: #a86a00; --select: #d5e8fd;
+  --cyan: #0e7c86; --pending: #a86a00; --select: #d5e8fd; --bubble: #e9e9eb;
   --meter-low: #ececec; --meter-good: #d7ecc9; --meter-busy: #f6e7c1; --meter-high: #f7d2cf;
   --brand-weechat: #333333; --brand-radio: #246ed2;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
@@ -21,7 +21,7 @@
     --bg: #333333; --card: #3a3a3a; --raised: #444444; --line: #242424; --fg: #f2f2f2; --dim: #a0a0a0;
     --accent: #5fabf3; --accent-hover: #8cd5ff; --on-accent: #ffffff; --field: #2b2b2b; --wf: #10101a;
     --orange: #f67f34; --purple: #b986ec; --green: #68b723; --amber: #f9c440; --red: #f6706a;
-    --cyan: #43d6b5; --pending: #f5d77a; --select: #2f5274;
+    --cyan: #43d6b5; --pending: #f5d77a; --select: #2f5274; --bubble: #4a4a4c;
     --meter-low: #2b2b2b; --meter-good: #2c4a1f; --meter-busy: #4d4224; --meter-high: #5a2c2a;
     --brand-weechat: #f2f2f2; --brand-radio: #5fabf3;
   }
@@ -31,7 +31,7 @@
   --bg: #333333; --card: #3a3a3a; --raised: #444444; --line: #242424; --fg: #f2f2f2; --dim: #a0a0a0;
   --accent: #5fabf3; --accent-hover: #8cd5ff; --on-accent: #ffffff; --field: #2b2b2b; --wf: #10101a;
   --orange: #f67f34; --purple: #b986ec; --green: #68b723; --amber: #f9c440; --red: #f6706a;
-  --cyan: #43d6b5; --pending: #f5d77a; --select: #2f5274;
+  --cyan: #43d6b5; --pending: #f5d77a; --select: #2f5274; --bubble: #4a4a4c;
   --meter-low: #2b2b2b; --meter-good: #2c4a1f; --meter-busy: #4d4224; --meter-high: #5a2c2a;
   --brand-weechat: #f2f2f2; --brand-radio: #5fabf3;
 }
@@ -393,25 +393,47 @@ dialog.ask .row { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* Delivery status in words (status guide, #428). The words show in the
    elementary look; modem73 keeps its bracket marks. */
-.lines .status-words { display: block; font-size: 12px; font-weight: 600; margin-top: 1px; }
-.lines .heard-words { display: block; font-size: 12px; color: var(--dim); margin-top: 1px; }
+.lines .status-words { font-weight: 600; }
 .tone-grey { color: var(--dim); } .tone-orange { color: var(--orange); } .tone-amber { color: var(--amber); }
 .tone-purple { color: var(--purple); } .tone-green { color: var(--green); } .tone-red { color: var(--red); }
 :root:not([data-look="modem73"]) .lines .marks { display: none; }
-:root[data-look="modem73"] .lines .status-words, :root[data-look="modem73"] .lines .heard-words,
-:root[data-look="modem73"] .lines .av { display: none; }
-/* elementary: a round avatar with two letters beside each message, the
-   name and time on top, the text under them. */
-:root:not([data-look="modem73"]) .lines li:not(.sys) { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
-:root:not([data-look="modem73"]) .lines .body { flex: 1; min-width: 0; }
-:root:not([data-look="modem73"]) .lines .head { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 8px; }
+/* modem73: flat lines as in its window. The bubble and the file row are
+   plain inline text again, and the time stays at the front of the line. */
+:root[data-look="modem73"] .lines .bubble, :root[data-look="modem73"] .lines .file-row { display: contents; }
+:root[data-look="modem73"] .lines .meta, :root[data-look="modem73"] .lines .meta-when { display: none; }
+/* elementary: chat bubbles, as in the desktop app. Ours on the right in
+   the accent with white words, theirs on the left in grey; the sender's
+   name over theirs in a group; the status and time under each bubble. */
+:root:not([data-look="modem73"]) .lines li:not(.sys) { padding: 4px 0; }
+:root:not([data-look="modem73"]) .lines .body { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+:root:not([data-look="modem73"]) .lines .mine .body { align-items: flex-end; }
+:root:not([data-look="modem73"]) .lines .head .when,
+:root:not([data-look="modem73"]) .lines .mine .head,
+:root:not([data-look="modem73"]) .lines:not(.room) .head { display: none; }
+:root:not([data-look="modem73"]) .lines .nick { margin: 0 0 0 12px; color: var(--dim); font-family: var(--sans); font-size: 12px; font-weight: 600; }
+:root:not([data-look="modem73"]) .lines .bubble { max-width: min(70%, 560px); padding: 7px 12px; border-radius: 17px;
+  background: var(--bubble); color: var(--fg); line-height: 1.4; }
+:root:not([data-look="modem73"]) .lines .mine .bubble { background: var(--accent); color: #fff; }
+/* Still waiting for its receipt: a paler bubble, as on the desktop. */
+:root:not([data-look="modem73"]) .lines .mine.pending .bubble { background: color-mix(in srgb, var(--accent) 65%, transparent); }
+:root:not([data-look="modem73"]) .lines .mine .text,
+:root:not([data-look="modem73"]) .lines .mine .text a,
+:root:not([data-look="modem73"]) .lines .mine .parts-badge { color: #fff; }
+:root:not([data-look="modem73"]) .lines .mine .text a { text-decoration: underline; }
+:root:not([data-look="modem73"]) .lines .mine .text .path { color: rgb(255 255 255 / .8); }
+:root:not([data-look="modem73"]) .lines .file-row { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+:root:not([data-look="modem73"]) .lines .file-row .pbar { margin-left: 0; }
+:root:not([data-look="modem73"]) .lines .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: 0 12px; }
+:root:not([data-look="modem73"]) .lines .status-row .meta-when { font-size: 12px; color: var(--dim); }
+:root:not([data-look="modem73"]) .lines .status-row > * { margin-left: 0; }
+:root:not([data-look="modem73"]) .lines .meta { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 12px; font-size: 12px; color: var(--dim); }
+:root:not([data-look="modem73"]) .lines .sys { text-align: center; font-style: normal; font-size: 12px; }
 .av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   font-size: 11px; font-weight: 700; color: #fff; background: var(--purple); }
-.lines .mine .av { background: var(--accent); }
 .av.c1 { background: var(--cyan); } .av.c2 { background: var(--green); } .av.c3 { background: var(--orange); } .av.c4 { background: var(--amber); }
-:root:not([data-look="modem73"]) .lines .nick { color: var(--fg); font-family: var(--sans); font-weight: 600; }
-:root:not([data-look="modem73"]) .lines .mine .nick { color: var(--fg); }
-:root:not([data-look="modem73"]) .lines .sys { text-align: center; font-style: normal; font-size: 12px; }
+@media (max-width: 480px) {
+  :root:not([data-look="modem73"]) .lines .bubble { max-width: 80%; }
+}
 /* The bracket-mark key only helps where the marks show. */
 :root:not([data-look="modem73"]) .conv-head .key { display: none; }
 

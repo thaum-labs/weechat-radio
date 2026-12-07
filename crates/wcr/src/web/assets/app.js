@@ -374,7 +374,7 @@ function heardBy(l) {
   return [how, db].filter(Boolean).join(" · ");
 }
 
-// Two letters and a colour that stays the same for a callsign.
+// Two letters and a colour that stays the same for a callsign (mail).
 function avatar(nick, mine) {
   const call = (nick || "").replace(/^[~#&]/, "");
   let h = 7;
@@ -389,7 +389,6 @@ function lineNode(l) {
     li.append(el("span", "when", lineWhen(l.when)), textNode(l.text));
     return li;
   }
-  li.append(avatar(l.nick, l.mine));
   const body = el("div", "body");
   li.append(body);
   lineBody(body, l);
@@ -409,20 +408,27 @@ function lineBody(li, l) {
     footer = l.parts_late_footer;
   }
   const blocks = l.mine && l.parts_blocks;
+  // The words sit in a bubble (ours on the right in the accent, theirs on
+  // the left in grey), as in the desktop app. modem73 keeps flat lines: its
+  // CSS makes the bubble and the file row plain inline text again.
+  const bubble = el("div", "bubble");
   if (l.parts_badge && !blocks) {
-    if (!l.mine && tone !== "done") li.append(el("span", `parts-mark ${tone}`, tone === "missing" ? "⚠" : "⋯"));
+    if (!l.mine && tone !== "done") bubble.append(el("span", `parts-mark ${tone}`, tone === "missing" ? "⚠" : "⋯"));
     const badge = el("span", `parts-badge ${tone}`, l.parts_badge);
     badge.title = "One long message, sent as pieces";
-    li.append(badge);
+    bubble.append(badge);
   }
-  li.append(textNode(l.text));
+  bubble.append(textNode(l.text));
+  li.append(bubble);
   // File transfer: a solid bar and "3/15" (the station sends "[███░░] 3/15").
   if (l.progress) {
     // "[bar] 6/16" or, for a burst (#365), "[bar] 6/16 · 2 missing, resending".
     const n = /(\d+)\s*\/\s*(\d+)\s*(?:·\s*(.*))?$/.exec(l.progress);
     const bar = n ? cssBar(Number(n[1]) / Math.max(1, Number(n[2])), `${n[1]}/${n[2]}${n[3] ? ` ${n[3]}` : ""}`) : el("span", "bar", l.progress);
     bar.title = l.mine ? "Pieces the far station has receipted" : "Pieces received so far";
-    li.append(bar);
+    const fileRow = el("div", "file-row");
+    fileRow.append(bar);
+    li.append(fileRow);
     // Our own file still going: Cancel stops it (QA #365 rc13).
     if (l.mine && l.msgid && !/\[(ok|all|no)\]/.test(l.ticks || "")) {
       const stop = el("button", "link", "Cancel");
@@ -432,7 +438,7 @@ function lineBody(li, l) {
         stop.disabled = true;
         try { await post("/api/chat/filecancel", { msgid: l.msgid }); } catch (err) { alert(err.message); stop.disabled = false; }
       };
-      li.append(stop);
+      fileRow.append(stop);
     }
   }
   const marks = [];
@@ -442,13 +448,14 @@ function lineBody(li, l) {
   if (l.mine && l.tries > 1) marks.push(`[x${l.tries}]`);
   if (!l.mine && l.via) marks.push(`[${route}]`);
   if (!l.mine && l.snr !== null && l.snr !== undefined) marks.push(`${Math.round(l.snr)} dB`);
+  let row = null; // a long message's status row, which can take the time
   const m = marks.length
     ? el("span", `marks${/\[(ok|all)/.test(l.ticks) ? " ok" : /\[no\]/.test(l.ticks) ? " no" : ""}`, marks.join(" "))
     : null;
   if (footer) {
     // A long message (#365, Tobias's pick B for rc5): its marks and
     // progress on one right-aligned row under the text, the same on a phone.
-    const row = el("div", "status-row");
+    row = el("div", "status-row");
     if (m) row.append(m);
     if (blocks) row.append(partBlocks(l.parts_blocks));
     row.append(el("span", `parts-foot ${tone}`, footer.trim()));
@@ -456,13 +463,20 @@ function lineBody(li, l) {
   } else if (m) {
     li.append(m);
   }
+  // Under the bubble: what happened to it, then the time ("✓ Delivered by
+  // radio · 09:06"), as the desktop app shows it.
+  const meta = el("div", "meta");
   if (l.mine && !l.progress) {
     const st = chatStatus(l.ticks, l.tries, l.via);
-    if (st && !(footer && blocks)) li.append(el("span", `status-words tone-${st[1]}`, `${st[2]} ${st[0]}`));
+    if (st && !(footer && blocks)) meta.append(el("span", `status-words tone-${st[1]}`, `${st[2]} ${st[0]}`));
   } else if (!l.mine) {
     const heard = heardBy(l);
-    if (heard) li.append(el("span", "heard-words", heard));
+    if (heard) meta.append(el("span", "heard-words", heard));
   }
+  const when = lineWhen(l.when);
+  if (when && !meta.childElementCount && row) row.append(el("span", "meta-when", `· ${when}`));
+  else if (when) meta.append(el("span", "meta-when", meta.childElementCount ? `· ${when}` : when));
+  if (meta.childElementCount) li.append(meta);
 }
 
 function nearBottom() {
@@ -473,6 +487,8 @@ function nearBottom() {
 function drawLines(jump) {
   const ol = $("lines");
   const lines = [...conv(chat.active).values()].sort((a, b) => a.seq - b.seq);
+  // Other stations' names show over their bubbles in a group only.
+  ol.classList.toggle("room", /^[#&]/.test(chat.active));
   ol.replaceChildren(...lines.map(lineNode));
   if (!lines.length) ol.append(el("li", "sys", chat.up ? "No messages yet." : "Waiting for the station…"));
   if (jump) ol.scrollTop = ol.scrollHeight;
