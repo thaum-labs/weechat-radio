@@ -13,6 +13,14 @@
 name: android
 on:
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: >-
+          versionCode for the release-key APK. Blank = the run number.
+          Give the released one (1.1.0 = 1010099) to ship a fix that installs
+          over that release by hand, without a new version.
+        required: false
+        default: ""
   pull_request:
     paths:
       - android/**
@@ -125,7 +133,7 @@ jobs:
       - name: release APK and app bundle (release key)
         working-directory: android
         env:
-          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_CODE: ${{ inputs.version_code || github.run_number }}
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -174,7 +182,8 @@ jobs:
   # on that branch. Runs even when the release key step above failed.
   store-screenshots:
     needs: apk
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    # Not on a same-version rebuild: that run is for the APK only.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.version_code == '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

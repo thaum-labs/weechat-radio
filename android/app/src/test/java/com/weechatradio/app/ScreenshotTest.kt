@@ -64,6 +64,12 @@ class ScreenshotTest(private val look: String) {
     }
 
     @Test fun chats() = shot("01-chats", Start())
+    // Swipe left on a chat (2026-12-07): Clear and Delete, Leave for a group, Clear only on #bulletin.
+    @Test fun chatsSwipeDirect() = shot("01d-chats-swipe-direct", Start(swiped = "XX0BBB"))
+    @Test fun chatsSwipeGroup() = shot("01e-chats-swipe-group", Start(swiped = "#frome-bath-net"))
+    @Test fun chatsSwipeBulletin() = shot("01f-chats-swipe-bulletin", Start(swiped = "#bulletin"))
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h780dp-xxhdpi")
+    fun chatsSwipeNarrow() = shot("01g-chats-swipe-360dp", Start(swiped = "XX0BBB"))
     @Test fun chat() = shot("02-chat", Start(page = Page.Conversation("#bulletin")))
     @Test fun chatOnAir() = shot("02b-chat-tx", Start(page = Page.Conversation("#bulletin")), onAir = true)
     @Test fun chatDirect() = shot("03-chat-direct", Start(page = Page.Conversation("XX0BBB")))

@@ -34,6 +34,10 @@ interface Radio {
     fun update(change: (Status) -> Status)
     fun openChannel(name: String)
     fun send(text: String)
+    /** Swipe on the Chats list: delete a direct chat or leave a group, with its lines. #bulletin stays. */
+    fun removeChat(name: String)
+    /** Swipe on the Chats list: empty a chat's lines; it stays on the list. */
+    fun clearChat(name: String)
     /** Stop keying now. */
     fun stopTx()
     /** Take back the last queued line (snackbar UNDO). */

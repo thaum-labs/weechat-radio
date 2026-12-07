@@ -1,5 +1,17 @@
 package com.weechatradio.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,13 +63,23 @@ import com.weechatradio.app.ui.theme.Mono
 // of chats, then one conversation. Stock bubbles, or console lines in modem73.
 
 @Composable
-fun ChatsScreen(radio: Radio, onOpen: (String) -> Unit, onNew: () -> Unit) {
+fun ChatsScreen(radio: Radio, onOpen: (String) -> Unit, swipedAtStart: String? = null, onNew: () -> Unit) {
     val m73 = console()
+    // The one row swiped open to show Clear and Delete, or null. Opening another closes it.
+    var swiped by rememberSaveable { mutableStateOf(swipedAtStart) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar("Chats") { if (m73) ConsoleButton("+ NEW", onClick = onNew) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                items(radio.channels, key = { it.name }) { ch -> if (m73) ConsoleChatRow(ch) { onOpen(ch.name) } else ChatRow(ch) { onOpen(ch.name) } }
+                items(radio.channels, key = { it.name }) { ch ->
+                    // A tap on an open row only closes it, so a chat is never opened by mistake.
+                    val tap: () -> Unit = { if (swiped != null) { swiped = null } else { onOpen(ch.name) } }
+                    SwipeActions(
+                        ch, open = swiped == ch.name, onOpen = { swiped = if (it) ch.name else if (swiped == ch.name) null else swiped },
+                        onClear = { swiped = null; radio.clearChat(ch.name) },
+                        onRemove = { swiped = null; radio.removeChat(ch.name) },
+                    ) { if (m73) ConsoleChatRow(ch, tap) else ChatRow(ch, tap) }
+                }
             }
         }
         if (!m73) {
@@ -68,6 +90,86 @@ fun ChatsScreen(radio: Radio, onOpen: (String) -> Unit, onNew: () -> Unit) {
             )
         }
         radio.note?.let { Note(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) }
+    }
+}
+
+/** Width of one swipe action: a block in the stock look, a console button in modem73. */
+private val SWIPE_BLOCK = 88.dp
+private val SWIPE_CONSOLE = 84.dp
+
+/**
+ * A chat row that slides left to show Clear and Delete (Tobias 2026-12-07).
+ * Clear empties the chat; Delete takes it off the list (a group is left).
+ * #bulletin is public and stays, so it only offers Clear.
+ */
+@Composable
+private fun SwipeActions(
+    ch: Channel,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+    onClear: () -> Unit,
+    onRemove: () -> Unit,
+    row: @Composable () -> Unit,
+) {
+    val m73 = console()
+    val canRemove = ch.name != "#bulletin"
+    val group = ch.name.startsWith("#") || ch.name.startsWith("&")
+    val removeWord = if (group) "Leave" else "Delete"
+    val count = if (canRemove) 2 else 1
+    val reveal = if (m73) SWIPE_CONSOLE * count + 8.dp * (count - 1) + 28.dp else SWIPE_BLOCK * count
+    val revealPx = with(LocalDensity.current) { reveal.toPx() }
+    val offset = remember { Animatable(if (open) -revealPx else 0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(open, revealPx) { offset.animateTo(if (open) -revealPx else 0f) }
+    val drag = rememberDraggableState { d -> scope.launch { offset.snapTo((offset.value + d).coerceIn(-revealPx, 0f)) } }
+    Box(
+        Modifier.fillMaxWidth().semantics {
+            customActions = listOfNotNull(
+                CustomAccessibilityAction("Clear chat") { onClear(); true },
+                if (canRemove) CustomAccessibilityAction(if (group) "Leave group" else "Delete chat") { onRemove(); true } else null,
+            )
+        },
+    ) {
+        // What the row slides off: the actions, at the right-hand end.
+        if (m73) {
+            val line = colors().outline
+            Row(
+                Modifier.matchParentSize().underline(line).padding(start = 16.dp, end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ConsoleButton("CLEAR", Modifier.width(SWIPE_CONSOLE), color = Console.gold, border = Console.gold, onClick = onClear)
+                if (canRemove) ConsoleButton(removeWord.uppercase(), Modifier.width(SWIPE_CONSOLE), color = Console.red, border = Console.red, onClick = onRemove)
+            }
+        } else {
+            Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+                SwipeBlock(Icons.Filled.ClearAll, "Clear", colors().secondaryContainer, colors().onSecondaryContainer, onClear)
+                if (canRemove) SwipeBlock(if (group) Icons.AutoMirrored.Filled.ExitToApp else Icons.Filled.Delete, removeWord, colors().error, colors().onError, onRemove)
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().offset { IntOffset(offset.value.roundToInt(), 0) }.background(colors().surface)
+                .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
+                    // A flick or more than half way decides; the row then settles open or shut.
+                    val opened = v < -FLICK || (v < FLICK && offset.value < -revealPx / 2)
+                    offset.animateTo(if (opened) -revealPx else 0f)
+                    onOpen(opened)
+                }),
+        ) { row() }
+    }
+}
+
+/** A flick faster than this (px/s) opens or shuts a row whatever its position. */
+private const val FLICK = 800f
+
+@Composable
+private fun SwipeBlock(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, bg: Color, fg: Color, onClick: () -> Unit) {
+    Column(
+        Modifier.width(SWIPE_BLOCK).fillMaxHeight().background(bg).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = fg)
+        Text(label, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = fg)
     }
 }
 
