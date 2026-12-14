@@ -23,8 +23,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/docs.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
+  <link rel="stylesheet" href="/docs.css?v=8" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -34,11 +34,9 @@
     <nav aria-label="Main">
       <a href="/why.html">why</a>
       <a href="/docs/vara.html">vs VARA</a>
-      <a href="/guides.html">guides</a>
       <a href="/guides/band.html">plan</a>
       <a href="/map.html">map</a>
       <a href="/docs.html">docs</a>
-      <a href="/status.html">hub</a>
       <a href="/changelog.html">changelog</a>
       <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
       <a class="nav-cta" href="/downloads.html">download</a>
@@ -50,7 +48,7 @@
   </header>
   <div class="page-wrap">
     <main class="page-panel">
-      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#how-it-works">How it works</a> › <span aria-current="page">Modes</span></p>
+      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#reference">Reference</a> › <a href="/docs.html#how-it-works">How it works</a> › <span aria-current="page">Modes</span></p>
       <h1><span class="who">weechat-radio</span><span class="sym">:$</span> Modes</h1>
       <p class="lead">Four ways to chat. Switch with <code>/radio mode &lt;name&gt;</code> or press F2 in the TUI. <code>radio</code> and <code>radio-plus</code> both post map telemetry when <code>[telemetry] url</code> is set, and that post never contains message text. Neither mode sends chat to the hub or the LAN from this computer. The only difference is whether an internet-radio gateway that hears you may forward your messages (and email) to the internet.</p>
 
@@ -606,41 +604,20 @@
 
       <section class="article-section" aria-labelledby="weak-signal-behaviourH">
         <h2 id="weak-signal-behaviourH">Weak-signal behaviour</h2>
-      <p>On a faint or fading path the program retries your message and asks modem73 for a slower waveform. The status bar shows <strong>TX</strong> (current waveform) and <strong>RETRY</strong>. Presets: <code>hf-good</code>, <code>hf-poor</code>, <code>hf-weak</code>, <code>hf-deep</code>, <code>vox-safe</code> (always RDM-600S).</p>
-      <p>Operator steps: <a href="/docs/weak.html">weak signals</a>. Versus JS8 / FT8 / Olivia: <a href="/docs/compare.html">compare modes</a>. Packet layout: <a href="/docs/protocol.html">wire protocol</a>.</p>
+      <p>On a faint or fading path the program retries your message and asks modem73 for a slower waveform. The status bar shows <strong>TX</strong> (current waveform) and <strong>RETRY</strong>. The presets, the retry ladder and the steps to take are on <a href="/docs/weak.html">weak signals</a>.</p>
       </section>
 
       <section class="article-section" aria-labelledby="busy-channelH">
         <h2 id="busy-channelH">Busy channel</h2>
-      <p>When several stations talk at once, frames would otherwise pile onto the modem and key over each other. Two layers stop that:</p>
-      <ol>
-        <li><strong>modem73 CSMA</strong> is on for every preset. The modem waits for a quiet carrier before PTT. On VOX it counts anything over -30 dB at the sound card as a busy channel, so loud music or talking near a built-in mic holds sends back until the room is quiet.</li>
-        <li>The <strong>air queue</strong> in <code>wcr</code> serialises our own traffic. It waits while the channel is busy, spreads retries and group ACKs, and holds a due beacon while an exchange is in progress (a line and its receipt, or a mail and its acceptance) or while occupancy is high and frames are being decoded. A due beacon goes ahead of this station's own queued lines. It waits out one exchange at most, a warm-up beacon never more than two minutes after the last, and never more than 10 minutes after the last. The queue leaves a gap after each TX so an ACK can be heard. A frame that would switch the modem to a mode too narrow for one it still holds waits until that one has keyed.</li>
-      </ol>
-      <p>The status bar <strong>PTT</strong> field shows <code>wait</code> while a frame is held. <strong>OCC</strong> is occupancy 0–100. <strong>QUEUE</strong> includes how many frames sit in the air queue. The beacon countdown shows <code>after exchange</code> while a receipt or a mail acceptance is still due, <code>pending</code> until the beacon reaches the modem, and <code>busy</code> while a decoded frame is still fresh. The first three beacons go about a minute apart, then one every 5 minutes. A line sent in the first <code>startup_hold_s</code> seconds after start (120) waits until another station has been heard. VOX has no hold, since it sends no beacons.</p>
-      <pre class="plain">[rf]
-csma = true
-slot_ms = 100
-quiet_ms = 300
-max_defer_ms = 15000
-emergency_max_defer_ms = 3000
-turnaround_ms = 250
-congested_pct = 60
-ack_dither_ms = 800
-beacon_jitter_s = 15
-retry_jitter = true
-startup_hold_s = 120</pre>
+      <p>When several stations talk at once, modem73's carrier sense and the air queue in <code>wcr</code> stop frames keying over each other. How they work, what <strong>PTT wait</strong> and <strong>OCC</strong> mean, and the <code>[rf]</code> settings are on <a href="/docs/weak.html#busyH">weak signals › Busy channel</a>.</p>
       </section>
 
       <section class="article-section" aria-labelledby="gateway-knobsH">
         <h2 id="gateway-knobsH">Gateway knobs</h2>
-      <p>In <code>wcr.toml</code>:</p>
+      <p>What a gateway puts on the air (<code>[gateway] rf_egress</code> and <code>third_party</code> in <code>wcr.toml</code>) is on <a href="/docs/bridging.html#gatesH">cross-frequency chat</a>. The one setting that is about the mode itself:</p>
       <pre class="plain">[gateway]
-rf_egress = true          # put internet traffic on the air
-third_party = "deny"      # guest (~nick) traffic on RF: allow or deny
 tower = true              # internet-radio only</pre>
       <p>In internet-radio the station panel has a <strong>TOWER</strong> switch (<code>/tower on</code> or <code>/tower off</code>). It is on by default, and a gateway run by <code>wcr web</code> (a Pi) always shows as a tower, whatever <code>[gateway] tower</code> says (wcr.toml is not changed). On draws that station as a small tower on the public map, with the dial frequency beside the icon. Other modes keep the station mark. The switch does not change what goes on the air.</p>
-      <p>Stations on different frequencies use two gateways and the hub. Diagrams: <a href="/docs/bridging.html">cross-frequency chat</a>.</p>
       </section>
 
       <div class="ok">
@@ -648,10 +625,24 @@ tower = true              # internet-radio only</pre>
         <p>The status bar colour matches the cards above. A station with the tower switch on shows a tower and its frequency. Other stations show the mode mark in the same colours.</p>
       </div>
     </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
   </div>
   <script src="/copy.js?v=1"></script>
-  <script src="/shell.js?v=15"></script>
-  <script src="/articles.js?v=12"></script>
+  <script src="/shell.js?v=16"></script>
+  <script src="/articles.js?v=13"></script>
   <script src="/live-dgm.js?v=3"></script>
 </body>
 </html>

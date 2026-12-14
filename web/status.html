@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Hub status | WeeChat Radio</title>
-  <meta name="description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
+  <meta name="description" content="Is the public WeeChat Radio hub up? Live health check, stations connected now, and a 24 hour graph of stations reporting." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="WeeChat Radio" />
   <meta property="og:title" content="Hub status | WeeChat Radio" />
@@ -23,7 +23,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
+  <link rel="stylesheet" href="/status.css?v=1" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -33,11 +34,9 @@
     <nav aria-label="Main">
       <a href="/why.html">why</a>
       <a href="/docs/vara.html">vs VARA</a>
-      <a href="/guides.html">guides</a>
       <a href="/guides/band.html">plan</a>
       <a href="/map.html">map</a>
       <a href="/docs.html">docs</a>
-      <a href="/status.html">hub</a>
       <a href="/changelog.html">changelog</a>
       <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
       <a class="nav-cta" href="/downloads.html">download</a>
@@ -46,64 +45,61 @@
       <div id="clock-utc">UTC --:--:--</div>
       <div class="sub" id="clock-local">LCL --:--</div>
     </div>
-    <div id="stats">health <b id="n-health">—</b></div>
-  </header>
+      </header>
   <div class="page-wrap">
-    <main class="page-panel">
-      <h1><span class="who">weechat-radio</span><span class="sym">:$</span> hub</h1>
-      <p class="lead">The public meeting point on the internet. Stations that are not on the same radio still find each other here.</p>
-      <p>It lives at <code>hub.weechatradio.com</code>, on the same DigitalOcean droplet as this website. Caddy takes HTTPS on that machine and passes hub traffic to the <code>wcr hub</code> program. A station in <strong>Internet</strong> or <strong>Internet+Radio</strong> connects to <code>wss://hub.weechatradio.com/ws</code>. <strong>Radio</strong> and <strong>Radio+</strong> keep working on the air if this machine is down. Radio+ still needs a gateway that can reach the hub when the message has to leave the radio.</p>
-      <p>What it holds is presence: callsign, mode, grid, and band, which is what the <a href="/map.html">map</a> draws. Chat text stays on the stations. Mail for <code>callsign@mail.weechatradio.com</code> also passes through here on its way to and from the internet. The figures below are read live from that machine. How the droplet is built is on <a href="/docs/deploy.html">deploy the hub</a>.</p>
-      <div class="status-grid">
-        <article class="mod activated">
-          <h3 class="title"><p>health</p><p>http</p></h3>
-          <div id="health-panel" class="mod-body">loading…</div>
-        </article>
-        <article class="mod activated">
-          <h3 class="title"><p>stats</p><p>api</p></h3>
-          <div id="stats-panel" class="mod-body">loading…</div>
-        </article>
-        <article class="mod activated" style="grid-column: 1 / -1">
-          <h3 class="title"><p>hubs</p><p>relay</p></h3>
-          <div id="hubs-panel" class="mod-body">loading…</div>
-        </article>
-        <article class="mod activated" style="grid-column: 1 / -1">
-          <h3 class="title"><p>bands</p><p>rf</p></h3>
-          <div id="bands-panel" class="mod-body">loading…</div>
-        </article>
+    <main class="page-panel status-page">
+      <h1><span class="who">weechat-radio</span><span class="sym">:$</span> hub status</h1>
+      <p class="lead">Is the public hub up, and how busy has it been? Read live from <code id="api-host">hub.weechatradio.com</code>.</p>
+
+      <div class="st-hero" id="st-hero" data-state="checking" role="status" aria-live="polite">
+        <span class="st-led" aria-hidden="true"></span>
+        <div>
+          <div class="st-state" id="st-state">Checking…</div>
+          <div class="st-detail" id="st-detail"></div>
+        </div>
       </div>
+
+      <dl class="st-kpis">
+        <div class="st-kpi"><dt>Stations connected now</dt><dd id="k-online">—</dd></div>
+        <div class="st-kpi"><dt>Stations heard, 24 h</dt><dd id="k-heard">—</dd></div>
+        <div class="st-kpi"><dt>Lines relayed</dt><dd id="k-fwd">—</dd></div>
+        <div class="st-kpi"><dt>Hub up for</dt><dd id="k-up">—<small id="k-since"></small></dd></div>
+      </dl>
+
+      <section class="st-chart" aria-labelledby="hist-h">
+        <h2 id="hist-h">Stations reporting, last 24 hours</h2>
+        <p class="st-sum">Different stations that reported to the hub in each half hour, with the radio and relay events seen below. Times are UTC.</p>
+        <div class="st-frame" id="hist-chart"><p class="st-empty">Loading the last 24 hours…</p></div>
+        <p class="st-key"><span><i class="k-stn"></i>stations reporting</span><span><i class="k-evt"></i>events (tx, rx, relay)</span></p>
+        <p class="st-note" id="hist-note"></p>
+      </section>
+
+      <section class="st-chart" aria-labelledby="check-h">
+        <h2 id="check-h">Health checks, this visit</h2>
+        <p class="st-sum" id="check-sum">waiting for the first check</p>
+        <div class="st-frame" id="check-chart"></div>
+        <p class="st-note">One check every 15 seconds while this page is open. The hub keeps no uptime history, so this graph starts empty each time you open the page. A red marker is a check that failed.</p>
+      </section>
+
+      <p class="st-foot">Where stations are: the <a href="/map.html">live map</a>. Version <span id="k-ver">—</span>. Running your own hub: <a href="/docs/deploy.html">deploy the hub</a>. The data behind this page: <a href="/docs/api.html">public API</a>.</p>
     </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
   </div>
   <script src="/copy.js?v=1"></script>
-  <script src="/shell.js?v=15"></script>
-  <script>
-    const API = window.WCR.API;
-    function kv(obj) {
-      if (obj == null) return "—";
-      if (typeof obj !== "object") return String(obj);
-      return '<div class="kv">' + Object.entries(obj).map(([k, v]) =>
-        `<span>${k}</span><b>${typeof v === "object" ? JSON.stringify(v) : v}</b>`
-      ).join("") + "</div>";
-    }
-    Promise.all([
-      fetch(API + "/api/v1/stats").then(r => r.json()),
-      fetch(API + "/api/v1/hubs").then(r => r.json()),
-      fetch(API + "/healthz").then(r => r.text()),
-      fetch(API + "/api/v1/bands").then(r => r.json()).catch(() => ({ bands: [] })),
-    ]).then(([s, h, z, b]) => {
-      document.getElementById("n-health").textContent = z.trim();
-      document.getElementById("health-panel").innerHTML = kv({ health: z.trim(), api: API.replace(/^https?:\/\//, "") });
-      document.getElementById("stats-panel").innerHTML = kv(s);
-      const hubs = (h.hubs || [h]);
-      document.getElementById("hubs-panel").innerHTML = hubs.map(x => kv(x)).join("");
-      const bands = b.bands || hubs[0] && hubs[0].bands || [];
-      document.getElementById("bands-panel").innerHTML = bands.length
-        ? bands.map(x => kv(x)).join("")
-        : "no RF bands reported yet";
-    }).catch(e => {
-      document.getElementById("health-panel").textContent = String(e);
-      document.getElementById("n-health").textContent = "down";
-    });
-  </script>
+  <script src="/shell.js?v=16"></script>
+  <script src="/status.js?v=1"></script>
 </body>
 </html>

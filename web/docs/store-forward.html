@@ -23,8 +23,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/docs.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
+  <link rel="stylesheet" href="/docs.css?v=8" />
   <link rel="stylesheet" href="/docs/store-forward.css?v=1" />
 </head>
 <body class="page-doc">
@@ -35,11 +35,9 @@
     <nav aria-label="Main">
       <a href="/why.html">why</a>
       <a href="/docs/vara.html">vs VARA</a>
-      <a href="/guides.html">guides</a>
       <a href="/guides/band.html">plan</a>
       <a href="/map.html">map</a>
       <a href="/docs.html">docs</a>
-      <a href="/status.html">hub</a>
       <a href="/changelog.html">changelog</a>
       <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
       <a class="nav-cta" href="/downloads.html">download</a>
@@ -51,7 +49,7 @@
   </header>
   <div class="page-wrap">
     <main class="page-panel">
-      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#signals-and-modes">Signals and modes</a> › <span aria-current="page">Store and forward</span></p>
+      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#reference">Reference</a> › <a href="/docs.html#how-it-works">How it works</a> › <span aria-current="page">Store and forward</span></p>
       <h1><span class="who">weechat-radio</span><span class="sym">:$</span> Store and forward</h1>
       <p class="lead">A message does not need a live path from you to the other station. Each step keeps a copy and passes it on when the next step can take it: your own station, the stations in between, the hub, and for email the gateway and the hub mailbox.</p>
 
@@ -417,15 +415,7 @@
 
       <section class="article-section" aria-labelledby="marksH">
         <h2 id="marksH">What the marks on your line mean</h2>
-        <dl class="mark-list">
-          <div><dt><code>[..]</code></dt><dd>Waiting to go out.</dd></div>
-          <div><dt><code>[tx]</code></dt><dd>Sent on the air or to the hub. Retries run until a receipt.</dd></div>
-          <div><dt><code>[rl]</code></dt><dd>You heard a station carry it on. Not a receipt.</dd></div>
-          <div><dt><code>[gw]</code></dt><dd>A gateway handed it to the hub. Not a receipt.</dd></div>
-          <div><dt><code>[ok]</code></dt><dd>Delivered: a receipt came back.</dd></div>
-          <div><dt><code>[all]</code></dt><dd>Every member of a closed group sent a receipt.</dd></div>
-          <div><dt><code>[no]</code></dt><dd>Nobody answered in time, or the send was refused.</dd></div>
-        </dl>
+        <p>Each stop above shows up as a mark on your line: <code>[tx]</code> when it is sent, <code>[rl]</code> when you hear a station carry it on, <code>[gw]</code> when a gateway hands it to the hub, <code>[ok]</code> when a receipt comes back, <code>[no]</code> when nobody answered. All of them are on <a href="/docs/marks.html">marks and chat commands</a>.</p>
       </section>
 
       <section class="article-section" aria-labelledby="notH">
@@ -440,10 +430,24 @@
 
       <p class="next">Relays on one frequency: <a href="/docs/hops.html">hops</a>. Retries on a hard band: <a href="/docs/weak.html">weak signals</a>. Mail in detail: <a href="/docs/email.html">email</a>.</p>
     </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
   </div>
   <script src="/copy.js?v=1"></script>
-  <script src="/shell.js?v=15"></script>
-  <script src="/articles.js?v=12"></script>
+  <script src="/shell.js?v=16"></script>
+  <script src="/articles.js?v=13"></script>
   <script src="/live-dgm.js?v=3"></script>
 </body>
 </html>

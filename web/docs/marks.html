@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07070a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Marks and chat commands | WeeChat Radio</title>
+  <meta name="description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="WeeChat Radio" />
+  <meta property="og:title" content="Marks and chat commands | WeeChat Radio" />
+  <meta property="og:description" content="Live messaging chat powered by radio. HF, VHF, UHF and handhelds via VOX. Non-ham operators can get involved with just an internet connection." />
+  <meta property="og:url" content="https://weechatradio.com/docs/marks.html" />
+  <meta property="og:image" content="https://weechatradio.com/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="WeeChat Radio. Live messaging chat powered by radio." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://weechatradio.com/og.png" />
+  <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
+  <link rel="stylesheet" href="/docs.css?v=8" />
+</head>
+<body class="page-doc">
+  <div id="scan"></div>
+  <div id="boot_screen" hidden><pre id="boot_log"></pre></div>
+  <header class="topbar">
+    <div class="prompt"><span class="who">weechat-radio</span><span class="sym">:$</span></div>
+    <nav aria-label="Main">
+      <a href="/why.html">why</a>
+      <a href="/docs/vara.html">vs VARA</a>
+      <a href="/guides/band.html">plan</a>
+      <a href="/map.html">map</a>
+      <a href="/docs.html">docs</a>
+      <a href="/changelog.html">changelog</a>
+      <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
+      <a class="nav-cta" href="/downloads.html">download</a>
+    </nav>
+    <div class="clock-mod">
+      <div id="clock-utc">UTC --:--:--</div>
+      <div class="sub" id="clock-local">LCL --:--</div>
+    </div>
+  </header>
+  <div class="page-wrap">
+    <main class="page-panel">
+      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#reference">Reference</a> › <a href="/docs.html#features">Features</a> › <span aria-current="page">Marks and chat commands</span></p>
+      <h1><span class="who">weechat-radio</span><span class="sym">:$</span> Marks and chat commands</h1>
+      <p class="lead">What <code>[tx]</code>, <code>[ok]</code> and the other marks mean, and the chat commands for a signal report, a small file and the weather.</p>
+
+      <section class="article-section article-section--first" aria-labelledby="marksH">
+        <h2 id="marksH">Marks on your line</h2>
+        <p class="section-lead">After you send, a mark appears on your own line in live chat. They only move forward.</p>
+        <dl class="mark-list">
+          <div><dt><code>[..]</code></dt><dd>waiting to go out</dd></div>
+          <div><dt><code>[tx]</code></dt><dd>sent</dd></div>
+          <div><dt><code>[rl]</code></dt><dd>you heard your own frame come back (echo or a relay, not a receipt). A noisy path can skip this. In <code>radio</code> mode this is as far as the frame goes.</dd></div>
+          <div><dt><code>[gw]</code></dt><dd>a gateway accepted the frame onto the hub. Not an acknowledgement. Retries continue.</dd></div>
+          <div><dt><code>[ok]</code></dt><dd>delivered. A direct message and <code>#bulletin</code> stop here. <code>#bulletin</code> has no member list, so it never shows <code>[all]</code>.</dd></div>
+          <div><dt><code>[all]</code></dt><dd>every member of a closed group acknowledged</dd></div>
+          <div><dt><code>[no]</code></dt><dd>refused, or the last copy waited out two more intervals with no acknowledgement. A line a relay was heard carrying stays <code>[rl]</code> until its receipt or it is an hour old.</dd></div>
+          <div><dt><code>[xN]</code></dt><dd>how many times the line was keyed, until <code>[rl]</code>, <code>[gw]</code>, or <code>[ok]</code>. <code>[x1]</code> is the first send. With 3 retries the last copy is <code>[x4]</code>, then two more waits before <code>[no]</code>.</dd></div>
+        </dl>
+        <p>In the desktop app, the <strong>key</strong> button above the chat lists these marks, and hovering a mark explains it. A line that reached you by radio also shows the SNR it was decoded at, for example <code>-4 dB</code>. <code>/snr off</code> hides it.</p>
+        <p>How a mark moves from one to the next, as a diagram: <a href="/docs/protocol.html#delivery-marks">wire protocol › delivery marks</a>. Where a line waits between marks: <a href="/docs/store-forward.html">store and forward</a>. Each mail has its own status chips: <a href="/docs/email.html">email</a>.</p>
+      </section>
+
+      <section class="article-section" aria-labelledby="reportsH">
+        <h2 id="reportsH">Chat commands: signal reports, files and weather</h2>
+        <ul>
+          <li><code>/report CALL</code> asks that station for a signal report. A station on v0.1.109 or later answers on its own with the SNR it heard you at, at most once every 5 minutes per callsign. <code>/report auto off</code> stops yours answering. The request and the answer are private, so look in the CALL tab. <code>/report</code> is the radio signal; <code>/wx</code> is the weather.</li>
+          <li><code>/file CALL path</code> (or <code>/file path</code> in a private tab) sends a small file, up to 4 KB, to one station. Direct messages only, on <code>vhf-fm</code> or <code>afsk-1200</code>: about 30 s on <code>vhf-fm</code>, 1.5 min on <code>afsk-1200</code>. <code>[ok]</code> on the file line means the whole file arrived. In the desktop app, drag the file onto the window; on the Pi page, use the File button. A file goes with the chat, so it is sealed when that chat’s padlock is closed (<a href="/docs/encryption.html">encryption</a>). Both stations need v1.0.17 or later.</li>
+          <li><code>/wx</code> shows the weather for your grid square. <code>/wx CALL</code> sends it to CALL. It comes from Open-Meteo, so your station needs internet. The station receiving it does not.</li>
+        </ul>
+      </section>
+
+      <p class="next">First time here? <a href="/guides/start.html">5-minute start</a>. Why a line gets no <code>[ok]</code>: <a href="/guides/troubleshooting.html">troubleshooting</a> and <a href="/docs/weak.html">weak signals</a>.</p>
+    </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
+  </div>
+  <script src="/copy.js?v=1"></script>
+  <script src="/shell.js?v=16"></script>
+  <script src="/articles.js?v=13"></script>
+</body>
+</html>

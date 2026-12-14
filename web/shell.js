@@ -70,9 +70,8 @@
   function navSection(path) {
     const list = global.WCR.articles;
     const art = list && list.ARTICLES.find((a) => a.href === path || a.href === `${path}.html`);
-    if (art) return `/${list.category(art.cat).index}.html`;
-    if (path.startsWith("/guides/")) return "/guides.html";
-    if (path.startsWith("/docs/")) return "/docs.html";
+    if (art) return "/docs.html";
+    if (path.startsWith("/guides/") || path.startsWith("/docs/")) return "/docs.html";
     return null;
   }
 

@@ -1,0 +1,98 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Hub status page (status.html). Loaded after styles.css. */
+
+.status-page .lead { max-width: 46rem; }
+
+.st-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 22px 0 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+}
+.st-led {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dim);
+  box-shadow: 0 0 0 3px rgba(133, 126, 147, 0.2);
+}
+.st-hero[data-state="operational"] { border-color: rgba(57, 255, 20, 0.4); }
+.st-hero[data-state="operational"] .st-led { background: var(--mode-internet-radio); box-shadow: 0 0 10px rgba(57, 255, 20, 0.6); }
+.st-hero[data-state="degraded"] { border-color: rgba(255, 191, 0, 0.5); }
+.st-hero[data-state="degraded"] .st-led { background: var(--mode-radio); box-shadow: 0 0 10px rgba(255, 191, 0, 0.6); }
+.st-hero[data-state="down"] { border-color: rgba(255, 59, 107, 0.6); }
+.st-hero[data-state="down"] .st-led { background: var(--emergency); box-shadow: 0 0 10px rgba(255, 59, 107, 0.6); }
+@media (prefers-reduced-motion: no-preference) {
+  .st-hero[data-state="operational"] .st-led { animation: stPulse 2.4s ease-in-out infinite; }
+}
+@keyframes stPulse { 50% { box-shadow: 0 0 0 3px rgba(57, 255, 20, 0.15); } }
+.st-state { font-size: 22px; color: var(--fg); line-height: 1.2; }
+.st-detail { margin-top: 2px; font-size: 13px; color: var(--dim); min-height: 1.2em; }
+
+.st-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 12px 0 0;
+}
+.st-kpi {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  min-width: 0;
+}
+.st-kpi dt { font-size: 11px; color: var(--dim); }
+.st-kpi dd { margin: 2px 0 0; font-size: 22px; line-height: 1.2; color: var(--accent); font-variant-numeric: tabular-nums; }
+.st-kpi dd small { display: block; margin-top: 2px; font-size: 11px; color: var(--dim); min-height: 1.3em; }
+
+.st-chart { margin: 30px 0 0; }
+.st-chart h2 { margin: 0 0 2px; }
+.st-chart .st-sum { margin: 0 0 10px; font-size: 13px; color: var(--dim); }
+.st-frame {
+  position: relative;
+  padding: 10px 6px 4px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+}
+.st-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.st-grid { stroke: rgba(125, 155, 255, 0.14); stroke-width: 1; }
+.st-tick { stroke: var(--dim); stroke-width: 1; }
+.st-ylab, .st-xlab, .st-cap { fill: var(--dim); font-size: 10px; font-family: var(--font-mono); }
+.st-area { fill: rgba(125, 155, 255, 0.18); }
+.st-line { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
+.st-line--ok { stroke: var(--mode-internet-radio); }
+.st-bar { fill: var(--orange); opacity: 0.85; }
+.st-dot { fill: var(--mode-internet-radio); }
+.st-fail line { stroke: rgba(255, 59, 107, 0.45); stroke-width: 1; stroke-dasharray: 3 3; }
+.st-fail circle { fill: var(--emergency); }
+.st-hit { fill: transparent; }
+.st-hit.on { fill: rgba(125, 155, 255, 0.12); }
+.st-tip {
+  position: absolute;
+  z-index: 3;
+  max-width: 250px;
+  padding: 5px 8px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--fg);
+  pointer-events: none;
+}
+.st-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12px; color: var(--dim); }
+.st-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.st-key .k-stn { background: rgba(125, 155, 255, 0.5); border: 1px solid var(--accent); }
+.st-key .k-evt { background: var(--orange); }
+.st-note { margin: 8px 0 0; font-size: 12px; color: var(--dim); max-width: 46rem; }
+.st-empty { padding: 28px 12px; font-size: 13px; color: var(--dim); text-align: center; }
+.st-foot { margin: 28px 0 0; font-size: 13px; color: var(--dim); }
+
+@media (max-width: 700px) {
+  .st-kpis { grid-template-columns: repeat(2, 1fr); }
+  .st-state { font-size: 19px; }
+  .st-hero { padding: 12px 14px; gap: 14px; }
+  .st-ylab, .st-xlab, .st-cap { font-size: 12px; }
+}

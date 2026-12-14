@@ -23,8 +23,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/docs.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
+  <link rel="stylesheet" href="/docs.css?v=8" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -34,11 +34,9 @@
     <nav aria-label="Main">
       <a href="/why.html">why</a>
       <a href="/docs/vara.html">vs VARA</a>
-      <a href="/guides.html">guides</a>
       <a href="/guides/band.html">plan</a>
       <a href="/map.html">map</a>
       <a href="/docs.html">docs</a>
-      <a href="/status.html">hub</a>
       <a href="/changelog.html">changelog</a>
       <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
       <a class="nav-cta" href="/downloads.html">download</a>
@@ -58,7 +56,7 @@
 
   <div class="page-wrap">
     <main class="page-panel">
-      <p class="crumb"><a href="/guides.html">guides</a> › <a href="/guides.html#get-started">Get started</a> › <span aria-current="page">5-minute start</span></p>
+      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#guides">Guides</a> › <a href="/docs.html#get-started">Get started</a> › <span aria-current="page">5-minute start</span></p>
       <h1><span class="who">weechat-radio</span><span class="sym">:$</span> 5-minute start</h1>
       <p class="lead">You will install a small program called <code>wcr</code>, give it a name, and send a chat line. You do not need a radio for this.</p>
 
@@ -172,36 +170,15 @@
         </ol>
 
         <div class="note">
-          <p>To update, click the version at the bottom left of the app (on a Pi, the web page’s <strong>Software</strong> card) and press <strong>Update</strong>. It waits for the radio to go quiet, restarts on the new version and shows it; a version that does not start is rolled back. <code>wcr update</code> in a terminal does the same.</p>
+          <p>Keeping it running in the background, updating, and each system’s details are on <a href="/guides/install.html">install on your computer</a>.</p>
         </div>
       </section>
 
       <div class="ok">
         <h2>How you know it worked</h2>
         <p>The bar at the bottom of the window shows your callsign.</p>
-        <p>After you send, a mark appears on the line:</p>
-        <dl class="mark-list">
-          <div><dt><code>[..]</code></dt><dd>waiting to go out</dd></div>
-          <div><dt><code>[tx]</code></dt><dd>sent</dd></div>
-          <div><dt><code>[rl]</code></dt><dd>you heard your own frame come back (echo or a relay, not a receipt). A noisy path can skip this. In <code>radio</code> mode this is as far as the frame goes.</dd></div>
-          <div><dt><code>[gw]</code></dt><dd>a gateway accepted the frame onto the hub. Not an acknowledgement. Retries continue.</dd></div>
-          <div><dt><code>[ok]</code></dt><dd>delivered. A direct message and <code>#bulletin</code> stop here. <code>#bulletin</code> has no member list, so it never shows <code>[all]</code>.</dd></div>
-          <div><dt><code>[all]</code></dt><dd>every member of a closed group acknowledged</dd></div>
-          <div><dt><code>[no]</code></dt><dd>refused, or the last copy waited out two more intervals with no acknowledgement. A line a relay was heard carrying stays <code>[rl]</code> until its receipt or it is an hour old.</dd></div>
-          <div><dt><code>[xN]</code></dt><dd>how many times the line was keyed, until <code>[rl]</code>, <code>[gw]</code>, or <code>[ok]</code>. <code>[x1]</code> is the first send. With 3 retries the last copy is <code>[x4]</code>, then two more waits before <code>[no]</code>.</dd></div>
-        </dl>
-        <p>In the desktop app, the <strong>key</strong> button above the chat lists these marks, and hovering a mark explains it. A line that reached you by radio also shows the SNR it was decoded at, for example <code>-4 dB</code>. <code>/snr off</code> hides it.</p>
-        <p>The diagram is on the <a href="/docs/protocol.html#delivery-marks">wire protocol</a> page, under delivery marks.</p>
+        <p>After you send, a mark appears on the line: <code>[tx]</code> when it is sent, then <code>[ok]</code> when the other station has received it. The other marks (<code>[rl]</code>, <code>[gw]</code>, <code>[all]</code>, <code>[no]</code>, <code>[xN]</code>) and the chat commands such as <code>/report</code>, <code>/file</code> and <code>/wx</code> are on <a href="/docs/marks.html">marks and chat commands</a>.</p>
       </div>
-
-      <section class="article-section" aria-labelledby="reportsH">
-        <h2 id="reportsH">Signal reports and weather</h2>
-        <ul>
-          <li><code>/report CALL</code> asks that station for a signal report. A station on v0.1.109 or later answers on its own with the SNR it heard you at, at most once every 5 minutes per callsign. <code>/report auto off</code> stops yours answering. The request and the answer are private, so look in the CALL tab. <code>/report</code> is the radio signal; <code>/wx</code> is the weather.</li>
-          <li><code>/file CALL path</code> (or <code>/file path</code> in a private tab) sends a small file, up to 4 KB, to one station. Direct messages only, on <code>vhf-fm</code> or <code>afsk-1200</code>: about 30 s on <code>vhf-fm</code>, 1.5 min on <code>afsk-1200</code>. <code>[ok]</code> on the file line means the whole file arrived. In the desktop app, drag the file onto the window; on the Pi page, use the File button. Files are sent as they are, never encrypted. Both stations need v1.0.17 or later.</li>
-          <li><code>/wx</code> shows the weather for your grid square. <code>/wx CALL</code> sends it to CALL. It comes from Open-Meteo, so your station needs internet. The station receiving it does not.</li>
-        </ul>
-      </section>
 
       <section class="article-section" aria-labelledby="wordsH">
         <h2 id="wordsH">Words you will see</h2>
@@ -223,11 +200,25 @@
         <p>The window uses the same indigo / orange look as this site. Change it later with <code>/radio theme hacker</code> or <code>/radio theme terminal</code>.</p>
       </section>
 
-      <p class="next">Have a radio? <a href="/guides/radio.html">Pick a radio path</a>. More detail for <a href="/guides/windows.html">Windows</a>, <a href="/guides/macos.html">macOS</a>, or <a href="/guides/linux.html">Linux</a>.</p>
+      <p class="next">Have a radio? <a href="/guides/radio.html">Pick a radio path</a>. More detail for <a href="/guides/install.html#windows">Windows</a>, <a href="/guides/install.html#macos">macOS</a>, or <a href="/guides/install.html#linux">Linux</a>.</p>
     </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
   </div>
   <script src="/copy.js?v=1"></script>
-  <script src="/shell.js?v=15"></script>
-  <script src="/articles.js?v=12"></script>
+  <script src="/shell.js?v=16"></script>
+  <script src="/articles.js?v=13"></script>
 </body>
 </html>
