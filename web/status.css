@@ -96,3 +96,4 @@
   .st-hero { padding: 12px 14px; gap: 14px; }
   .st-ylab, .st-xlab, .st-cap { font-size: 12px; }
 }
+.st-kpi dd > span { display: block; }
