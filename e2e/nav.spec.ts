@@ -1,16 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-// #177: one top bar, in one order, on every page. The markup is copied into
+// #177: one top bar, in one order, on every page. Guides and docs are one
+// "docs" item now, and the hub status page is linked from the footer. The markup is copied into
 // each page (so it works without JS); this keeps the copies the same.
 
 const NAV = [
   ["why", "/why.html"],
   ["vs VARA", "/docs/vara.html"],
-  ["guides", "/guides.html"],
   ["plan", "/guides/band.html"],
   ["map", "/map.html"],
   ["docs", "/docs.html"],
-  ["hub", "/status.html"],
   ["changelog", "/changelog.html"],
   ["github", "https://github.com/thaum-labs/weechat-radio"],
   ["download", "/downloads.html"],
@@ -23,9 +22,9 @@ const PAGES: [string, string | null][] = [
   ["/docs/vara.html", "vs VARA"],
   ["/map.html", "map"],
   ["/downloads.html", "download"],
-  ["/status.html", "hub"],
+  // The hub status page is linked from the footer, not the top bar.
+  ["/status.html", null],
   ["/changelog.html", "changelog"],
-  ["/guides.html", "guides"],
   ["/docs.html", "docs"],
   ["/guides/band.html", "plan"],
   ["/docs/api.html", "docs"],
@@ -40,27 +39,25 @@ const PAGES: [string, string | null][] = [
   ["/docs/protocol.html", "docs"],
   ["/docs/scenarios.html", "docs"],
   ["/docs/store-forward.html", "docs"],
-  ["/docs/try.html", "guides"],
+  ["/guides/try.html", "docs"],
+  ["/guides/install.html", "docs"],
+  ["/docs/marks.html", "docs"],
   ["/docs/weak.html", "docs"],
-  // Docs pages that live in Guides › Plan a contact mark guides, like their breadcrumb.
-  ["/docs/calling.html", "guides"],
-  ["/docs/band-plan.html", "guides"],
-  ["/guides/antennas-hf.html", "guides"],
-  ["/guides/antennas-vhf.html", "guides"],
-  ["/guides/handheld.html", "guides"],
-  ["/guides/hf.html", "guides"],
-  ["/guides/linux.html", "guides"],
-  ["/guides/macos.html", "guides"],
-  ["/guides/pi.html", "guides"],
-  ["/guides/radio.html", "guides"],
-  ["/guides/radios.html", "guides"],
-  ["/guides/range.html", "guides"],
-  ["/guides/start.html", "guides"],
-  ["/guides/troubleshooting.html", "guides"],
-  ["/guides/vox.html", "guides"],
-  ["/guides/vr-n76.html", "guides"],
-  ["/guides/weechat.html", "guides"],
-  ["/guides/windows.html", "guides"],
+  ["/docs/calling.html", "docs"],
+  ["/docs/band-plan.html", "docs"],
+  ["/guides/antennas-hf.html", "docs"],
+  ["/guides/antennas-vhf.html", "docs"],
+  ["/guides/handheld.html", "docs"],
+  ["/guides/hf.html", "docs"],
+  ["/guides/pi.html", "docs"],
+  ["/guides/radio.html", "docs"],
+  ["/guides/radios.html", "docs"],
+  ["/guides/range.html", "docs"],
+  ["/guides/start.html", "docs"],
+  ["/guides/troubleshooting.html", "docs"],
+  ["/guides/vox.html", "docs"],
+  ["/guides/vr-n76.html", "docs"],
+  ["/guides/weechat.html", "docs"],
 ];
 
 test("every page has the same top bar, with one current item", async ({ page }) => {
@@ -90,7 +87,7 @@ test("the top bar fits one line at 1280 and download stands out", async ({ page 
   await expect(page.getByRole("link", { name: "WeeChat Radio on GitHub" })).toHaveCount(1);
 });
 
-for (const path of ["/", "/guides.html"]) {
+for (const path of ["/", "/docs.html"]) {
   test(`the phone menu on ${path} lists the same items, download last`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(path);
@@ -122,20 +119,20 @@ test("the map top bar stays one line at 961 to 999 px", async ({ page }) => {
 // #185: the open menu fills the screen, so a tap on its empty space closes it.
 test("a tap on the empty part of the phone menu closes it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/guides.html");
+  await page.goto("/docs.html");
   await page.locator(".nav-toggle").click();
   const links = page.locator("header.topbar nav a");
   await expect(links.first()).toBeVisible();
   const nav = (await page.locator("header.topbar nav").boundingBox())!;
   await page.mouse.click(nav.x + nav.width / 2, nav.y + nav.height - 20);
   await expect(links.first()).toBeHidden();
-  await expect(page).toHaveURL(/\/guides(\.html)?$/);
+  await expect(page).toHaveURL(/\/docs(\.html)?$/);
 });
 
 // #189: keyboard focus moves into the open phone menu and stays there.
 test("the phone menu takes keyboard focus while it is open", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/guides.html");
+  await page.goto("/docs.html");
   const toggle = page.locator(".nav-toggle");
   await toggle.focus();
   await page.keyboard.press("Enter");
@@ -156,3 +153,28 @@ test("the phone menu takes keyboard focus while it is open", async ({ page }) =>
   await expect(page.locator("header.topbar nav a").first()).toBeHidden();
   await expect(toggle).toBeFocused();
 });
+
+// The hub status link lives in the footer on every page.
+test("every page has the hub status link in its footer", async ({ page }) => {
+  await page.route(/unpkg|arcgisonline|cartocdn|7380|7373|open-meteo|kc2g|github\.com\/repos/, (r) => r.abort());
+  for (const [path] of PAGES) {
+    await page.goto(path);
+    const link = page.locator('footer a[href="/status.html"]');
+    await expect(link, path).toHaveCount(1);
+    await expect(page.locator('header.topbar nav a[href="/status.html"]'), path).toHaveCount(0);
+  }
+});
+
+// Old guide URLs still work: they redirect to the new page.
+for (const [from, to] of [
+  ["/guides.html", /\/docs\.html#guides$/],
+  ["/guides/windows.html", /\/guides\/install\.html#windows$/],
+  ["/guides/macos.html", /\/guides\/install\.html#macos$/],
+  ["/guides/linux.html", /\/guides\/install\.html#linux$/],
+  ["/docs/try.html", /\/guides\/try\.html$/],
+] as [string, RegExp][]) {
+  test(from + " redirects to its new home", async ({ page }) => {
+    await page.goto(from);
+    await expect(page).toHaveURL(to);
+  });
+}

@@ -29,8 +29,8 @@
     // guides: Get started
     { href: "/guides/start.html", cat: "get-started", title: "5-minute start", desc: "Install, pick a name, send a test chat. No radio needed.", keywords: "begin first install quick" },
     { href: "/guides/try.html", cat: "get-started", title: "Try it with two computers", desc: "No radio, or two cheap walkie-talkies. Hear a message travel as sound.", keywords: "speaker microphone test demo new" },
-    { href: "/guides/install.html", cat: "get-started", title: "Install on your computer", desc: "Windows, macOS or Linux: one install line, then setup, the window, the background service and updates.", keywords: "install windows pc powershell macos mac apple homebrew linux ubuntu debian usb permission service update path" },
-    { href: "/guides/troubleshooting.html", cat: "get-started", title: "Troubleshooting", desc: "Administrator PowerShell, a slow install, a window that will not open, and a PC clock that is off.", keywords: "help error problem stuck fix clock" },
+    { href: "/guides/install.html", cat: "get-started", title: "Install on your computer", desc: "Windows, macOS or Linux: one install line, then setup, the window and updates.", keywords: "install windows pc powershell macos mac apple homebrew linux ubuntu debian usb permission service update path" },
+    { href: "/guides/troubleshooting.html", cat: "get-started", title: "Troubleshooting", desc: "Admin PowerShell, a slow install, a window that will not open, or a PC clock that is off.", keywords: "help error problem stuck fix clock" },
     // guides: Other ways to run it
     { href: "/guides/pi.html", cat: "install", title: "Raspberry Pi gateway", desc: "An always-on gateway on a Pi and a Digirig: email and the internet for Radio+ stations.", keywords: "raspberry pi gateway digirig headless server web browser always-on" },
     { href: "/guides/weechat.html", cat: "install", title: "WeeChat", desc: "Use the WeeChat program instead of the built-in window.", keywords: "irc client terminal" },
@@ -49,7 +49,7 @@
     // reference: How it works
     { href: "/docs/scenarios.html", cat: "how-it-works", title: "Common setups", desc: "Five everyday setups, animated, from a walkie-talkie to email over radio.", keywords: "scenarios examples gateway animated" },
     { href: "/docs/modes.html", cat: "how-it-works", title: "Modes", desc: "What each mode is for: internet, radio, radio-plus and the rest.", keywords: "internet radio radio-plus gateway map telemetry tower" },
-    { href: "/docs/bridging.html", cat: "how-it-works", title: "Cross-frequency chat", desc: "Same dial on RF. Different bands via a gateway and the hub, and what a gateway puts on the air.", keywords: "bridging gateway hub band rf_egress third_party" },
+    { href: "/docs/bridging.html", cat: "how-it-works", title: "Cross-frequency chat", desc: "Same dial on RF. Different bands via a gateway and the hub; what a gateway puts on air.", keywords: "bridging gateway hub band rf_egress third_party" },
     { href: "/docs/mixed-band.html", cat: "how-it-works", title: "One group: PMR, CB, 2m, and internet", desc: "How PMR446, CB, 2m and a laptop share one channel through the hub.", keywords: "mixed band pmr446 cb 2m group hub" },
     { href: "/docs/hops.html", cat: "how-it-works", title: "Hops", desc: "One dial, a group that is not all in range: stations relay for each other.", keywords: "relay repeat range mesh" },
     { href: "/docs/store-forward.html", cat: "how-it-works", title: "Store and forward", desc: "Where a message waits when the other station is not there yet, and for how long.", keywords: "store-and-forward store forward offline queue outbox waiting held retry relay receipt ack delivery later missed asleep" },
