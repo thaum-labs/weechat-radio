@@ -23,7 +23,7 @@
   <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
   <link rel="stylesheet" href="/downloads.css?v=4" />
 </head>
 <body class="page-doc">
@@ -34,11 +34,9 @@
     <nav aria-label="Main">
       <a href="/why.html">why</a>
       <a href="/docs/vara.html">vs VARA</a>
-      <a href="/guides.html">guides</a>
       <a href="/guides/band.html">plan</a>
       <a href="/map.html">map</a>
       <a href="/docs.html">docs</a>
-      <a href="/status.html">hub</a>
       <a href="/changelog.html">changelog</a>
       <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
       <a class="nav-cta" href="/downloads.html">download</a>
@@ -70,7 +68,7 @@
           <li>Leave that window open. After the program downloads, WeeChat installs through Cygwin. The window prints <code>waiting for WeeChat...</code> and can sit for several minutes, sometimes nearer 20. It is finished when it prints the next step.</li>
           <li>Open the <strong>WeeChat Radio</strong> shortcut the installer puts on the Start menu and desktop. It starts the station and chat. If you run <code>wcr setup</code> yourself, open a new PowerShell window first.</li>
         </ol>
-        <p class="dl-more">More help: <a href="/guides/windows.html">Windows guide</a></p>
+        <p class="dl-more">More help: <a href="/guides/install.html#windows">Windows guide</a></p>
       </section>
 
       <section class="dl-card" id="linux-macos" aria-labelledby="unix-h">
@@ -86,7 +84,7 @@ wcr gui</pre>
           </li>
         </ol>
         <p class="dl-note">If the shell says <code>wcr: command not found</code>, run <code>export PATH="$HOME/.local/bin:$PATH"</code> and add that line to your shell profile.</p>
-        <p class="dl-more">More help: <a href="/guides/macos.html">macOS guide</a> · <a href="/guides/linux.html">Linux guide</a></p>
+        <p class="dl-more">More help: <a href="/guides/install.html#macos">macOS guide</a> · <a href="/guides/install.html#linux">Linux guide</a></p>
       </section>
 
       <section class="dl-card" id="pi" aria-labelledby="pi-h">
@@ -313,11 +311,25 @@ wcr gui</pre>
         <li>WeeChat (the separate IRC client) is optional. See the <a href="/guides/weechat.html">WeeChat guide</a> if you want that client later.</li>
         <li>No account and no analytics. What your station sends and the hub keeps is on the <a href="/privacy.html">privacy</a> page.</li>
       </ul>
-      <p class="next">Next: <a href="/guides/start.html">5-minute start</a> · <a href="#screenshots">Screenshots</a> · <a href="#android">Android (beta)</a> · <a href="/guides/windows.html">Windows</a> · <a href="/guides/macos.html">macOS</a> · <a href="/guides/linux.html">Linux</a> · <a href="/guides/pi.html">Raspberry Pi</a> · <a href="/guides/troubleshooting.html">Troubleshooting</a></p>
+      <p class="next">Next: <a href="/guides/start.html">5-minute start</a> · <a href="#screenshots">Screenshots</a> · <a href="#android">Android (beta)</a> · <a href="/guides/install.html#windows">Windows</a> · <a href="/guides/install.html#macos">macOS</a> · <a href="/guides/install.html#linux">Linux</a> · <a href="/guides/pi.html">Raspberry Pi</a> · <a href="/guides/troubleshooting.html">Troubleshooting</a></p>
     </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
   </div>
   <script src="/copy.js?v=1"></script>
   <script src="/downloads.js?v=2"></script>
-  <script src="/shell.js?v=15"></script>
+  <script src="/shell.js?v=16"></script>
 </body>
 </html>

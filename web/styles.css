@@ -2369,3 +2369,53 @@ tr.cmp-wcr-vhf td:first-child { color: var(--accent); }
   .band-hop-chip { display: none; }
 }
 .band-profile svg.pf-sky text { paint-order: stroke; stroke: #07070a; stroke-width: 3px; }
+
+
+/* Site footer: on every page, so the links that are not in the top bar (hub status, privacy) are one scroll away. */
+.page-wrap { flex-direction: column; align-items: center; justify-content: flex-start; }
+.page-wrap > .page-panel { flex: none; margin-bottom: 48px; }
+.site-footer {
+  flex: none;
+  width: min(92vw, 800px);
+  margin-top: auto;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--dim);
+}
+.site-footer__nav { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0 0 6px; }
+.site-footer__nav a { padding: 6px 0; color: var(--dim); text-decoration: none; }
+.site-footer__nav a:hover, .site-footer__nav a:focus-visible { color: var(--orange); }
+.site-footer__text { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dim); opacity: 0.8; }
+@media (max-width: 900px), (max-height: 560px) {
+  .page-wrap > .page-panel { margin-bottom: 32px; }
+  .site-footer { width: 100%; max-width: 800px; }
+  .site-footer__nav a { padding: 10px 0; }
+}
+
+/* The map and the path planner fill the window, so their footer is one thin bar under the workspace. */
+.site-footer--bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: auto;
+  height: 30px;
+  margin: 0;
+  padding: 0 14px;
+  position: relative;
+  z-index: 12;
+  background: rgba(7, 7, 10, 0.92);
+}
+.site-footer--bar .site-footer__nav { flex-wrap: nowrap; margin: 0; white-space: nowrap; overflow: hidden; }
+.site-footer--bar .site-footer__nav a { padding: 0; }
+.site-footer--bar .site-footer__text { display: none; }
+body.page-map .workspace { height: calc(100% - 48px - 30px); }
+body.page-map .band-workspace { height: calc(100% - var(--topbar-h, 48px) - 30px); }
+@media (max-width: 900px), (max-height: 560px) {
+  body.page-map .workspace { height: auto; }
+  body.page-map .band-workspace { height: auto; }
+  .site-footer--bar { height: auto; min-height: 30px; padding: 4px 14px calc(4px + env(safe-area-inset-bottom)); }
+  .site-footer--bar .site-footer__nav { flex-wrap: wrap; gap: 0 16px; }
+  .site-footer--bar .site-footer__nav a { padding: 10px 0; }
+}
+

@@ -23,8 +23,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/mark-accent.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
-  <link rel="stylesheet" href="/docs.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
+  <link rel="stylesheet" href="/docs.css?v=8" />
 </head>
 <body class="page-doc">
   <div id="scan"></div>
@@ -34,11 +34,9 @@
     <nav aria-label="Main">
       <a href="/why.html">why</a>
       <a href="/docs/vara.html">vs VARA</a>
-      <a href="/guides.html">guides</a>
       <a href="/guides/band.html">plan</a>
       <a href="/map.html">map</a>
       <a href="/docs.html">docs</a>
-      <a href="/status.html">hub</a>
       <a href="/changelog.html">changelog</a>
       <a class="nav-github" href="https://github.com/thaum-labs/weechat-radio" aria-label="WeeChat Radio on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.5 5.6 2.8 5.6 2.8a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"/></svg><span class="nav-github-text">github</span></a>
       <a class="nav-cta" href="/downloads.html">download</a>
@@ -57,7 +55,7 @@
   </svg>
   <div class="page-wrap">
     <main class="page-panel">
-      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#signals-and-modes">Signals and modes</a> › <span aria-current="page">Weak signals</span></p>
+      <p class="crumb"><a href="/docs.html">docs</a> › <a href="/docs.html#reference">Reference</a> › <a href="/docs.html#signals">Signals and presets</a> › <span aria-current="page">Weak signals</span></p>
       <h1><span class="who">weechat-radio</span><span class="sym">:$</span> Weak signals</h1>
       <p class="lead">Chat still works when the path is noisy, fading, or barely above the noise. You pick a slower preset. The program retries and steps down if the other station does not acknowledge.</p>
 
@@ -159,7 +157,7 @@
               <tr><th>Preset</th><th>First mode</th><th>If it retries</th><th>Use when</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>vhf-fast</code></td><td>OFDM QAM16 1/2</td><td>QPSK 1/2, RDM-1200S, RDM-600S</td><td>Local 2 m / 70 cm FM, a strong signal with no hiss. Chat lines and receipts go in about 1 s frames, mail about twice as fast as <code>vhf-fm</code>. On Bluetooth radios only with the experimental setting (untested)</td></tr>
+              <tr><td><code>vhf-fast</code></td><td>OFDM QAM16 1/2</td><td>QPSK 1/2, RDM-1200S, RDM-600S</td><td>Local 2 m / 70 cm FM, a strong signal with no hiss. Chat lines and receipts go in about 1 s frames, mail about twice as fast as <code>vhf-fm</code>.</td></tr>
               <tr><td><code>vhf-fm</code></td><td>OFDM QPSK 1/2</td><td>RDM-1200S, RDM-600S, RDM-300S</td><td>Local VHF/UHF FM, a clean signal</td></tr>
               <tr><td><code>hf-good</code></td><td>OFDM QPSK 1/2</td><td>RDM-1200S, RDM-600S, RDM-300S</td><td>Steady HF SSB</td></tr>
               <tr><td><code>hf-poor</code></td><td>RDM-600S</td><td>RDM-300S, then MFSK-32R</td><td>Fading HF / NVIS (the usual HF calling preset)</td></tr>
@@ -197,59 +195,7 @@
         <h3>Why it can't go faster on HF</h3>
         <p>A late dial-up modem had a clean wire with no fading and both ends talking at once. On HF the signal is often only just above the noise and fades several times a second, and the radio has to stop, turn round and listen for every receipt. The HF presets are already close to what that noise allows.</p>
         <h3>Faster on VHF/UHF: <code>vhf-fast</code></h3>
-        <p>A strong local FM signal has no hiss, so it can carry a denser waveform. If a receipt is missed it drops back to QPSK, so near the edge of range it is no worse than <code>vhf-fm</code>.</p>
-        <h3>How the frames make it faster</h3>
-        <p>The modem sends in fixed-size frames, and a frame takes its full time on air even when it is half empty. <code>vhf-fm</code> has one size: 512 bytes in 2.6&nbsp;s. <code>vhf-fast</code> packs four bits into each symbol instead of two (QAM16 instead of QPSK), and lets the modem pick a short frame when the data fits: 256 bytes in under 1&nbsp;s.</p>
-        <div class="frames" aria-label="One 200-byte chat line in each kind of frame">
-          <div class="fr-row">
-            <div class="at-head"><code>vhf-fm</code><span>512-byte frame, 2.6 s, 39% used by a chat line</span></div>
-            <div class="fr-track"><div class="fr-frame" style="width:86.6%"><b style="width:39%"></b></div></div>
-          </div>
-          <div class="fr-row">
-            <div class="at-head"><code>vhf-fast</code><span>256-byte short frame, 0.96 s, 78% used</span></div>
-            <div class="fr-track"><div class="fr-frame" style="width:31.9%"><b style="width:78%"></b></div></div>
-          </div>
-        </div>
-        <p>Every line waits for a receipt, and a 1&nbsp;KB mail goes in several pieces, so the shorter frame pays off each time. On the same scale:</p>
-        <div class="airtime">
-          <p class="at-title">One chat line and its receipt</p>
-            <div class="at-row">
-              <div class="at-head"><code>vhf-fm</code><span>line + receipt · <strong>5.4 s</strong></span></div>
-              <div class="at-track" role="img" aria-label="vhf-fm: line + receipt, 5.4 seconds"><i class="at-f at-tx" style="left:0.00%;width:14.43%"></i><i class="at-f at-rx" style="left:15.82%;width:14.43%"></i></div>
-            </div>
-            <div class="at-row">
-              <div class="at-head"><code>vhf-fast</code><span>line + receipt · <strong>2.2 s</strong></span></div>
-              <div class="at-track" role="img" aria-label="vhf-fast: line + receipt, 2.2 seconds"><i class="at-f at-tx" style="left:0.00%;width:5.32%"></i><i class="at-f at-rx" style="left:6.71%;width:5.32%"></i></div>
-            </div>
-          <p class="at-title">A 1 KB mail</p>
-            <div class="at-row">
-              <div class="at-head"><code>vhf-fm</code><span>6 frames · <strong>16.8 s</strong></span></div>
-              <div class="at-track" role="img" aria-label="vhf-fm: 6 frames, 16.8 seconds"><i class="at-f at-tx" style="left:0.00%;width:14.43%"></i><i class="at-f at-tx" style="left:15.82%;width:14.43%"></i><i class="at-f at-tx" style="left:31.63%;width:14.43%"></i><i class="at-f at-tx" style="left:47.45%;width:14.43%"></i><i class="at-f at-tx" style="left:63.27%;width:14.43%"></i><i class="at-f at-tx" style="left:79.08%;width:14.43%"></i></div>
-            </div>
-            <div class="at-row">
-              <div class="at-head"><code>vhf-fast</code><span>7 short frames · <strong>8.2 s</strong></span></div>
-              <div class="at-track" role="img" aria-label="vhf-fast: 7 short frames, 8.2 seconds"><i class="at-f at-tx" style="left:0.00%;width:5.32%"></i><i class="at-f at-tx" style="left:6.71%;width:5.32%"></i><i class="at-f at-tx" style="left:13.41%;width:5.32%"></i><i class="at-f at-tx" style="left:20.12%;width:5.32%"></i><i class="at-f at-tx" style="left:26.82%;width:5.32%"></i><i class="at-f at-tx" style="left:33.53%;width:5.32%"></i><i class="at-f at-tx" style="left:40.23%;width:5.32%"></i></div>
-            </div>
-          <div class="at-axis" aria-hidden="true"><span style="left:0.00%">0 s</span><span style="left:16.67%">3 s</span><span style="left:33.33%">6 s</span><span style="left:50.00%">9 s</span><span style="left:66.67%">12 s</span><span style="left:83.33%">15 s</span><span style="left:100.00%">18 s</span></div>
-          <p class="at-key"><span><i class="at-f at-tx"></i> your station sends</span> <span><i class="at-f at-rx"></i> the receipt comes back</span></p>
-        </div>
-        <p>Plus a short wait for a clear channel before each send. If a receipt is missed, <code>vhf-fast</code> sends again as <code>vhf-fm</code> would.</p>
-        <h3>How strong the signal needs to be</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Preset</th><th>Mode</th><th>Needs about</th><th>On FM that means</th></tr></thead>
-            <tbody>
-              <tr><td><code>vhf-fm</code></td><td>QPSK 1/2</td><td>3 dB SNR</td><td>Works with some hiss on the signal</td></tr>
-              <tr><td><code>vhf-fast</code></td><td>QAM16 1/2</td><td>9 dB SNR</td><td>No hiss at all (full quieting)</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>These are textbook figures for a steady signal. A simple check: if every line on <code>vhf-fm</code> gets <code>[ok]</code> first time and the received SNR stays at 10&nbsp;dB or more, try <code>vhf-fast</code>. If lines start to need a second try, go back.</p>
-        <ul>
-          <li>It works best with cabled PTT: a Digirig, CM108 sound card or CAT. VOX works on a strong link with VOX tuned as in the <a href="/guides/vox.html">VOX guide</a> (an RT-900 on VOX sent and took vhf-fast first time). If the start of frames gets clipped, use <code>vhf-fm</code>. On Bluetooth radios it runs only with the <em>Experimental: run vhf-fast over Bluetooth</em> switch, and is untested there: the radio's audio codec may break dense modes.</li>
-          <li><strong>Only the sender needs it.</strong> A station on <code>vhf-fm</code> hears <code>vhf-fast</code> lines, as long as the signal is strong.</li>
-          <li><strong>2 m and 70 cm FM.</strong> Not for HF: QAM16 falls apart with fading.</li>
-        </ul>
+        <p>A strong local FM signal has no hiss, so it can carry a denser waveform. If a receipt is missed it drops back to QPSK, so near the edge of range it is no worse than <code>vhf-fm</code>. The frame sizes, airtime, the signal it needs and how to connect the radio are on <a href="/docs/vhf-fast.html">vhf-fast</a>.</p>
       </section>
 
       <section class="article-section" aria-labelledby="doesH">
@@ -261,14 +207,19 @@
             <li>When an ACK comes back, it includes how strong they heard you. A good report steps the waveform back up.</li>
             <li>Lines that start with <code>!!</code> (emergency) go out twice, a moment apart, so a fade is less likely to take both.</li>
             <li>Group chat on HF is split into pieces. Any two of three pieces rebuild the message. If several internet gateways each hear a different piece, the hub stitches them.</li>
-            <li>If the frequency is already busy, the program waits for a gap (status bar <strong>PTT</strong> reads <code>wait</code>). A station’s first three beacons go about a minute apart, then one every 5 minutes. A due beacon waits until an exchange in progress is over (a line and its receipt, a mail and its acceptance), for one exchange at most, and goes ahead of this station’s own queued lines. High occupancy holds it only while frames are being decoded. The countdown shows that time: <code>after exchange</code>, <code>pending</code> until the beacon reaches the modem, and <code>busy</code> while a decoded frame is still fresh. Lines sent in the first <code>rf.startup_hold_s</code> seconds after start (120) wait until another station has been heard (not on VOX, which sends no beacons). Group ACKs and retries are staggered so they do not all key at once. <code>#bulletin</code> stops at <code>[ok]</code>. When the retries are used up the line waits two more intervals, then shows <code>[no]</code>.</li>
+            <li>If the frequency is already busy, the program waits for a gap (see <a href="#busyH">Busy channel</a>). Group ACKs and retries are staggered so they do not all key at once. <code>#bulletin</code> stops at <code>[ok]</code>. When the retries are used up the line waits two more intervals, then shows <code>[no]</code>.</li>
         </ol>
       </section>
 
       <section class="article-section" aria-labelledby="busyH">
         <h2 id="busyH">Busy channel</h2>
-        <p>modem73 carrier-sense is on for every preset. On top of that, <code>wcr</code> keeps a single air queue: one frame (or fragment burst) at a time, emergency first, then ACKs, then your chat, then relays, then beacons.</p>
-        <p><strong>OCC</strong> in the station panel is channel occupancy 0–100. <code>wait</code> means a frame is queued until the channel is idle. After the defer cap it is handed to the modem anyway: 3 seconds for an emergency or an ACK, 15 seconds for chat and relays. An ACK is then keyed with the modem's carrier sense off. Chat and relays can still be held by a carrier the modem hears.</p>
+        <p>When several stations talk at once, frames would otherwise pile onto the modem and key over each other. Two layers stop that:</p>
+        <ol>
+          <li><strong>modem73 carrier sense (CSMA)</strong> is on for every preset. The modem waits for a quiet carrier before PTT. On VOX it counts anything over -30 dB at the sound card as a busy channel, so loud music or talking near a built-in mic holds sends back until the room is quiet.</li>
+          <li>The <strong>air queue</strong> in <code>wcr</code> keeps a single queue: one frame (or fragment burst) at a time, emergency first, then ACKs, then your chat, then relays, then beacons. It waits while the channel is busy, spreads retries and group ACKs, and leaves a gap after each TX so an ACK can be heard. A frame that would switch the modem to a mode too narrow for one it still holds waits until that one has keyed.</li>
+        </ol>
+        <p><strong>OCC</strong> in the station panel is channel occupancy 0–100. The status bar <strong>PTT</strong> field shows <code>wait</code> while a frame is queued until the channel is idle, and <strong>QUEUE</strong> includes how many frames sit in the air queue. After the defer cap the frame is handed to the modem anyway: 3 seconds for an emergency or an ACK, 15 seconds for chat and relays. An ACK is then keyed with the modem's carrier sense off. Chat and relays can still be held by a carrier the modem hears.</p>
+        <p><strong>Beacons.</strong> A station’s first three beacons go about a minute apart, then one every 5 minutes. A due beacon waits until an exchange in progress is over (a line and its receipt, or a mail and its acceptance), for one exchange at most, and goes ahead of this station’s own queued lines. A warm-up beacon is never more than two minutes after the last, and no beacon is more than 10 minutes after the last. High occupancy holds a beacon only while frames are being decoded. The beacon countdown shows <code>after exchange</code> while a receipt or a mail acceptance is still due, <code>pending</code> until the beacon reaches the modem, and <code>busy</code> while a decoded frame is still fresh. A line sent in the first <code>rf.startup_hold_s</code> seconds after start (120) waits until another station has been heard. VOX has no hold, since it sends no beacons.</p>
       </section>
 
       <section class="article-section" aria-labelledby="stepsH">
@@ -331,9 +282,23 @@ outbound_max_age_secs = 3600  # older unacked outbound is [no], including after 
 
       <p class="next">Where a line waits between retries and relays: <a href="/docs/store-forward.html">store and forward</a>. How this sits next to JS8, FT8, Olivia, and APRS: <a href="/docs/compare.html">compare modes</a>. Packet layout for developers: <a href="/docs/protocol.html">wire protocol</a>. HF cable: <a href="/guides/hf.html">HF rig with CAT</a>. Same text offline: <code>wcr help weak</code>.</p>
     </main>
+    <footer class="site-footer">
+      <nav class="site-footer__nav" aria-label="Footer">
+        <a href="/why.html">why</a>
+        <a href="/docs.html">docs</a>
+        <a href="/guides/band.html">plan</a>
+        <a href="/map.html">map</a>
+        <a href="/status.html">hub status</a>
+        <a href="/changelog.html">changelog</a>
+        <a href="https://github.com/thaum-labs/weechat-radio">github</a>
+        <a href="/downloads.html">download</a>
+        <a href="/privacy.html">privacy</a>
+      </nav>
+      <p class="site-footer__text">Made by Tobias Franklin (M7TJF) at Thaum Labs · free and open source · WeeChat is a trademark of Sébastien Helleu. WeeChat Radio is an independent project.</p>
+    </footer>
   </div>
   <script src="/copy.js?v=1"></script>
-  <script src="/shell.js?v=15"></script>
-  <script src="/articles.js?v=12"></script>
+  <script src="/shell.js?v=16"></script>
+  <script src="/articles.js?v=13"></script>
 </body>
 </html>

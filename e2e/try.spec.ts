@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const PAGE = "/docs/try.html";
+const PAGE = "/guides/try.html";
 
 test("try page plays the sound path once the diagram is on screen", async ({ page }) => {
   const errors: string[] = [];
