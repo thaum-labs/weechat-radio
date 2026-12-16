@@ -18,6 +18,8 @@
     const total = slides.length;
     let index = 0;
     let ticking = false;
+    /** While set, index is driven by go(); fromScroll must not snap back mid smooth scroll. */
+    let scrollTarget = null;
 
     function captionOf(slide) {
       const cap = slide.querySelector("figcaption");
@@ -42,8 +44,11 @@
       index = Math.max(0, Math.min(total - 1, next));
       const behavior = instant || reduceMotion ? "auto" : "smooth";
       const left = slides[index].offsetLeft;
+      if (behavior === "smooth") scrollTarget = index;
+      else scrollTarget = null;
       track.scrollTo({ left: left, behavior: behavior });
       sync();
+      if (behavior === "auto") scrollTarget = null;
     }
 
     function sync() {
@@ -62,6 +67,7 @@
     }
 
     function fromScroll() {
+      if (scrollTarget !== null) return;
       const x = track.scrollLeft;
       let best = 0;
       let bestDist = Infinity;
@@ -75,6 +81,21 @@
       }
     }
 
+    function onScrollEnd() {
+      scrollTarget = null;
+      fromScroll();
+    }
+
+    function maybeFinishProgrammaticScroll() {
+      if (scrollTarget === null) return;
+      const x = track.scrollLeft;
+      const left = slides[scrollTarget].offsetLeft;
+      if (Math.abs(left - x) < 2) {
+        scrollTarget = null;
+        fromScroll();
+      }
+    }
+
     prevBtn.addEventListener("click", () => go(index - 1));
     nextBtn.addEventListener("click", () => go(index + 1));
 
@@ -85,12 +106,13 @@
         ticking = true;
         requestAnimationFrame(() => {
           ticking = false;
+          maybeFinishProgrammaticScroll();
           fromScroll();
         });
       },
       { passive: true }
     );
-    track.addEventListener("scrollend", fromScroll);
+    track.addEventListener("scrollend", onScrollEnd);
 
     viewport.addEventListener("keydown", (event) => {
       if (event.key === "ArrowLeft") {
