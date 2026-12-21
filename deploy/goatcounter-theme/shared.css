@@ -1,0 +1,51 @@
+@import url("/_gc/shared.css");
+
+/* WeeChat Radio theme: base typography, links, forms (backend + docs pages). */
+
+/* Fira Mono, self-hosted on stats.weechatradio.com (CSP font-src 'self'). */
+@font-face {
+  font-family: "Fira Mono";
+  src: url("/wcr-theme/fonts/fira-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+html {
+  font-family: "Fira Mono", ui-monospace, monospace;
+  background-color: #07070a;
+  color: #d8d0e8;
+}
+body, button, input, select, textarea { font-family: "Fira Mono", ui-monospace, monospace; }
+
+a, a code, .link { text-decoration: none; }
+.link:not(.disabled):not([disabled]):hover, a:hover { color: #c4b5fd; text-decoration: underline; }
+h1, h2, h3 { color: #d8d0e8; font-weight: 400; }
+h1 { letter-spacing: -0.02em; }
+h2 { border-bottom-color: rgba(125, 155, 255, 0.22); }
+pre, code, kbd, samp { font-family: "Fira Mono", ui-monospace, monospace; }
+pre { border-radius: 2px; }
+tr { border-bottom-color: rgba(125, 155, 255, 0.22); }
+tfoot tr:first-child { border-top-color: rgba(125, 155, 255, 0.22); }
+
+input[type="text"], input[type="search"], input[type="tel"], input[type="url"],
+input[type="email"], input[type="password"], input[type="date"], input[type="month"],
+input[type="week"], input[type="time"], input[type="datetime-local"], input[type="range"],
+input[type="number"], textarea, select, .input { font-family: "Fira Mono", ui-monospace, monospace; }
+
+button:not(.link), input[type="submit"]:not(.link) {
+  font-family: "Fira Mono", ui-monospace, monospace; font-weight: 400; font-size: 0.85em;
+  letter-spacing: 0.04em; border-style: solid; border-radius: 2px;
+  padding: 0.5em 1.2em; cursor: pointer;
+}
+button:not(.link):hover, input[type="submit"]:not(.link):hover { border-color: #c4b5fd; }
+button:not(.link):active, input[type="submit"]:not(.link):active { border-style: solid; }
+input:not(.link):not(.unstyled):focus, .input:focus, button:not(.link):focus, textarea:focus, select:focus {
+  outline: none; border-color: #7d9bff; box-shadow: 0 0 0 2px rgba(125, 155, 255, 0.25);
+}
+:focus-visible { outline: 2px solid #7d9bff; outline-offset: 2px; }
+
+/* Narrow screens: keep long code lines (e.g. the "No data received" snippet)
+   inside the page instead of widening it; scroll sideways within the block. */
+pre { max-width: 100%; overflow-x: auto; }
+.flash pre { max-width: 100%; }

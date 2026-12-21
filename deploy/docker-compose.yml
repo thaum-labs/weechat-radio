@@ -50,13 +50,31 @@ services:
     volumes:
       - ../web:/srv/web:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # WeeChat Radio theme for the GoatCounter stats pages (stats.weechatradio.com).
+      - ./goatcounter-theme:/srv/goatcounter-theme:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
       - hub
       - path
 
+  # Visitor analytics for weechatradio.com, shown at stats.weechatradio.com.
+  # Only Caddy (web) reaches it, on the internal network: no host ports.
+  # The image runs as goatcounter (uid 1000) and keeps its SQLite database in
+  # /home/goatcounter/goatcounter-data, which the named volume keeps across
+  # deploys. It listens on :8080 by default and serves plain HTTP by default.
+  goatcounter:
+    image: arp242/goatcounter:2.7.0
+    command: ["serve", "-automigrate", "-listen", ":8085"]
+    volumes:
+      - goatcounter-data:/home/goatcounter/goatcounter-data
+    restart: unless-stopped
+    logging: *logging
+    expose:
+      - "8085"
+
 volumes:
   wcr-data:
+  goatcounter-data:
   caddy-data:
   caddy-config:

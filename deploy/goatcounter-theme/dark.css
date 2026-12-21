@@ -1,0 +1,94 @@
+@import url("/_gc/dark.css");
+
+/* WeeChat Radio dark palette, from web/styles.css on weechatradio.com:
+   --bg #07070a, --fg #d8d0e8, --accent #7d9bff, --orange #ff7a3d,
+   --purple #c4b5fd, --dim #857e93, --line rgba(125, 155, 255, 0.22).
+   Applied in both vars.css and dark.css, so the stats pages stay dark
+   whatever theme the user or browser prefers. */
+:root {
+  color-scheme:        dark;
+
+  --text:              #d8d0e8;
+  --bg:                #0b0b11;
+  --header-border:     rgba(125, 155, 255, 0.22);
+  --backdrop:          #07070a;
+  --target-bg:         rgba(125, 155, 255, 0.18);
+  --loading-text:      #857e93;
+
+  --link:              #7d9bff;
+  --link-hover:        #c4b5fd;
+
+  --input-text:        #d8d0e8;
+  --input-bg:          #07070a;
+  --input-border:      rgba(125, 155, 255, 0.35);
+  --input-focus:       #7d9bff;
+  --fieldset-border:   rgba(125, 155, 255, 0.22);
+  --form-error-text:   #ff7a3d;
+  --input-error-border: #ff3b6b;
+
+  --btn-text:          #07070a;
+  --btn-bg:            #7d9bff;
+  --btn-border:        #7d9bff;
+  --btn-border-outset: #7d9bff;
+  --btn-hover-bg:      #c4b5fd;
+  --btn-active-bg:     #c4b5fd;
+
+  --code-text:         #d8d0e8;
+  --code-bg:           #07070a;
+  --code-border:       rgba(125, 155, 255, 0.22);
+
+  --tooltip-text:      #d8d0e8;
+  --tooltip-bg:        #0b0b11;
+  --tooltip-border:    rgba(125, 155, 255, 0.35);
+  --tooltip-shadow:    rgba(0, 0, 0, 0.6);
+
+  --chart-line:        #7d9bff;
+  --chart-fill:        rgba(125, 155, 255, 0.25);
+  --chart-grid:        rgba(125, 155, 255, 0.14);
+  --hchart-border:     rgba(125, 155, 255, 0.35);
+  --hchart-bar:        rgba(125, 155, 255, 0.16);
+  --hchart-bar-hover:  rgba(125, 155, 255, 0.32);
+
+  --nav-bg:            #050508;
+  --nav-border:        rgba(125, 155, 255, 0.22);
+  --footer-shadow:     transparent;
+  --filter-kw-text:    #ff7a3d;
+
+  --info-bg:           rgba(125, 155, 255, 0.14);
+  --info-border:       rgba(125, 155, 255, 0.35);
+  --error-bg:          rgba(255, 59, 107, 0.16);
+  --error-border:      #ff3b6b;
+
+  --event-bg:          rgba(196, 181, 253, 0.22);
+  --pageviews-text:    #857e93;
+
+  --datepicker-border:             rgba(125, 155, 255, 0.35);
+  --datepicker-shadow:             rgba(0, 0, 0, 0.6);
+  --datepicker-dayname-text:       #857e93;
+  --datepicker-day-text:           #d8d0e8;
+  --datepicker-day-bg:             #0b0b11;
+  --datepicker-day-hover-bg:       #7d9bff;
+  --datepicker-today-text:         #ff7a3d;
+  --datepicker-selected-shadow:    #7d9bff;
+  --datepicker-selected-text:      #7d9bff;
+  --datepicker-future-text:        #857e93;
+  --datepicker-future-bg:          #07070a;
+  --datepicker-outside-month-text: #857e93;
+
+  --text-table-even-bg:      #07070a;
+  --text-table-border:       rgba(125, 155, 255, 0.22);
+  --text-table-rank-text:    #857e93;
+
+  --widget-border:           rgba(125, 155, 255, 0.22);
+  --widget-dragging-border:  #ff7a3d;
+  --widget-dragging-bg:      #0b0b11;
+  --widget-handle-bg:        #1a1a26;
+  --widget-handle-text:      #857e93;
+  --widget-handle-hover-bg:  #26263a;
+
+  --box-bg:                  #0b0b11;
+  --box-shadow:              transparent;
+
+  --plus:                    #39ff14;
+  --minus:                   #ff3b6b;
+}

@@ -1,0 +1,93 @@
+@import url("/_gc/backend.css");
+
+/* WeeChat Radio theme: page frame, header strip and footer for the GoatCounter backend. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+body > .page { flex: 0 0 auto; }
+body > footer { margin-top: auto; }
+
+/* Header strip: the weechatradio.com brand mark and "weechatradio:$" wordmark,
+   monospace like the site top bar. */
+nav.center {
+  align-items: center; gap: 12px; flex-wrap: wrap;
+  width: min(1160px, calc(100% - 32px)); max-width: none;
+  margin: 12px auto 0; padding: 10px 16px;
+  background: #050508; border: 1px solid rgba(125, 155, 255, 0.22); border-radius: 2px;
+  font-family: "Fira Mono", ui-monospace, monospace; font-size: 0.85rem; color: #857e93;
+}
+nav.center::before {
+  content: ""; flex: 0 0 auto; width: 28px; height: 26px;
+  background: url("/wcr-theme/mark.svg") center / contain no-repeat; order: -2;
+}
+nav.center::after {
+  content: ""; order: -1; flex: 0 0 auto; margin-right: auto;
+  width: 150px; height: 22px;
+  background: url("/wcr-theme/wordmark.svg") left center / contain no-repeat;
+}
+/* Keep the wordmark right after the brand mark, and everything else to the right. */
+nav.center > * { order: 0; }
+nav.center a, nav.center button.link { color: #857e93; text-decoration: none; }
+nav.center a:hover, nav.center button.link:hover { color: #d8d0e8; text-decoration: underline; }
+nav.center a.active { color: #7d9bff; text-decoration: underline; text-underline-offset: 4px; }
+nav.center #back a { color: #7d9bff; }
+nav.center #usermenu { min-width: 0; }
+@media (max-width: 40em) {
+  nav.center { padding: 8px 12px; }
+  nav.center::after { width: 124px; height: 18px; }
+}
+
+.page {
+  width: min(1160px, calc(100% - 32px)); max-width: none;
+  margin: 14px auto; padding: 1.25em 1.5em;
+  background: #0b0b11; border: 1px solid rgba(125, 155, 255, 0.22); border-radius: 2px; box-shadow: none;
+}
+@media (max-width: 54em) { .page { padding: 1em; } }
+
+footer, footer.center, footer.cbox {
+  width: min(1160px, calc(100% - 32px)); max-width: none;
+  margin: 14px auto 32px; padding: 10px 16px;
+  background: transparent; border: none; box-shadow: none;
+  font-family: "Fira Mono", ui-monospace, monospace; font-size: 0.8rem;
+  color: #857e93;
+}
+footer a { color: #857e93; text-decoration: none; }
+footer a:hover { color: #d8d0e8; text-decoration: underline; }
+
+/* Sign-in and other narrow forms */
+#page-user-new .page, #page-user-forgot .page, #page-user-reset .page, #page-user-totp .page, #page-totp .page { max-width: 520px; padding: 1.75em 2em 2em; }
+#page-user-new h1, #page-user-forgot h1 { font-size: 1.5em; padding-top: 0.2em; }
+#page-user-new form.vertical, #page-user-forgot form.vertical { display: block; }
+#page-user-new .vertical input, #page-user-forgot .vertical input { min-width: 0; width: 100%; }
+#page-user-new .vertical label, #page-user-forgot .vertical label {
+  font-family: "Fira Mono", ui-monospace, monospace; font-size: 0.8rem;
+  letter-spacing: 0.04em; color: #857e93; margin-bottom: 4px;
+}
+#page-user-new form.vertical button, #page-user-forgot form.vertical button { margin: 1.1em 0 0; width: 100%; }
+
+/* Dashboard controls */
+#dash-form { margin: -1.25em -1.5em 1em; }
+@media (max-width: 54em) { #dash-form { margin: -1em -1em 1em; } }
+#dash-main { background: #050508; border-bottom: 1px solid rgba(125, 155, 255, 0.22); padding: 0.6em 1.5em; }
+#dash-timerange { background: #050508; border-color: rgba(125, 155, 255, 0.22); }
+.tab-nav { background: #050508; border-bottom: 1px solid rgba(125, 155, 255, 0.22);
+  font-family: "Fira Mono", ui-monospace, monospace; font-size: 0.85rem; }
+.tab-nav a { border-right-color: rgba(125, 155, 255, 0.22); text-decoration: none; }
+.tab-nav a.active { color: #7d9bff; text-decoration: underline; text-underline-offset: 4px; }
+#dash-main input[type="text"], #filter-wrap { background-color: #07070a; }
+
+.hchart .bar { background-color: rgba(125, 155, 255, 0.16); border-color: rgba(125, 155, 255, 0.22); border-radius: 2px; }
+.load-detail:hover .bar { background-color: rgba(125, 155, 255, 0.32); }
+.hchart .detail { border-bottom-color: rgba(125, 155, 255, 0.22); }
+.page-n { color: #857e93; }
+.flash { border-radius: 2px; }
+.flash-i { color: #d8d0e8; }
+
+/* Gear menu (saved views / configure dashboard): solid dark panel above the
+   dashboard controls, with a clear border and shadow. */
+#dash-saved-views { z-index: 20; }
+#dash-saved-views > div {
+  background-color: #0b0b11; color: #d8d0e8;
+  border: 1px solid rgba(125, 155, 255, 0.35); border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+}
+#dash-saved-views > div a:hover { color: #c4b5fd; }
+#dash-saved-views > div small { color: #857e93; }
