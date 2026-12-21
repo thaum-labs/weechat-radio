@@ -1,0 +1,39 @@
+@import url("/_gc/style.css");
+
+/* WeeChat Radio theme: docs/contact/error pages (style.css). */
+/* Header strip: the weechatradio.com brand mark and "weechatradio:$" wordmark,
+   monospace like the site top bar. */
+nav.center {
+  align-items: center; gap: 12px; flex-wrap: wrap;
+  width: min(1160px, calc(100% - 32px)); max-width: none;
+  margin: 12px auto 0; padding: 10px 16px;
+  background: #050508; border: 1px solid rgba(125, 155, 255, 0.22); border-radius: 2px;
+  font-family: "Fira Mono", ui-monospace, monospace; font-size: 0.85rem; color: #857e93;
+}
+nav.center::before {
+  content: ""; flex: 0 0 auto; width: 28px; height: 26px;
+  background: url("/wcr-theme/mark.svg") center / contain no-repeat; order: -2;
+}
+nav.center::after {
+  content: ""; order: -1; flex: 0 0 auto; margin-right: auto;
+  width: 150px; height: 22px;
+  background: url("/wcr-theme/wordmark.svg") left center / contain no-repeat;
+}
+/* Keep the wordmark right after the brand mark, and everything else to the right. */
+nav.center > * { order: 0; }
+nav.center a, nav.center button.link { color: #857e93; text-decoration: none; }
+nav.center a:hover, nav.center button.link:hover { color: #d8d0e8; text-decoration: underline; }
+nav.center a.active { color: #7d9bff; text-decoration: underline; text-underline-offset: 4px; }
+nav.center #back a { color: #7d9bff; }
+nav.center #usermenu { min-width: 0; }
+@media (max-width: 40em) {
+  nav.center { padding: 8px 12px; }
+  nav.center::after { width: 124px; height: 18px; }
+}
+.page { width: min(1160px, calc(100% - 32px)); max-width: none; margin: 14px auto; background: #0b0b11;
+  border: 1px solid rgba(125, 155, 255, 0.22); border-radius: 2px; box-shadow: none; }
+footer, footer.cbox { width: min(1160px, calc(100% - 32px)); max-width: none; margin: 14px auto 32px;
+  background: transparent; border: none; box-shadow: none;
+  font-family: "Fira Mono", ui-monospace, monospace; font-size: 0.8rem; color: #857e93; }
+footer a { color: #857e93; text-decoration: none; }
+.cbox { box-shadow: none; border: 1px solid rgba(125, 155, 255, 0.22); border-radius: 2px; }

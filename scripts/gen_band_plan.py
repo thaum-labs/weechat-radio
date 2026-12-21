@@ -344,6 +344,7 @@ HTML = f'''<!doctype html>
       }});
     }})();
   </script>
+  <script data-goatcounter="https://stats.weechatradio.com/count" async src="https://stats.weechatradio.com/count.js"></script>
 </body>
 </html>
 '''

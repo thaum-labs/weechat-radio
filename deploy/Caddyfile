@@ -34,3 +34,37 @@ hub.weechatradio.com, api.weechatradio.com {
     header_up X-Forwarded-For {remote_host}
   }
 }
+
+# GoatCounter visitor analytics. Needs DNS: A stats.weechatradio.com -> droplet.
+# Until the site is created (goatcounter db create site), GoatCounter answers
+# with its "no such site" page.
+stats.weechatradio.com {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    X-Content-Type-Options nosniff
+    -Server
+  }
+
+  # WeeChat Radio theme for GoatCounter. The original GoatCounter stylesheets
+  # stay untouched inside the image; these wrappers @import them from /_gc/
+  # and add the dark overrides on top. Files live in deploy/goatcounter-theme.
+  handle_path /_gc/* {
+    reverse_proxy goatcounter:8085
+  }
+  handle_path /wcr-theme/* {
+    root * /srv/goatcounter-theme
+    header Cache-Control "public, max-age=3600"
+    file_server
+  }
+  @themed path /vars.css /dark.css /shared.css /backend.css /style.css
+  handle @themed {
+    root * /srv/goatcounter-theme
+    header Cache-Control "no-cache"
+    file_server
+  }
+
+  handle {
+    reverse_proxy goatcounter:8085
+  }
+}

@@ -767,6 +767,7 @@ HTML = f"""<!doctype html>
   <script src="/copy.js?v=1"></script>
   <script src="/shell.js?v=10"></script>
   <script src="/live-dgm.js?v=3"></script>
+  <script data-goatcounter="https://stats.weechatradio.com/count" async src="https://stats.weechatradio.com/count.js"></script>
 </body>
 </html>
 """
