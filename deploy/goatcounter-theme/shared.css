@@ -49,3 +49,41 @@ input:not(.link):not(.unstyled):focus, .input:focus, button:not(.link):focus, te
    inside the page instead of widening it; scroll sideways within the block. */
 pre { max-width: 100%; overflow-x: auto; }
 .flash pre { max-width: 100%; }
+
+/* ===== UI polish: typography, links, form controls ===== */
+
+/* weechatradio.com sets its page headings in purple and section headings in
+   the accent blue (web/styles.css .page-panel h1/h2), all in Fira Mono. */
+h1 { color: #c4b5fd; letter-spacing: 0; }
+h2 { color: #7d9bff; font-weight: 400; letter-spacing: 0.01em; }
+h3 { color: #ff7a3d; }
+h2 small, h2 small * { color: #857e93; }
+a, a code, .link { color: #7d9bff; }
+
+::selection { background: rgba(125, 155, 255, 0.35); color: #f1ecff; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #111116; }
+::-webkit-scrollbar-thumb { background: #7d9bff; }
+html { scrollbar-color: #7d9bff #111116; scrollbar-width: thin; }
+
+input[type="text"]:not(.unstyled), input[type="search"], input[type="email"], input[type="password"],
+input[type="url"], input[type="number"], input[type="date"], textarea, select, .input {
+  background-color: #07070a; color: #d8d0e8;
+  border: 1px solid rgba(125, 155, 255, 0.3); border-radius: 2px;
+  transition: border-color .15s, box-shadow .15s;
+}
+input::placeholder, textarea::placeholder { color: #6f6880; opacity: 1; }
+select { color-scheme: dark; }
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.75) sepia(0.4) hue-rotate(190deg); opacity: 0.8; cursor: pointer; }
+input[type="checkbox"], input[type="radio"] { accent-color: #7d9bff; }
+
+button:not(.link), input[type="submit"]:not(.link) {
+  background: #7d9bff; color: #050508; border: 1px solid #7d9bff; border-radius: 3px;
+  font-weight: 700; letter-spacing: 0.02em;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+button:not(.link):hover, input[type="submit"]:not(.link):hover { background: #ff7a3d; border-color: #ff7a3d; color: #050508; }
+button:not(.link):active, input[type="submit"]:not(.link):active { background: #c4b5fd; border-color: #c4b5fd; }
+
+.flash { border-width: 1px; border-radius: 2px; }
+code, kbd { border-radius: 2px; }
