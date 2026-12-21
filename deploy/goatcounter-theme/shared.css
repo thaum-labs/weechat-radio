@@ -44,3 +44,8 @@ input:not(.link):not(.unstyled):focus, .input:focus, button:not(.link):focus, te
   outline: none; border-color: #7d9bff; box-shadow: 0 0 0 2px rgba(125, 155, 255, 0.25);
 }
 :focus-visible { outline: 2px solid #7d9bff; outline-offset: 2px; }
+
+/* Narrow screens: keep long code lines (e.g. the "No data received" snippet)
+   inside the page instead of widening it; scroll sideways within the block. */
+pre { max-width: 100%; overflow-x: auto; }
+.flash pre { max-width: 100%; }

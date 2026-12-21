@@ -80,3 +80,14 @@ footer a:hover { color: #d8d0e8; text-decoration: underline; }
 .page-n { color: #857e93; }
 .flash { border-radius: 2px; }
 .flash-i { color: #d8d0e8; }
+
+/* Gear menu (saved views / configure dashboard): solid dark panel above the
+   dashboard controls, with a clear border and shadow. */
+#dash-saved-views { z-index: 20; }
+#dash-saved-views > div {
+  background-color: #0b0b11; color: #d8d0e8;
+  border: 1px solid rgba(125, 155, 255, 0.35); border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+}
+#dash-saved-views > div a:hover { color: #c4b5fd; }
+#dash-saved-views > div small { color: #857e93; }

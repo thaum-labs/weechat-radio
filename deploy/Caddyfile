@@ -57,6 +57,16 @@ stats.weechatradio.com {
     header Cache-Control "public, max-age=3600"
     file_server
   }
+  # weechatradio.com favicon for the stats pages. GoatCounter links
+  # /favicon/favicon-32x32.png, /favicon/favicon-16x16.png,
+  # /favicon/apple-touch-icon.png and /favicon/safari-pinned-tab.svg; browsers
+  # also ask for /favicon.ico. Files live in deploy/goatcounter-theme.
+  @favicon path /favicon.ico /favicon/*
+  handle @favicon {
+    root * /srv/goatcounter-theme
+    header Cache-Control "public, max-age=86400"
+    file_server
+  }
   @themed path /vars.css /dark.css /shared.css /backend.css /style.css
   handle @themed {
     root * /srv/goatcounter-theme
