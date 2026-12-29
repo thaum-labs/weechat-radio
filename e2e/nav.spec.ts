@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // each page (so it works without JS); this keeps the copies the same.
 
 const NAV = [
-  ["why", "/why.html"],
+  ["about", "/why.html"],
   ["vs VARA", "/docs/vara.html"],
   ["plan", "/guides/band.html"],
   ["map", "/map.html"],
@@ -18,7 +18,7 @@ const NAV = [
 // Page, and the item marked as the current page (null on home).
 const PAGES: [string, string | null][] = [
   ["/", null],
-  ["/why.html", "why"],
+  ["/why.html", "about"],
   ["/docs/vara.html", "vs VARA"],
   ["/map.html", "map"],
   ["/downloads.html", "download"],
@@ -137,7 +137,7 @@ test("the phone menu takes keyboard focus while it is open", async ({ page }) =>
   await toggle.focus();
   await page.keyboard.press("Enter");
   const focused = () => page.evaluate(() => document.activeElement!.textContent!.trim());
-  expect(await focused()).toBe("why");
+  expect(await focused()).toBe("about");
   await page.keyboard.press("Tab");
   expect(await focused()).toBe("vs VARA");
   await page.keyboard.press("Shift+Tab");
@@ -148,7 +148,7 @@ test("the phone menu takes keyboard focus while it is open", async ({ page }) =>
   await page.keyboard.press("Tab");
   await expect(toggle).toBeFocused();
   await page.keyboard.press("Tab");
-  expect(await focused()).toBe("why");
+  expect(await focused()).toBe("about");
   await page.keyboard.press("Escape");
   await expect(page.locator("header.topbar nav a").first()).toBeHidden();
   await expect(toggle).toBeFocused();
